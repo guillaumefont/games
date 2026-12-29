@@ -161,6 +161,15 @@ What Guillaume asked for, mostly on a voice call:
   never bend the flight, and **nothing helps the landing** (Guillaume): no snapping to a whole turn; one not finished is a fall.
 - Jumps are of real size: a kicker ridden over is about half a second (`Rider.KNEES`), with the thumb lifted 1.2 to 1.6 s and 20 to 35 m
   (`_swallow`). A fall stops the rider where they fell.
+- **The hill does things** (Guillaume, 2026-12-29: "I want the landscape to be believable: nets, crossing slopes, real corniches, slow slope breaking into a
+  drop, you name it"): `BREAKS`, `CORNICES`, `BANDS`, `ISLES`, `SIDES`, `FANS` at the end of `plan.py` name a run and about how far down it, and `spots` in `bake.py`
+  finds the place that is steep enough with nothing near; the log says where, or "no room". They shape the ground before the runs are laid, so a run cuts its own gap
+  through a cornice or a band. The ground cannot overhang: `scripts/cornices.gd` hangs a roll of snow over each lip (`info.edges`), lit from the same maps as the snow.
+  A rock in a run is an outcrop with firs, level with the snow above it, never a loose boulder.
+- **What people put up** (`tools/furnish.gd` finds the places, `scripts/furniture.gd` draws it): numbered marker poles, snow guns, mattresses round towers by a run,
+  fences in rows on steep slopes, short nets and a sign before a crossing, one footbridge. Run it after every bake (`light.sh` does).
+- **The far country** (`far_shape`, `far_look` in `bake.py`) is a coarse shape under a 16 m picture of ribs, rock and woods. Every run going south looks at the range over the main
+  valley: look there after a bake. (A variable called `big` once overwrote its shape, and for days there was a grey wall.)
 - **Speed is felt by the camera coming down** (Guillaume, 2026-12-29: "50kph feels like 30kph, 100kph feels like 70kph"; `Roam._down`): lower, closer and
   wider the faster they go, as it was when slow. No streaks.
 - On the flat any movement of the thumb from side to side is speed at once (`Rider._push`), with the picture of a swinging thumb over the place

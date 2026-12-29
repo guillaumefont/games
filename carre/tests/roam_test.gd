@@ -85,6 +85,8 @@ func _bake() -> void:
 			var w := (Vector2(p.line[i + 1][0], p.line[i + 1][1]) - q).normalized()
 			if m.info.lips.any(func(l: Array) -> bool: return Vector2(l[0], l[1]).distance_to(q) < 60.0):
 				continue
+			if p.isles.any(func(c: float) -> bool: return absf(c - i * 12.0) < 48.0):      # the rock in its middle
+				continue
 			rough += 1 if absf(m.height(q.x + w.x * 3.0, q.y + w.y * 3.0) + m.height(q.x - w.x * 3.0, q.y - w.y * 3.0) - 2.0 * m.height(q.x, q.y)) > 0.55 else 0
 		if p.kind == "cross":                    # its banks and rolls are what it is made of
 			check(rough <= 6, "Le Cross has rolls (%d places), not a washboard" % rough)
@@ -136,10 +138,75 @@ func _bake() -> void:
 			stays += r.time
 			tried += 1
 		check(stays / tried < (7.5 if p.kind != "wing" else 12.0), "and a thumb held in the middle is off it after %.1f s" % (stays / tried))
+	_hill()
 	_bends()
 	_kits()
 	for l: Dictionary in m.info.lifts:
 		check(m.height(l.top[0], l.top[1]) - m.height(l.bottom[0], l.bottom[1]) > 80.0, "%s goes up" % l.name)
+
+
+## The hill does things (Guillaume, 2026-12-29: "nets, crossing slopes, real corniches, slow slope breaking into a drop").
+func _hill() -> void:
+	var breaks := 0
+	var isles := 0
+	for p: Dictionary in m.info.pistes:
+		var line: Array = p.line
+		for s: float in p.breaks:
+			var i := int(s / 12.0)
+			var h := func(k: int) -> float: return m.height(line[k][0], line[k][1])
+			var before: float = (h.call(i - 4) - h.call(i)) / 48.0
+			var after: float = (h.call(i + 1) - h.call(i + 4)) / 36.0
+			check(before < 0.24 and after > before + 0.18, "%s runs nearly level and breaks into a drop at %d m: %d%%, then %d%%" % [p.name, s, roundi(before * 100.0), roundi(after * 100.0)])
+			breaks += 1
+		var least := INF                         # a chalet in the way is a wall nobody expects
+		for q: Array in line:
+			for c: Array in m.info.chalets:
+				least = minf(least, Vector2(q[0] - c[0], q[1] - c[1]).length() - 3.6 * c[3] - p.half)
+		check(least > 2.0, "%s keeps %.0f m from every chalet" % [p.name, least])
+		for s: float in p.isles:
+			for q: Array in p.get("gates", []):
+				var off := Vector2(q[0] - line[int(s / 12.0)][0], q[1] - line[int(s / 12.0)][1]).length()
+				check(off > 30.0, "%s has no gate up against its rock (%.0f m)" % [p.name, off])
+			var i := int(s / 12.0)
+			var a := Vector2(line[i][0], line[i][1])
+			var b := Vector2(line[i + 1][0], line[i + 1][1])
+			var side := (b - a).normalized().orthogonal()
+			a = a.lerp(b, s / 12.0 - i)
+			var ways := [m.ground(a.x + side.x * 14.0, a.y + side.y * 14.0).b, m.ground(a.x - side.x * 14.0, a.y - side.y * 14.0).b]
+			var stone := 0.0
+			for x in range(-10, 11):
+				for y in range(-12, 13, 2):
+					var q := a + side * x + side.orthogonal() * y
+					stone = maxf(stone, m.ground(q.x, q.y).r)
+			check(ways.min() > 0.5 and stone > 0.4, "%s parts round a rock at %d m (groomed %s, rock %.1f)" % [p.name, s, str(ways), stone])
+			isles += 1
+	var kinds := {"cornice": 0.0, "band": 0.0}
+	for e: Dictionary in m.info.edges:
+		var fall := 0.0
+		var stone := 0.0
+		for q: Array in e.line:
+			fall += q[4] / e.line.size()
+			stone += m.ground(q[0] + q[2] * 3.0, q[1] + q[3] * 3.0).r / e.line.size()
+		kinds[e.kind] += e.line.size() * 3.0
+		if e.kind == "cornice":
+			check(fall > 1.6 and stone < 0.3, "a cornice by %s: %.1f m sheer, of snow (%.1f)" % [e.run, fall, stone])
+	check(breaks >= 8 and isles >= 4 and kinds.cornice > 250.0 and kinds.band > 180.0, "%d breaks, %d rocks in the way, %d m of cornices, %d m of rock bands" % [breaks, isles, kinds.cornice, kinds.band])
+	# what is put up along the runs stands beside them, and leaves the way open
+	var all: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(Mountain.DIR + "furniture.json"))
+	var on := 0
+	for q: Array in all.poles + all.guns:
+		on += 1 if m.ground(q[0], q[1]).b > 0.5 else 0
+	check(on == 0 and all.poles.size() > 600 and all.guns.size() > 60, "%d marker poles and %d snow guns, %d of them on a run" % [all.poles.size(), all.guns.size(), on])
+	for s: Dictionary in all.slow:
+		var p: Dictionary = m.info.pistes.filter(func(x: Dictionary) -> bool: return x.name == s.run)[0]
+		for n: Array in s.nets:
+			var near := INF
+			for q: Array in p.line:
+				near = minf(near, Vector2(q[0] - n[2], q[1] - n[3]).length())
+			check(near > p.half * 0.7, "the slow-down net on %s leaves the middle open (%.0f m)" % [s.run, near])
+	var span: Array = all.bridge
+	var under := (Vector2(span[0], span[1]) + Vector2(span[2], span[3])) / 2.0
+	check(span[4] - m.height(under.x, under.y) > 8.5, "the footbridge hangs %.1f m over La Passerelle" % (span[4] - m.height(under.x, under.y)))
 
 
 ## What Guillaume asked of the runs on 2026-12-28: "si tu rates ton virage, tu te plantes" on the hard ones, and "jamais

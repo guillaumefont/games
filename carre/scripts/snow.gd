@@ -217,7 +217,8 @@ void fragment() {
 		vec2 carved = texture(grain, along_ * vec2(0.083, 0.019)).rg - 0.5;
 		g += vec2(0.85, 0.53) * carved.x * 0.34 * wild * smoothstep(-0.12, 0.22, a4.y + 0.06);
 	}
-	g += (r1 * 1.1 + r2 * (1.0 - smoothstep(40.0, 260.0, dist))) * rock * mix(0.45, 1.0, smoothstep(8.0, 45.0, dist));
+	float plain = smoothstep(450.0, 1100.0, dist);      // rock across the valley is one tone: its grain would only crawl
+	g += (r1 * 1.1 * (1.0 - 0.85 * plain) + r2 * (1.0 - smoothstep(40.0, 260.0, dist))) * rock * mix(0.45, 1.0, smoothstep(8.0, 45.0, dist));
 	vec3 n = normalize(vec3(-g.x, 1.0, -g.y));
 
 	vec3 snow = vec3(0.83, 0.835, 0.85);
@@ -263,6 +264,7 @@ void fragment() {
 		float much = dist < 90.0 ? 0.9 * close : 2.2 * smoothstep(90.0, 170.0, dist) * (1.0 - smoothstep(900.0, 2000.0, dist));
 		stone *= 1.0 + clamp(block * 2.0 * close + chip * much, -0.45, 0.4);
 	}
+	stone = mix(stone, vec3(0.30, 0.30, 0.315) * (1.0 + layer * 0.5), plain * 0.85);
 	// across the valley a wood is dark ground between the trees
 	if (dist > 500.0) {
 		float forest = smoothstep(0.25, 0.75, texture(woods, (at.xz - woods_at.xy) / woods_at.z).r + a3.x * 0.5);
@@ -293,7 +295,7 @@ void fragment() {
 		sunny = mix(sunny, textureLod(shades, vec3((fract(near_sq) * 160.0 + 1.0) / 162.0, q.y * 8.0 + q.x), 0.0).r, finest);
 	}
 #endif
-	sunny *= (1.0 - 0.45 * rock * smoothstep(0.1, -0.25, r2.y + r1.y));
+	sunny *= (1.0 - 0.45 * rock * mix(smoothstep(0.1, -0.25, r2.y + r1.y), 0.3, plain));
 #ifndef DISTANT
 	highp vec3 from = at - figure_at;
 	vec2 fuv = vec2(dot(from, figure_x), -dot(from, figure_y)) + 0.5;

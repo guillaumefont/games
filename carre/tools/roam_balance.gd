@@ -60,6 +60,16 @@ func _challenges() -> void:
 						if i > 0 and i < c.gates.size() - 1:
 							at += (at - (Vector2(c.gates[i - 1][0], c.gates[i - 1][1]) + Vector2(c.gates[i + 1][0], c.gates[i + 1][1])) / 2.0).limit_length(6.0) * 0.3
 						way.append([at.x, at.y])
+						for p: Dictionary in g.mountain.info.pistes:      # and round a rock that stands before the next
+							for s: float in (p.isles if p.name == c.name and i < c.gates.size() - 1 else []):
+								var rock := Vector2(p.line[int(s / 12.0)][0], p.line[int(s / 12.0)][1])
+								var next := Vector2(c.gates[i + 1][0], c.gates[i + 1][1])
+								if (rock - at).dot(next - at) > 0.0 and (rock - next).dot(at - next) > 0.0 and rock.distance_to(at) < 90.0:
+									var past := Guide.past(p)
+									for k in range(int(s / 12.0) - 1, int(s / 12.0) + 3):
+										var q := Vector2(past[k][0], past[k][1])
+										if (q - at).dot(next - at) > 8.0 * next.distance_to(at) and (q - next).dot(at - next) > 8.0 * next.distance_to(at):
+											way.append(past[k])
 					way.append([c.line[-1].x, c.line[-1].y])
 				else:
 					var past := []                        # round the clumps in the middle of the run

@@ -26,9 +26,9 @@ const COLORS := {"blue": Color("2f6fe0"), "red": Color("e0453a"), "black": Color
 const MARKS := {
 	"L'Arête": [55.5, 61.5, 80.5],
 	"La Corniche": [66.5, 73.5, 96.5],
-	"Le Grand Bol": [41.5, 46.0, 60.0],
+	"Le Grand Bol": [42.5, 47.0, 61.5],
 	"Le Goulet": [51.0, 56.5, 74.0],
-	"Les Lacets": [55.5, 61.5, 80.5],
+	"Les Lacets": [58.0, 64.0, 84.0],
 	"Le Glacier": [50.5, 56.0, 73.0],
 	"Le Couloir": [35.0, 38.5, 51.0],
 	"Combe Noire": [49.5, 54.5, 72.0],
@@ -36,16 +36,16 @@ const MARKS := {
 	"Le Hameau": [51.5, 57.0, 74.5],
 	"La Forêt Blanche": [53.0, 58.5, 77.0],
 	"Le Ruisseau": [36.5, 40.5, 53.0],
-	"Le Bois Roux": [47.5, 52.5, 69.0],
+	"Le Bois Roux": [49.0, 54.0, 71.0],
 	"Les Tables": [53.5, 59.0, 77.5],
 	"La Traverse": [30.5, 33.5, 44.0],
 	"Le Grand Blanc": [60.0, 66.5, 87.0],
 	"La Dent": [49.5, 54.5, 72.0],
 	"Les Séracs": [51.0, 56.5, 74.0],
-	"La Haute Route": [45.0, 49.5, 65.0],
+	"La Haute Route": [46.0, 51.0, 67.0],
 	"Le Passage": [44.5, 49.0, 64.5],
 	"Le Sous-Bois": [57.0, 63.0, 82.5],
-	"Le Schuss": [46.0, 51.0, 66.5],
+	"Le Schuss": [46.5, 51.5, 67.0],
 	"Le Torrent": [50.0, 55.0, 72.5],
 	"La Balade": [29.0, 32.0, 42.0],
 	"Le Balcon": [39.5, 43.5, 57.5],
@@ -58,7 +58,7 @@ const MARKS := {
 }
 
 const LOW := ", le bas"               # the second challenge of a long run
-const DRAWN := 10                      # goes up when the runs are drawn anew: times from the old ones mean nothing then
+const DRAWN := 11                      # goes up when the runs are drawn anew: times from the old ones mean nothing then
 const SAME := 4                       # from here on the runs are the same, only timed otherwise (before 6, from further down): medals stay
 
 const NET_SHADER := """

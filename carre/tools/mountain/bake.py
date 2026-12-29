@@ -583,6 +583,101 @@ def courses():
 	return made, stand
 
 
+def broken(s, y, t, flat, steep, high, dip):
+	"""A run's heights with a slope that hardly falls breaking into a drop, and a dip below it that presses you into the snow.
+	Half of what the shelf stands out from the hill is dug out behind it."""
+	i, j = int(np.searchsorted(s, t - flat)), int(np.searchsorted(s, t))
+	before = max(i - 22, 1)
+	stand_ = (y[i] - y[j]) - 0.10 * (s[j] - s[i])            # how far a shelf from here would stand out
+	new = y.copy()
+	new[before:i + 1] -= 0.45 * stand_ * smooth(s[before], s[i], s[before:i + 1])
+	new[i:j + 1] = new[i] - 0.10 * (s[i:j + 1] - s[i])
+	edge = s[j:] - s[j]
+	new[j:] = new[j] - 0.10 * np.minimum(edge, 6) - steep * np.maximum(edge - 5, 0)
+	k = j + int(np.argmax(new[j:] <= y[j:] - dip))
+	if k == j or s[k] > s[j] + 1.5 * high / steep:
+		k = min(j + int(1.5 * high / steep / 4), len(y) - 1)
+	new[k:] = y[k:] + (new[k] - y[k]) * smooth(90, 0, s[k:] - s[k])
+	m = nd.gaussian_filter1d(new, 1.2, mode="nearest")
+	return np.where((s > s[before] - 16) & (s < s[k] + 110), m, y), s[k]
+
+
+def spots(top, drawn, clear):
+	"""What the hill does by itself before anybody grooms it (`BREAKS`, `CORNICES`, `BANDS`): the ground is raised to each and
+	falls away below it, for as far to either side as it reaches."""
+	X, Z = grid(P.X0, P.Z0, P.CELL, P.NX, P.NZ)
+	breaks, lips, taken = {}, [], []
+	def place(name, wish, before, after, reach, want=0.68, straight=0):
+		"""Where it is as steep as it should be (`want`) near `wish`, and nothing else is"""
+		l = drawn[name]
+		s = np.arange(len(l)) * 4.0
+		wide = nd.gaussian_filter(top, 5)
+		y = sample(wide, l[:, 0], l[:, 1], P.X0, P.Z0, P.CELL)
+		others = np.concatenate([o for n, o in drawn.items() if n != name])
+		far = np.array([np.hypot(*(others - q).T).min() for q in l])
+		open_ = sample(clear, l[:, 0], l[:, 1], P.X0, P.Z0, P.CELL)
+		way_ = np.unwrap(np.arctan2(np.gradient(l[:, 0]), -np.gradient(l[:, 1])))
+		turn_ = np.abs(np.gradient(nd.gaussian_filter1d(way_, 2), s))
+		best = None
+		for i in range(int((before + 40) / 4), len(l) - int((after + 60) / 4)):
+			if abs(s[i] - wish) > (190 if not straight else 330):
+				continue
+			a, b = i - int(before / 4), i + int(after / 4)
+			if far[a:b].min() < reach or open_[a:b].min() < 30 or any(np.hypot(*(l[i] - q)) < r_ + before + after for q, r_ in taken if r_):
+				continue
+			fall = (y[i] - y[min(i + int(after / 4), len(y) - 1)]) / after
+			near_ = [(y[i + u] - y[i + u + 6]) / 24 for u in (-6, 0, 6, 12)]        # and even
+			score = -0.6 * max(abs(v - want) for v in near_) - abs(fall - want) - 0.0006 * abs(s[i] - wish) - (24.0 * turn_[i - 2:i + straight].max() if straight else 0.0)      # whoever flies off a break needs room to land
+			if best is None or score > best[0]:
+				best = (score, i, fall)
+		if best is None or best[0] < -0.75:
+			print("no room", name, wish)
+			return None
+		taken.append((l[best[1]], 20.0))
+		print("score", round(best[0], 2), end=" ")
+		return l, s, y, best[1], best[2]
+	for name, wish, flat, steep, high, dip in P.BREAKS:
+		at_ = place(name, wish, flat, high / steep + 60, 36, 0.62 * steep, 26)
+		if at_:
+			l, s, y, i, fall = at_
+			new, end = broken(s, y, s[i], flat, max(steep, fall + 0.22), high, dip)
+			dist, at, total, side = along(l, X, Z, 170)
+			top += np.interp(at, s, new - y) * smooth(150, 45, dist) * smooth(8, 60, clear)
+			breaks.setdefault(name, []).append((s[i], flat, max(steep, fall + 0.22), high, dip))
+			print("break", name, round(s[i]), "m, from", round(fall, 2), "to", round(max(steep, fall + 0.22), 2), "for", round(end - s[i]), "m at", l[i].round())
+	for what, all_ in (("cornice", P.CORNICES), ("band", P.BANDS)):
+		for k, (name, wish, left, right, high) in enumerate(all_):
+			at_ = place(name, wish, 40, 60, 30)
+			if not at_:
+				continue
+			l, s, y, i, fall = at_
+			dist, at, total, side = along(l, X, Z, 170)
+			lane = np.minimum(dist, 199) * side
+			# its edge runs in bays and noses, bent up the hill towards its ends as the rim of a bowl
+			def rim(a_):
+				return s[i] + 9.0 * noise(a_, a_ * 0 + k * 17, 38, 211) + 4.0 * noise(a_, a_ * 0 + k * 23, 13, 213) - 14.0 * (np.abs(a_) / 100.0) ** 2
+			d = at - rim(lane)
+			tall = high * (0.75 + 0.5 * noise(lane, lane * 0 + k * 31, 46, 215)) * smooth(-left - 1, -left * 0.6, lane) * smooth(right + 1, right * 0.6, lane) \
+				* smooth(0, 14, clear) * np.minimum(1.0, smooth(9, 18, dist) + (0.0 if what == "cornice" else 0.0))
+			up_ = tall * smooth(-46 if what == "cornice" else -30, -1, d) * (d <= 0)
+			scour = -0.35 * tall * smooth(0, 3, d) * smooth(34, 8, d) * (d > 0)
+			top += (up_ + scour) * smooth(168, 150, dist)
+			line = []
+			for a_ in np.arange(-left, right + 1, 3.0):
+				t = float(rim(np.array([a_]))[0])
+				j = int(np.clip(np.searchsorted(s, t), 1, len(l) - 2))
+				w_ = (l[j + 1] - l[j - 1]) / np.hypot(*(l[j + 1] - l[j - 1]))
+				q = l[j] + w_ * (t - s[j]) + a_ * np.array([-w_[1], w_[0]])
+				if sample(tall, [q[0]], [q[1]], P.X0, P.Z0, P.CELL)[0] > 1.6:
+					line.append((q[0], q[1], w_[0], w_[1], a_))
+				elif line:
+					lips.append((what, name, line)); line = []
+			if line:
+				lips.append((what, name, line))
+			print(what, name, round(s[i]), "m, slope below", round(fall, 2), "at", l[i].round())
+	return top, breaks, lips
+
+
 def main():
 	fast = "--fast" in sys.argv
 	big, lines = stretch()
@@ -693,6 +788,32 @@ def main():
 	top = top * (1 - k) + (level + np.maximum(d - 1.0, 0) * 9) * k
 	lake = smooth(1.02, 0.96, d)
 
+	# --- what the hill does by itself: slopes breaking into drops, cornices, bands of rock
+	drawn, stand = courses()
+	clear_ = np.full(h.shape, 99.0)              # m from where people have built
+	for line_f, half in P.FLATS:
+		clear_ = np.minimum(clear_, along([q[:2] for q in line_f], X, Z, 110)[0] - half)
+	for _, a, b in P.LIFTS + P.DRAGS:
+		for x, z in (a, b):
+			clear_ = np.minimum(clear_, np.hypot(X - x, Z - z) - 30)
+	for l_ in (P.PARK, P.LINE, P.BIG_AIR, *[r_[4] for r_ in P.RUNS if r_[3] in ("cross", "wing")]):
+		clear_ = np.minimum(clear_, along([q[:2] for q in l_], X, Z, 110)[0] - 25)
+	for _, (x, z), _ in P.HUTS:
+		clear_ = np.minimum(clear_, np.hypot(X - x, Z - z) - 20)
+	clear_ = np.clip(np.minimum(clear_, np.minimum((np.hypot((X - P.VILLAGE[0]) / 1.3, Z - P.VILLAGE[1]) - P.VILLAGE[2] * 1.2), (np.hypot((X - P.HAMLET[0]) / 1.5, Z - P.HAMLET[1]) - P.HAMLET[2] * 1.3))), 0, 99)
+	top, breaks, lips = spots(top, drawn, clear_)
+	loaded_ = np.full(h.shape, 99.0)
+	edges_ = np.full(h.shape, 99.0)              # m from the edge of a cornice, of a band of rock
+	bands_ = np.full(h.shape, 99.0)
+	for what, _, line in lips:
+		if len(line) > 1:
+			d = along([q[:2] for q in line], X, Z, 40)[0]
+			if what == "cornice":
+				edges_ = np.minimum(edges_, d)
+				loaded_ = np.minimum(loaded_, along([(q[0] + 24 * q[2], q[1] + 24 * q[3]) for q in line], X, Z, 60)[0] + 14)
+			else:
+				bands_ = np.minimum(bands_, d)
+
 	# --- what people built
 	groomed = np.zeros(h.shape)
 	info = {"pistes": [], "lifts": [], "stations": [], "lips": [], "huts": [], "falls": [], "roofs": [], "chalets": []}
@@ -752,7 +873,6 @@ def main():
 				if d < best[1]:
 					best = (float(ya + u * (yb - ya)), d)
 		return best
-	drawn, stand = courses()
 	# where one run crosses another, leaves it or joins it: nothing is built there, on either of them
 	meets = []
 	names_ = list(drawn)
@@ -767,6 +887,7 @@ def main():
 					meets.append(q)
 					print("meet", one, other, q.round())
 	meets = np.array(meets)
+	isle_ = np.zeros(h.shape)
 	clumps, brook, gulf = [], np.zeros(h.shape), np.zeros(h.shape)
 	for name, color, half, pts, kind in P.PISTES:
 		l = drawn[name]
@@ -845,6 +966,11 @@ def main():
 			for i in range(last - 1, max(last - 110, first), -1):
 				y[i] = np.clip(y[i], y[i + 1] + 0.05 * (s[i + 1] - s[i]), y[i + 1] + most[i] * (s[i + 1] - s[i]))
 		y[first:] = nd.gaussian_filter1d(y, 1.6, mode="nearest")[first:]
+		drops_ = np.zeros(n, bool)
+		for t, flat__, steep__, high__, dip__ in breaks.get(name, []):
+			y, end__ = broken(s, y, t, flat__, steep__, high__, dip__)
+			drops_ |= (s > t - flat__ - 90) & (s < end__ + 90)
+			most = np.where((s > t - 10) & (s < end__ + 20), np.maximum(most, steep__ + 0.1), most)
 		# where it meets a run already there it takes that one's height, and nothing is built
 		met = sample(groomed, l[:, 0], l[:, 1], P.X0, P.Z0, P.CELL) > 0.5
 		if met.any():
@@ -863,7 +989,24 @@ def main():
 			if d.min() < 25:
 				busy |= (s > s[d.argmin()] - 80) & (s < s[d.argmin()] + 84)
 		slack = nd.gaussian_filter1d(-np.gradient(y, s), 6) < 0.15
+		isles = []                                   # where rock stands up in the middle of it: between two gates, no jump near
+		for run_, wish, tall_ in P.ISLES:
+			if run_ != name:
+				continue
+			may = []
+			for c_ in np.arange(118.0, s[-1] - 190, 96.0):
+				a_, b_ = int(np.searchsorted(s, c_ - 70)), int(np.searchsorted(s, c_ + 60))
+				if not busy[a_:b_].any() and -(y[b_ - 1] - y[a_]) / (s[b_ - 1] - s[a_]) > 0.24:
+					may.append((abs(c_ - wish) + 2.0e4 * np.abs(turn[a_ + 6:b_ - 4]).mean(), c_))
+			if may:
+				c_ = min(may)[1]
+				isles.append((c_, tall_))
+				busy |= (s > c_ - 95) & (s < c_ + 70)
+				print("isle", name, c_)
+			else:
+				print("no isle", name)
 		kicks = []                                   # m along, m aside, height, up, flat, down, half width
+		busy |= drops_                               # the edge is the jump
 		mark = 120.0 if kind in ("kickers", "jumps") else 1e9
 		if kind == "wing":                           # a ramp to fly from every time there is room to come down again
 			t = 130.0
@@ -887,6 +1030,7 @@ def main():
 			else:
 				kicks.append([t, 3.0 * (-1) ** len(kicks), 1.35 * (0.95 + 0.2 * rng.random()), 9, 2.5, 32, 4.4])
 			mark = t + 140
+		edges = [t for t in edges if not drops_[min(int(np.searchsorted(s, t)), n - 1)]]
 		for t in edges:                              # off the ledge and out over the wall
 			if not busy[min(int(np.searchsorted(s, t)), n - 1)]:
 				kicks.append([t - 10, 0.0, 1.5 if kind == "pitches" else 0.6, 10, 3, 34, half * 0.55])
@@ -931,6 +1075,13 @@ def main():
 		# wider in the bends, and narrow now and then between them, more so on the harder ones
 		w = half * (1 + WIDER[color] * tight + {"blue": 0.14, "red": 0.24, "black": 0.30}[color] * (1 - tight) * noise(at, at * 0, 90, 101))
 		clump = np.zeros(h.shape)
+		fan = np.zeros(h.shape)
+		if name in P.FANS:                           # what came down the couloir lies below it in a wide cone
+			fan = smooth(s[-1] - 260, s[-1] - 150, at) * smooth(s[-1] - 30, s[-1] - 90, at)
+			w = w + 13.0 * fan
+		for c_, tall_ in isles:
+			w = w + (PARTED + 4.0) * smooth(64, 24, np.abs(at - c_))
+			clump = np.maximum(clump, smooth(8.0, 5.0, np.minimum(dist, 99)) * smooth(-24, -18, at - c_) * smooth(17, 13, at - c_))
 		if kind == "woods":
 			for c_ in CLUMPS:
 				if c_ < s[-1] - 150:
@@ -944,6 +1095,11 @@ def main():
 		lane = np.minimum(dist, 99.0) * side
 		# across the flank it keeps some of the hill's own lean, and a bend is built up on its outside
 		tilt = np.clip(wide - prof, -9, 9) * ((0.08 if kind == "ledge" else {"blue": 0.30, "red": 0.16, "black": 0.10}[color]) + 0.5 * smooth(w * 0.6, w * 1.4, dist))
+		for run_, from_, to_, lean_ in P.SIDES:       # it lies on the flank as the flank is
+			if run_ == name:
+				lies = nd.gaussian_filter1d(np.sign(nd.gaussian_filter1d(beside[1] - beside[0], 12)), 5)
+				tilt = tilt * (1 - smooth(from_, from_ + 50, at) * smooth(to_, to_ - 50, at) * smooth(w * 1.4, w, dist)) \
+					+ lean_ * np.clip(lane, -w - 6, w + 6) * np.interp(at, s, lies) * smooth(from_, from_ + 50, at) * smooth(to_, to_ - 50, at) * smooth(w * 1.4, w, dist)
 		bank = {"blue": 0.30, "red": 0.26, "black": 0.20}[color] * smooth(0, 60, at) * smooth(total, total - 60, at)
 		if kind == "cross":
 			bank = 0.62 * smooth(0, 40, at) * smooth(total, total - 40, at)
@@ -956,9 +1112,22 @@ def main():
 		near_ = smooth(130, 50, dist) * np.interp(at, s, dam) * smooth(-0.2, 0.6, side * np.interp(at, s, upper)) * smooth(0.3, 0.0, nd.gaussian_filter(groomed, 6)) * (1 - lake)
 		top = top + np.maximum(prof + 3.0 + 0.16 * np.clip(dist - w, 0, 200) - top, 0) * near_
 		ends_ = smooth(10, 70, at) * smooth(total - 10, total - 70, at)
+		tilt = tilt + 3.2 * fan * np.clip(1 - (lane / (w + 16)) ** 2, 0, 1)
 		if kind == "pipe":                           # a U: flat in the middle, its sides to ride up and drop back from
 			tilt = tilt * (1 - ends_) + (np.clip(np.abs(lane) - 2.5, 0, w) ** 2 / 17.0) * ends_
 		top = top * (1 - k) + (prof + tilt) * k
+		for c_, tall_ in isles:                       # level with the snow above it, a wall below and to its sides
+			u_ = at - c_
+			wall_ = 6.4 + 1.6 * noise(at, at * 0 + c_, 9, 221) - 3.4 * smooth(-4, -24, u_)
+			end_ = 13.0 + 3.0 * noise(lane, lane * 0 + c_, 6, 223)
+			slope_ = float(np.interp(c_ - 14, s, -np.gradient(y, s)))
+			rock_ = np.clip(slope_ * (u_ + 24), 0, tall_) + 0.35 * tall_ * smooth(2, 9, u_) + 0.9 * noise(X, Z, 6, 225) * smooth(-24, -10, u_)
+			top += np.maximum(rock_, 0) * smooth(wall_ + 1.8, wall_, np.abs(lane)) * smooth(-25, -19, u_) * (u_ < end_)
+			for a_, b_ in ((-9, 1.5), (-5, -2.5), (-1, 2.0), (2, -1.0), (5, 2.8), (7, -2.6)):       # firs on its back
+				q = np.array([np.interp(c_ + a_, s, l[:, 0]), np.interp(c_ + a_, s, l[:, 1])])
+				o_ = way[min(int(np.searchsorted(s, c_ + a_)), n - 1)]
+				stand[name].append(q + b_ * np.array([np.cos(o_), np.sin(o_)]))
+			isle_ = np.maximum(isle_, smooth(3.0, 0.0, np.hypot(np.maximum(np.abs(lane) - 8, 0), np.maximum(np.abs(u_ + 4) - 20, 0))))
 		if kind == "ledge":                          # nothing beside it on the lower side: rock, and a long way down
 			d = np.clip(dist - w - 2.0, 0, 200)
 			under_ = prof - np.where(d < 26, 1.9 * d, 49.4 + 0.45 * (d - 26))
@@ -998,7 +1167,8 @@ def main():
 						info["chalets"].append([round(float(v), 2) for v in (q[0], q[1], way[i] - sd * np.pi / 2 + rng.uniform(-0.2, 0.2), rng.uniform(0.8, 1.1))])
 					t += rng.uniform(21, 34)
 		info["pistes"].append({"name": name, "color": color, "half": half, "kind": kind,
-			"clumps": [c_ for c_ in CLUMPS if c_ < s[-1] - 150] if kind == "woods" else [], "line": [[round(float(a), 1), round(float(b), 1)] for a, b in l[::3]]})
+			"clumps": [c_ for c_ in CLUMPS if c_ < s[-1] - 150] if kind == "woods" else [c_ for c_, _ in isles], "isles": [c_ for c_, _ in isles],
+			"breaks": [round(float(b_[0])) for b_ in breaks.get(name, [])], "line": [[round(float(a), 1), round(float(b), 1)] for a, b in l[::3]]})
 		if kind in ("slalom", "giant"):              # gates from side to side of the way straight down
 			step, wide_ = (33.0, 3.2) if kind == "slalom" else (52.0, 3.6)
 			gates, side_ = ([], 1) if kind == "giant" else ([], -1)
@@ -1007,8 +1177,9 @@ def main():
 				i = int(np.searchsorted(s, t))
 				a = way[i]
 				q = l[i] + np.array([np.cos(a), np.sin(a)]) * wide_ * side_ * (1 - 0.7 * smooth(0.004, 0.018, abs(turn[i])))       # the bend is work enough
-				gates.append([round(float(v), 2) for v in (q[0], q[1], np.sin(a), -np.cos(a))])
-				side_ = -side_
+				if all(abs(t - c_) > 36 for c_, _ in isles):      # a rock leaves the choice of side: no gate just before or behind it
+					gates.append([round(float(v), 2) for v in (q[0], q[1], np.sin(a), -np.cos(a))])
+					side_ = -side_
 				t += step
 			info["pistes"][-1]["gates"] = gates
 	# the banks of the one lie across the way of the other: evened out
@@ -1082,6 +1253,9 @@ def main():
 	for name, a, b in P.LIFTS + P.DRAGS:
 		room = np.minimum(room, np.maximum(along([a, b], X, Z, 30)[0] - 5, 0))
 	room = np.minimum(room, np.maximum((np.hypot((X - vx) / 1.3, Z - vz) - vr) * 0.5, 0))
+	# none where another run comes through the hamlet
+	info["chalets"] = [c for c in info["chalets"] if not any(min(np.hypot(q[0] - c[0], q[1] - c[1]) for q in p["line"]) < p["half"] + 3.6 * c[3] + 3.5
+		for p in info["pistes"] if p["kind"] != "hamlet")]
 	for x, z, *_ in info["chalets"]:
 		room = np.minimum(room, np.maximum(np.hypot(X - x, Z - z) - 9, 0))
 	room = np.minimum(room, np.maximum((np.hypot((X - hx) / 1.5, Z - hz_) - hr) * 0.5, 0))
@@ -1144,7 +1318,7 @@ def main():
 	# is into it
 	islands = []
 	for name, l in stand.items():
-		woods = next(p[4] for p in P.PISTES if p[0] == name) == "woods"
+		woods = next(p[4] for p in P.PISTES if p[0] == name) == "woods" or any(p["name"] == name and p["isles"] for p in info["pistes"])
 		for x, z in l:
 			q = drawn[name] - (x, z)                 # never so close to the way round it that a loose line meets it
 			d = np.hypot(*q.T)
@@ -1163,6 +1337,26 @@ def main():
 	open_ = smooth(0.05, 0.4, noise(X, Z, 60, 143)) * area["ice"] * smooth(5, 12, room)
 	crack = smooth(0.80, 0.97, np.cos(u * 2 * np.pi / 31.0)) * open_
 	top -= 4.2 * crack
+	# where the cornices and the bands of rock have come to lie, for whoever hangs the snow over them
+	info["edges"] = []
+	for what, name, line in lips:
+		on_ = []
+		for x, z, a_, b_, lane_ in line:
+			t = np.arange(-9, 9.1, 0.5)              # up the hill to down it: its lip is the top of the steepest metres
+			h_ = sample(top, x + a_ * t, z + b_ * t, P.X0, P.Z0, P.CELL)
+			fall_ = h_[:-4] - h_[4:]
+			j = int(fall_.argmax())
+			if fall_[j] > 1.7 and sample(groomed, [x], [z], P.X0, P.Z0, P.CELL)[0] < 0.1:
+				while j > 0 and h_[j] - h_[j + 1] > 0.55:
+					j -= 1
+				on_.append([round(float(v), 2) for v in (x + a_ * t[j], z + b_ * t[j], a_, b_, fall_.max())])
+			else:
+				if len(on_) > 3:
+					info["edges"].append({"kind": what, "run": name, "line": on_})
+				on_ = []
+		if len(on_) > 3:
+			info["edges"].append({"kind": what, "run": name, "line": on_})
+	print("edges", [(e_["kind"], e_["run"], len(e_["line"])) for e_ in info["edges"]])
 	# the couloir: a rib of rock on either side of the run, broken by gaps
 	for p in info["pistes"]:
 		if p["name"] == "Le Couloir":
@@ -1183,6 +1377,7 @@ def main():
 		each = np.arange(1, n + 1)
 		size = nd.sum(rock, lab, each) * P.CELL ** 2
 		hill = nd.mean(nd.gaussian_filter(steep, 10), lab, each)
+		rock &= (bands_ > 16) & (isle_ < 0.1)
 		alone = np.isin(lab, each[(size < 1100) & (hill < 0.68)])
 		k = nd.gaussian_filter(nd.binary_dilation(alone, iterations=5).astype(float), 3) * smooth(0.6, 0.0, nd.gaussian_filter(built, 2))
 		top = top * (1 - k) + nd.gaussian_filter(top, 9) * k
@@ -1194,11 +1389,15 @@ def main():
 	steep = np.hypot(gx, gz)
 	bare = np.clip(smooth(0.55, 0.12, depth), 0, 1) * smooth(0.55, 0.85, steep)
 	bare = np.maximum(bare, smooth(1.02, 1.36, steep + 0.18 * noise(X, Z, 6, 111)))
+	bare = np.maximum(bare, smooth(9, 5, bands_) * smooth(0.75, 1.1, steep))
+	bare *= smooth(5, 14, edges_)                # a cornice is snow, however steep
 	bare *= smooth(0.5, 0.0, built) * (1 - lake)
+	bare = np.maximum(bare, isle_ * smooth(0.7, 1.0, steep))
 	bare *= 1 - smooth(0.0, 0.15, nd.gaussian_filter(crack, 2.5))        # a crevasse is ice, not rock
 	# the day's first metres, from the top of the summit lift to the first run, are on snow
 	bare *= smooth(34, 58, np.hypot(X + 380, Z - 1200)) * smooth(2, 16, flat)
 	powder = smooth(0.2, 1.6, depth) * smooth(0.95, 0.6, steep) * (0.55 + 0.45 * smooth(-0.1, 0.5, lee))
+	powder = np.maximum(powder, smooth(46, 24, loaded_) * smooth(1.0, 0.7, steep))      # the wind's load below a cornice
 	icy = near_ridge * alt * smooth(0.15, -0.25, lee)
 	icy = np.maximum(icy, np.maximum(area["ice"] * 0.55 * smooth(3, 14, room), crack) * smooth(-0.35, 0.2, noise(X, Z, 34, 145) + crack))
 	powder = np.clip(powder * (1 - 0.8 * icy), 0, 1) * (1 - groomed) * (1 - lake)
@@ -1219,7 +1418,7 @@ def main():
 	for name, a, b in P.LIFTS + P.DRAGS:
 		dist, at, total, side = along([a, b], X, Z, 30)
 		wood *= smooth(8, 14, dist)
-	wood *= smooth(6, 26, flat)
+	wood *= smooth(6, 26, flat) * smooth(8, 18, np.minimum(edges_, bands_)) * smooth(0.3, 0.0, isle_)
 	for x, z in pads:
 		wood *= smooth(34, 60, np.hypot(X - x, Z - z))
 	huts_clear = np.ones(h.shape)
@@ -1266,29 +1465,19 @@ def main():
 		w = np.s_[max(j - n, 0):j + n + 1, max(i - n, 0):i + n + 1]
 		d = np.hypot(x1[w] - x, z1[w] - z) / (t * 0.19 + 0.25)
 		crown[w] = np.maximum(crown[w], t * np.clip(1.0 - d * 0.92, 0, 1) * (d < 1.0))
-	for x, z, turn, big, tall_ in [(*c, 7.4) for c in info["chalets"]] + [(x, z, t, 1.5, 9.0) for _, (x, z), t in P.HUTS]:
+	for x, z, turn, size_, tall_ in [(*c, 7.4) for c in info["chalets"]] + [(x, z, t, 1.5, 9.0) for _, (x, z), t in P.HUTS]:
 		i, j = int(round(x - P.X0)), int(round(z - P.Z0))
 		w = np.s_[max(j - 12, 0):j + 13, max(i - 12, 0):i + 13]
 		u, v = (x1[w] - x) * np.cos(turn) + (z1[w] - z) * np.sin(turn), (x1[w] - x) * np.sin(turn) - (z1[w] - z) * np.cos(turn)
-		crown[w] = np.where((np.abs(u) < 4.8 * big) & (np.abs(v) < 5.4 * big), np.maximum(crown[w], (tall_ - 0.55 * np.abs(u)) * big ** 0.5), crown[w])
+		crown[w] = np.where((np.abs(u) < 4.8 * size_) & (np.abs(v) < 5.4 * size_), np.maximum(crown[w], (tall_ - 0.55 * np.abs(u)) * size_ ** 0.5), crown[w])
 	shade = tree_shade(fine, crown, SUN[0] / flat_, SUN[2] / flat_, SUN[1] / flat_, 60)
 	shadow = smooth(0.12, 0.88, sample(nd.gaussian_filter(sun, 1.1), x1, z1, P.X0, P.Z0, P.CELL, 1)) * (0.06 + 0.94 * shade)
 	print("light")
 
 	# --- the far country: 32 m, with this mountain's real shape inside
-	rough = (ridged(bx + 200 * fbm(bx, bz, 1500, 3), bz, 1700, 21) - 0.45) * 330 + (ridged(bx, bz, 520, 23, 3) - 0.45) * 60
-	d_in = np.maximum(np.maximum(P.X0 - bx, bx - (P.X0 + P.NX * P.CELL)), np.maximum(P.Z0 - bz, bz - (P.Z0 + P.NZ * P.CELL)))
-	away = smooth(40, 900, d_in)
-	valley = smooth(-560, -300, big)
-	mine = sample(nd.gaussian_filter(top, 5), bx, bz, P.X0, P.Z0, P.CELL)
-	far = nd.gaussian_filter(big, 0.8) + rough * away * (0.08 + 0.92 * valley)
-	edge = smooth(320, 0, np.maximum(d_in, 0))
-	far = far * (1 - edge) + (mine + (far - far)) * edge
-	fy = far.astype(np.float64).copy()
-	erode(fy, 60000, 5, 2, 0.3, away)
-	fsun = sun_seen(fy, FARC, SUN[0] / flat_, SUN[2] / flat_, SUN[1] / flat_, 0.08)
+	fy = far_shape(big, top, bx, bz)
 
-	save(top, gx, gz, bounce, sky, shadow, bare, powder, groomed, icy, lake, wood, tx, tz, tall, fy, fsun, info, sun)
+	save(top, gx, gz, bounce, sky, shadow, bare, powder, groomed, icy, lake, wood, tx, tz, tall, fy, info, sun)
 
 
 def webp(name, a):
@@ -1303,7 +1492,67 @@ def bounds(top, out):
 	lo.astype("<f4").tofile(os.path.join(out, "bounds.bin"))
 
 
-def save(top, gx, gz, bounce, sky, shadow, bare, powder, groomed, icy, lake, wood, tx, tz, tall, fy, fsun, info, sun):
+def far_shape(big, top, bx, bz):
+	"""The country all round, roughened and washed by water, with the mountain itself in its middle."""
+	rough = (ridged(bx + 200 * fbm(bx, bz, 1500, 3), bz, 1700, 21) - 0.45) * 330 + (ridged(bx, bz, 520, 23, 3) - 0.45) * 60
+	d_in = np.maximum(np.maximum(P.X0 - bx, bx - (P.X0 + P.NX * P.CELL)), np.maximum(P.Z0 - bz, bz - (P.Z0 + P.NZ * P.CELL)))
+	away = smooth(40, 900, d_in)
+	valley = smooth(-560, -300, big)
+	mine = sample(nd.gaussian_filter(top, 5), bx, bz, P.X0, P.Z0, P.CELL)
+	far = nd.gaussian_filter(big, 0.8) + rough * away * (0.08 + 0.92 * valley)
+	edge = smooth(320, 0, np.maximum(d_in, 0))
+	far = far * (1 - edge) + (mine + (far - far)) * edge
+	fy = far.astype(np.float64).copy()
+	erode(fy, 60000, 5, 2, 0.3, away)
+	return fy
+
+
+def far_look(fy):
+	"""What the mountains all round look like, a picture of 16 m a point laid over their coarse shape: the sun and the sky on them, rock and
+	forest. Buttresses, gullies, the clearings and slides in the woods are only in the picture: from every run that goes
+	south one looks at them, and a face of one colour is a wall of fog."""
+	cell = FARC / 2
+	n_ = FARN * 2
+	h = nd.zoom(np.pad(fy, 1, mode="edge"), 2, order=1)
+	h = nd.gaussian_filter(nd.map_coordinates(fy, np.meshgrid((np.arange(n_) - 0.5) / 2, (np.arange(n_) - 0.5) / 2, indexing="ij"), order=3, mode="nearest"), 0.7)
+	x, z = np.meshgrid(FAR0[0] + (np.arange(n_) - 0.5) * cell, FAR0[1] + (np.arange(n_) - 0.5) * cell)
+	gz, gx = np.gradient(nd.gaussian_filter(h, 5), cell)
+	steep = np.hypot(gx, gz)
+	# ribs and gullies run down the fall line: noise long that way and short across it
+	a = np.arctan2(gz, gx)
+	ribs = np.zeros(h.shape)
+	for k in range(8):                            # eight ways of it, each where the hill falls about that way
+		b_ = k * np.pi / 8
+		much = np.clip(np.cos(2 * (a - b_)), 0, 1) ** 4
+		u, v = x * np.cos(b_) + z * np.sin(b_), -x * np.sin(b_) + z * np.cos(b_)
+		ribs += much * (0.6 * ridged(u / 3.4 + 40 * noise(x, z, 300, 171), v, 210, 173 + k, 3) + 0.4 * ridged(u / 2.6, v, 95, 183 + k, 2) - 0.42)
+	peak = smooth(-480, 200, h)
+	h += ribs * (26 + 74 * peak) * smooth(0.10, 0.5, steep) + (ridged(x, z, 420, 175, 4) - 0.45) * 60 * peak
+	gz, gx = np.gradient(h, cell)
+	steep_ = np.hypot(gx, gz)
+	flat_ = np.hypot(SUN[0], SUN[2])
+	seen = sun_seen(h, cell, SUN[0] / flat_, SUN[2] / flat_, SUN[1] / flat_, 0.08)
+	n = 1 / np.sqrt(1 + gx ** 2 + gz ** 2)
+	band = 0.5 + 0.5 * np.sin((h + 0.25 * x) * 2 * np.pi / 115.0 + 2.5 * noise(x, z, 260, 177))      # beds of rock
+	bare = steep + 0.55 * np.clip(ribs, -0.2, 0.5) + 0.20 * band + 0.16 * noise(x, z, 45, 155) - 0.25 * smooth(-100, -520, h)
+	rock = smooth(*np.quantile(bare[h > -300], (0.85, 0.95)), bare)      # a tenth of the high faces: it is winter
+	line = 165 + 90 * fbm(x, z, 700, 151, 3) + 150 * ribs                 # the forest climbs the ribs, slides keep the gullies open
+	below = smooth(line + 60, line - 60, h)
+	wood = smooth(line, line - 90, h) * (1 - (1 - smooth(-0.34, -0.10, ribs + 0.35 * fbm(x, z, 240, 153, 3))) * smooth(line - 260, line - 90, h)) * smooth(1.25, 0.95, steep) * smooth(0.06, 0.16, steep)
+	wood = nd.gaussian_filter(wood, 1.2) * (0.74 + 0.40 * noise(x, z, 34, 157))
+	rock *= 1 - 0.9 * below              # trees stand on what is steep lower down: no patches of rock with a rim of snow in the woods
+	wood *= 1 - 0.8 * rock
+	half = lambda q: q.reshape(FARN, 2, FARN, 2).mean((1, 3))
+	seen_ = half(seen)
+	bounce, sky = all_light(half(h), FARC, seen_, 0.8 * (1 - 0.6 * half(rock)) * (1 - 0.7 * half(wood)))
+	big_ = lambda q: nd.zoom(q, 2, order=1)
+	lit = np.clip(((-gx * SUN[0] + SUN[1] - gz * SUN[2]) * n + 0.06) / 1.06, 0, 1) * seen + big_(bounce)
+	hollow = smooth(-0.35, 0.25, ribs)             # less sky in a gully
+	b = lambda q: np.clip(np.round(q * 63) * 255 / 63, 0, 255).astype(np.uint8)      # 64 steps: the file stays small
+	webp("far_light.bin", np.stack([b(lit * 0.8), b(big_(sky) * 0.8 * (0.72 + 0.28 * hollow)), b(rock), b(np.clip(wood, 0, 1))], 2))
+
+
+def save(top, gx, gz, bounce, sky, shadow, bare, powder, groomed, icy, lake, wood, tx, tz, tall, fy, info, sun):
 	low = float(np.floor(top.min())) - 2
 	q = np.round((top - low) * 256).astype(np.uint32)      # 4 mm steps in 24 bits
 	webp("height.bin", np.stack([q & 255, (q >> 8) & 255, q >> 16], 2).astype(np.uint8))
@@ -1314,17 +1563,9 @@ def save(top, gx, gz, bounce, sky, shadow, bare, powder, groomed, icy, lake, woo
 	webp("ground.bin", np.stack([b(bare), b(powder), b(groomed), b(np.maximum(icy * 0.8, lake))], 2))
 	bounds(top, OUT)
 	np.stack([tx, tz, tall], 1).astype("<f4").tofile(os.path.join(OUT, "things.bin"))
-	gz, gx = np.gradient(fy, FARC)
-	x, z = grid(*FAR0, FARC, FARN, FARN)
-	fwood = smooth(230, -40, fy + 120 * fbm(x, z, 900, 151, 3)) * smooth(-0.25, 0.2, fbm(x, z, 520, 153, 4)) * smooth(0.85, 0.6, np.hypot(gx, gz)) * smooth(0.10, 0.2, np.hypot(gx, gz))
 	q = np.round((fy + 1000) * 16).astype(int)
-	np.stack([q & 255, q >> 8, b(fwood)], 2).astype(np.uint8).tofile(os.path.join(OUT, "far.bin"))
-	# and its light, worked out here for good: sun, sky, how much of it is rock, how much forest
-	n = 1 / np.sqrt(1 + gx ** 2 + gz ** 2)
-	frock = smooth(0.78, 0.62, n + 0.08 * noise(x, z, 70, 155))
-	fbounce, fsky = all_light(fy, FARC, fsun, 0.8 * (1 - 0.6 * frock) * (1 - 0.7 * fwood))
-	lit = np.clip(((-gx * SUN[0] + SUN[1] - gz * SUN[2]) * n + 0.06) / 1.06, 0, 1) * fsun + fbounce
-	webp("far_light.bin", np.stack([b(lit * 0.8), b(fsky * 0.8), b(frock), b(fwood)], 2))
+	np.stack([q & 255, q >> 8, q * 0], 2).astype(np.uint8).tofile(os.path.join(OUT, "far.bin"))
+	far_look(fy)
 	info.update({"x0": P.X0, "z0": P.Z0, "cell": P.CELL, "nx": P.NX, "nz": P.NZ, "low": low, "trees": int(tx.size),
 		"far": {"x0": FAR0[0], "z0": FAR0[1], "n": FARN, "cell": FARC},
 		"lifts": [{"name": n, "bottom": [a[0], a[1]], "top": [b_[0], b_[1]], **({"cabin": True} if n in P.CABINS else {})} for n, a, b_ in P.LIFTS]

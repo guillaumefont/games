@@ -336,3 +336,42 @@ BENDS = {"line": 212, "air": 276, "park": 292}              # m down each of the
 LINE_JUMPS = [[36, 1.7, 8, 4, 26], [118, 2.6, 11, 6, 34], [202, 3.5, 13, 9, 44], [300, 4.6, 16, 13, 56]]
 BIG_AIR = [(-1092, 222), (-962, -196)]  # one kicker, alone, for distance
 BIG_JUMP = [150, 7.0, 22, 9, 88]
+
+# where the hill does something (Guillaume, 2026-12-29: "I want the landscape to be believable: nets, crossing slopes, real corniches, slow
+# slope breaking into a drop, you name it"). Each on a run, near so many m down it; `bake.spots` finds the best place within reach.
+#   run, wish, m of nearly flat ground before it, how steep the drop is, how high, how deep the dip below it
+BREAKS = [
+	("Combe Noire", 640, 80, 0.92, 44, 5),
+	("La Dent", 760, 85, 0.92, 48, 5),
+	("Le Couloir", 640, 60, 0.90, 34, 5),
+	("Le Grand Bol", 430, 75, 0.78, 34, 4),
+	("Le Bois Roux", 560, 70, 0.78, 32, 4),
+	("Le Schuss", 520, 80, 0.80, 38, 6),
+	("La Haute Route", 420, 60, 0.74, 26, 4),
+	("Les Lacets", 760, 70, 0.58, 20, 3),
+	("Le Grand Blanc", 1000, 70, 0.58, 20, 3),
+	("Le Vallon du Lac", 700, 70, 0.58, 18, 3),
+]
+# cornices: snow the wind has built out over an edge, hanging over a loaded slope; the run goes through a gap in them.
+#   run, wish, how far they reach to its left and right, how high
+CORNICES = [
+	("Le Grand Bol", 170, 120, 100, 5.0),
+	("Les Séracs", 260, 110, 110, 5.5),
+	("Le Vallon du Lac", 330, 70, 110, 4.5),
+	("La Dent", 330, 100, 90, 5.5),
+	("Les Tables", 330, 110, 40, 4.5),
+	("L'Arête", 480, 0, 100, 5.0),
+]
+# bands of rock across the slope, open where the run comes through: round by the gap, or over it
+BANDS = [
+	("Le Bois Roux", 880, 100, 110, 6.0),
+	("Combe Noire", 1000, 90, 100, 6.5),
+	("Le Torrent", 760, 100, 90, 5.5),
+	("Le Grand Bol", 700, 100, 90, 6.0),
+]
+# rock standing up in the middle of a run, level with the snow above it and a wall below: left, right, or over
+ISLES = [("Le Schuss", 790, 6.5), ("Les Séracs", 640, 6.0), ("Le Grand Blanc", 1500, 5.0), ("Les Lacets", 1300, 5.0)]      # run, wish, how high
+# where a run crosses a flank it leans with it: run, from, to, how much
+SIDES = [("La Balade", 90, 300, 0.24), ("Le Passage", 330, 560, 0.22), ("La Haute Route", 560, 760, 0.30), ("Le Vallon du Lac", 900, 1120, 0.22), ("Les Séracs", 860, 1040, 0.30)]
+# runs that come out of a couloir onto the cone of what fell down it
+FANS = ["Le Couloir"]

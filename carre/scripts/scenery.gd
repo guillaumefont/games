@@ -163,7 +163,7 @@ func tint(sunny: float) -> Color:
 
 const FAR_SHADER := """
 shader_type spatial;
-render_mode cull_back, unshaded, shadows_disabled;
+render_mode cull_back, unshaded, shadows_disabled, fog_disabled;
 uniform sampler2D map : filter_nearest, repeat_disable;
 uniform sampler2D light : filter_linear_mipmap, repeat_disable;      // sun, sky, rock, forest: baked, one look a pixel
 uniform float x0;
@@ -192,13 +192,13 @@ void vertex() {
 	uv = ((w.xz - x0) / cell + 0.5) / n;
 	VERTEX = (inverse(MODEL_MATRIX) * vec4(at, 1.0)).xyz;
 	// they are only the backdrop: paler than the mountain underfoot
-	lost = mix(0.34, 0.74, smoothstep(1200.0, 7000.0, length(at - CAMERA_POSITION_WORLD)));
-	lost = mix(lost, 0.92, smoothstep(150.0, -500.0, y) * 0.6);      // thickest down in the valley
+	lost = mix(0.46, 0.66, smoothstep(900.0, 7000.0, length(at - CAMERA_POSITION_WORLD)));
+	lost = mix(lost, 0.92, smoothstep(100.0, -620.0, y) * 0.5);      // thickest down in the valley
 }
 void fragment() {
 	vec4 l = texture(light, uv);
-	vec3 c = mix(vec3(0.72, 0.745, 0.80), vec3(0.27, 0.245, 0.25), smoothstep(0.3, 0.7, l.b));
-	c = mix(c, vec3(0.13, 0.22, 0.23), smoothstep(0.35, 0.55, l.a) * 0.85);
+	vec3 c = mix(vec3(0.72, 0.745, 0.80), vec3(0.27, 0.245, 0.25), 0.86 * smoothstep(0.25, 0.75, l.b));
+	c = mix(c, vec3(0.13, 0.22, 0.23), smoothstep(0.30, 0.62, l.a) * 0.76);
 	c *= (sun * l.r + sky * l.g) * 1.25;
 	ALBEDO = mix(c, haze * vec3(0.93, 0.95, 0.98), lost);
 }

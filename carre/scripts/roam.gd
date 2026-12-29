@@ -95,6 +95,8 @@ var _look_round := 0
 var last_run := ""                      # the run ridden last
 var sluff := Sluff.new()
 var huts := Huts.new()
+var cornices := Cornices.new()
+var furniture := Furniture.new()
 var tops := Tops.new()
 var flakes := Flakes.new()
 var birds := Birds.new()
@@ -143,6 +145,11 @@ func setup(g: Game) -> void:
 	tasks.setup(mountain)
 	add_child(huts)
 	huts.setup(mountain)
+	add_child(furniture)
+	furniture.setup(mountain, resort)
+	add_child(cornices)
+	cornices.setup(mountain)
+	cornices.look.set_shader_parameter("lit_map", game.snow.mats[0].get_shader_parameter("lit_map"))
 	add_child(tops)
 	tops.setup(mountain, resort, tasks.all)
 	tasks.fence(Fences.new(mountain, tasks, tops).nets)
@@ -1025,9 +1032,10 @@ func _pass_time(dt: float) -> void:
 	var now := [game.scenery.hour, snappedf(game.scenery.air.fog_density, 0.000002)]
 	if now != _shone:                       # the hour's light changes slowly: no need to send it every frame
 		_shone = now
-		for m: ShaderMaterial in game.snow.mats + game.woods.mats + [resort.gloss]:
+		for m: ShaderMaterial in game.snow.mats + game.woods.mats + [resort.gloss, cornices.look]:
 			game.scenery.shine(m)
 	_sunny = lerpf(_sunny, lit, 1.0 - exp(-6.0 * dt))
+	furniture.tick(rider.pos, dt)
 	body.shine(_sunny)
 	game.powder.colour(game.scenery.tint(_sunny))
 	flakes.visible = state != MAP
