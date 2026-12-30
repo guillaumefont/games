@@ -57,6 +57,7 @@ func _ready() -> void:
 	cam = Camera3D.new()
 	cam.near = 0.3
 	cam.far = 9000.0
+	cam.cull_mask &= ~Figure.LAYER          # what is on that layer alone is only for the shadows' camera
 	add_child(cam)
 	cam.make_current()
 	keen.setup(get_viewport())

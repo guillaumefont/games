@@ -25,6 +25,9 @@ const UP_FOR := 5.5                   # s going up before the way is cut short, 
 
 var cutout := Cutout.new()
 var traffic := Traffic.new()
+var queues := Queues.new()
+var boards := Boards.new()
+var groomers := Groomers.new()
 var rails := Rails.new()
 var map_zoom := 1.0
 var map_off := Vector2.ZERO           # where the map is dragged to, as a tangent off its middle
@@ -175,6 +178,13 @@ func setup(g: Game) -> void:
 	rider.rails = rails
 	add_child(traffic)
 	traffic.setup(mountain)
+	add_child(queues)
+	queues.setup(mountain, resort, traffic)
+	add_child(boards)
+	boards.setup(mountain, resort, queues, tops.posts)
+	add_child(groomers)
+	groomers.setup(mountain, resort, game.snow.trail)
+	traffic.groomers = groomers
 	add_child(cutout)
 	cutout.setup(mountain)
 	hud = RoamHud.new()
@@ -351,6 +361,15 @@ func _knocks() -> void:
 		var car := roads.hit(rider.pos)
 		if car != Vector3.INF:
 			rider.run_into(car)
+		car = groomers.hit(rider.pos)
+		if car != Vector3.INF:
+			if rider.speed > 4.0:
+				rider.run_into(car)
+			else:                              # slowly up to one: along it, not through it
+				var off := (rider.pos - car) * Vector3(1, 0, 1)
+				rider.pos += off.normalized() * 0.12
+		if not rider.air:
+			rider.pos += queues.aside(rider.pos).limit_length(0.16)
 	if rider.landed > 2.0:
 		_shake = maxf(_shake, clampf(rider.landed / 11.0, 0.0, 1.0))
 		game._vibrate(int(12 + rider.landed * 3.0))
@@ -1062,6 +1081,9 @@ func draw_frame(dt: float) -> void:
 		traffic.tick(dt, at, game.cam)
 		roads.tick(dt, at, friends.map(func(f: Rider) -> Vector3: return f.pos) + traffic.places(), game.cam)
 		mountain.level = rider.pos.y
+		queues.tick(dt, game.cam)
+		groomers.tick(dt, game.scenery.hour, at, game.cam, traffic)
+		boards.tick(groomers.busy)
 	spans.tick(rider.pos, Scenery.SUN)
 	_pass_time(dt)
 	hud.refresh(dt)

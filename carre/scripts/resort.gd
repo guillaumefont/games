@@ -52,6 +52,10 @@ class Lift:
 		var k := posmod(n, 6 if drag else 9)
 		return (k - 1) / 2 if k % 2 == 1 and k < 8 else -1
 
+	## The same for whoever waits below: into every second cabin some of them go.
+	func boards(n: int) -> int:
+		return posmod(n, 8) / 2 if cabin and posmod(n, 2) == 0 else taken(n)
+
 	func at(d: float) -> Vector3:
 		var i := clampi(far.bsearch(d) - 1, 0, line.size() - 2)
 		return line[i].lerp(line[i + 1], clampf((d - far[i]) / (far[i + 1] - far[i]), 0.0, 1.0))
@@ -175,9 +179,9 @@ func _lift(d: Dictionary, chair: Mesh) -> void:
 		_going(l, _bar(), back, 0.0, gap, 1)
 		for k in 3:                                  # one in six goes up empty
 			_going(l, _bar(), up, k * 2.0 * gap, gap, 6)
-			_going(l, tow_bar(), up, (k * 2.0 + 1.0) * gap, gap, 6, 320.0, 0.0, 420.0, snow)
+			_going(l, tow_bar(), up, (k * 2.0 + 1.0) * gap, gap, 6, 320.0, 0.0, 420.0, snow, true)
 		for k in 3:
-			_going(l, Crowd.person(k, true), snow, (k * 2.0 + 1.0) * gap, gap, 6)
+			_going(l, Crowd.person(k, true), snow, (k * 2.0 + 1.0) * gap, gap, 6, 320.0, 0.0, 420.0, Callable(), true)
 	elif l.cabin:
 		for way: Callable in [up, back]:
 			_going(l, _cabin(), way, 0.0, gap, 1, 160.0, 0.0, 260.0)
@@ -188,7 +192,7 @@ func _lift(d: Dictionary, chair: Mesh) -> void:
 		_going(l, chair, back, 0.0, gap, 1, 160.0, 0.0, PLAIN)
 		_going(l, _plain_chair(), back, 0.0, gap, 1, 480.0, PLAIN, FAINT)
 		for k in 4:                                  # and people on some of the chairs
-			_going(l, Crowd.seated(k), up, (k * 2.0 + 1.0) * gap, gap, 9)
+			_going(l, Crowd.seated(k), up, (k * 2.0 + 1.0) * gap, gap, 9, 320.0, 0.0, 420.0, Callable(), true)
 	lifts.append(l)
 
 
@@ -466,10 +470,11 @@ func _station(p: Vector3, across: Vector3, low: bool, small := false, called := 
 	box(st, Vector3(0, room.y + 0.10, 0), Vector3(room.x + 0.5, 0.24, room.z + 0.5), SKIRT, hut)
 	box(st, Vector3(0, room.y + 0.32, 0), Vector3(room.x + 0.2, 0.22, room.z + 0.2), Color(0.80, 0.85, 0.94), hut)
 	if low and not small:                      # gates the queue goes through
-		for x: float in [1.3, 2.6, 3.9]:
-			box(st, Vector3(x, 0.1, on * -7.8), Vector3(0.20, 1.9, 0.8), SILVER)
-			box(st, Vector3(x, 1.09, on * -7.8), Vector3(0.22, 0.08, 0.82), SKIRT)
-			box(st, Vector3(x + 0.42, 0.7, on * -8.0), Vector3(0.65, 0.05, 0.05), Color("c8402f"))
+		for x: float in [1.7, 3.5, 4.4, 5.3, 6.2]:        # the wide one is for whoever rides in, the others for `Queues`
+			box(st, Vector3(x, 0.1, on * -7.4), Vector3(0.16, 1.9, 0.8), SILVER)
+			box(st, Vector3(x, 1.09, on * -7.4), Vector3(0.18, 0.08, 0.82), SKIRT)
+			if x > 3.0 and x < 6.0:
+				box(st, Vector3(x + 0.34, 0.7, on * -7.2), Vector3(0.5, 0.05, 0.05), Color("c8402f"))
 	var mi := MeshInstance3D.new()
 	mi.mesh = st.commit()
 	mi.material_override = gloss
@@ -554,6 +559,7 @@ shader_type spatial;
 render_mode cull_disabled;
 uniform float along;           // m gone since the last gap
 uniform float gap;
+uniform vec4 on_from = vec4(0.0, 0.0, 0.0, -1.0);      // before this line nobody is on it yet
 uniform vec3 without;          // the chair the rider is on: `Roam` draws that one
 uniform float towed = 0.0;     // a drag lift's bar with somebody on it: how far behind them it is
 uniform vec3 own = vec3(0.0);  // the rider's: from the cable to the bar
@@ -570,7 +576,7 @@ void vertex() {
 	float k = along / gap;
 	vec3 go = INSTANCE_CUSTOM.xyz * k + vec3(0.0, INSTANCE_CUSTOM.w * (1.0 - abs(2.0 * k - 1.0)), 0.0);
 	VERTEX += transpose(mat3(MODEL_MATRIX)) * go;
-	if (distance(MODEL_MATRIX[3].xyz + go, without) < 4.0) VERTEX = vec3(0.0);
+	if (distance(MODEL_MATRIX[3].xyz + go, without) < 4.0 || dot(MODEL_MATRIX[3].xyz + go, on_from.xyz) < on_from.w - 0.05) VERTEX = vec3(0.0);
 }
 void fragment() {
 	ALBEDO = COLOR.rgb;
@@ -592,7 +598,7 @@ static var _going_shader: Shader
 
 ## Things that go along `path` (m -> place) for ever, `step` gaps apart. Their places are given once, for `step`
 ## times as many as are seen, and the shader moves each on to the next: nothing is sent to the graphics card but the time.
-func _going(l: Lift, mesh: Mesh, path: Callable, from: float, gap: float, step: int, piece := 320.0, near := 0.0, far := 420.0, behind := Callable()) -> void:
+func _going(l: Lift, mesh: Mesh, path: Callable, from: float, gap: float, step: int, piece := 320.0, near := 0.0, far := 420.0, behind := Callable(), people := false) -> void:
 	if _going_shader == null:
 		_going_shader = Shader.new()
 		_going_shader.code = GOING
@@ -612,6 +618,9 @@ func _going(l: Lift, mesh: Mesh, path: Callable, from: float, gap: float, step: 
 		mat.set_shader_parameter("gap", gap)
 		if behind.is_valid():
 			mat.set_shader_parameter("towed", 0.2)
+		if people:                           # they get on where they waited (`Queues`), not before
+			var foot_ := l.bottom + l.way() * (LOAD - (TOW if l.drag and not behind.is_valid() else 0.0))
+			mat.set_shader_parameter("on_from", Vector4(l.way().x, 0.0, l.way().z, l.way().dot(foot_)))
 		mat.set_meta("part", part)
 		mat.set_meta("parts", step)
 		var nodes := []
@@ -736,15 +745,12 @@ func off_foot(l: Lift, p: Vector3) -> float:
 	return Vector2(p.x - f.x, p.z - f.z).length()
 
 
-## People waiting at the bottom of every lift, and a few at the top getting ready.
+## A few at the top of every lift, getting ready. Those who wait at the bottom: `Queues`.
 func _queues() -> void:
 	var at := []
 	for l in lifts:
 		var way := (l.top - l.bottom) * Vector3(1, 0, 1)
 		way = way.normalized()
-		for i in 9:
-			var p := l.bottom - way * (7.0 + 1.5 * i) + l.across * (l.wide() + 2.6 + 0.8 * sin(i * 2.4))
-			at.append([mountain.on(p.x, p.z), way, i + 3])
 		for i in 3:
 			var p := l.top - l.across * (5.0 + 1.6 * i) + way * (6.0 + 1.4 * sin(i * 5.0))
 			at.append([mountain.on(p.x, p.z), l.across.rotated(Vector3.UP, i * 2.0), i])

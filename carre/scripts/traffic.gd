@@ -25,6 +25,7 @@ var _all: Array[One] = []
 var _runs := []                           # [run, m from the top]
 var _rng := RandomNumberGenerator.new()
 var _turn := 0
+var groomers: Groomers
 
 
 func setup(m: Mountain) -> void:
@@ -119,6 +120,16 @@ func seen(p: Vector3, cam: Camera3D, spare := 1.0) -> bool:
 	return true
 
 
+## The same for a place right by the camera: is it in the picture, or could it be in a moment?
+func seen_close(p: Vector3, cam: Camera3D) -> bool:
+	var to := p - cam.global_position
+	var flat := Vector2(to.x, to.z)
+	if flat.length() < 9.0:
+		return true
+	var on := -cam.global_basis.z
+	return absf(flat.angle_to(Vector2(on.x, on.z))) < deg_to_rad(cam.fov * 0.5 * 0.62 + 22.0) and seen(p, cam)
+
+
 ## So many metres down a run and in a lane of it: the place, and the way of the run there, turning evenly from one point of its
 ## line to the next (or whoever rides at the edge jumps sideways at every corner).
 func _spot(r: Array, at: int, s: float, lane: int) -> Array:
@@ -169,6 +180,8 @@ func tick(dt: float, me: Vector3, cam: Camera3D) -> void:
 			continue
 		if off.length_squared() < 100.0:         # make room
 			o.away -= signf(off.dot(side)) * 4.0 * dt
+		elif groomers and groomers.swerve(p + here[1] * 9.0, here[1]) != 0.0:
+			o.away += groomers.swerve(p + here[1] * 9.0, here[1]) * 4.5 * dt
 		else:
 			o.away = move_toward(o.away, 0.0, dt)
 		var next := mini(o.at + (1 if o.ends[o.at + 1] < o.s + 1.5 else 0), o.ends.size() - 2)

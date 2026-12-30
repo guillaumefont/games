@@ -9,12 +9,14 @@ const N := 2048
 const SPAN := 204.8
 const PX := N / SPAN
 const ZERO := 0.5
+const RIBS := 15                  # behind a groomer
 const EVERY := 8                  # frames
 
 class Pen extends Node2D:
 	var before := []              # [from, to, width, tone], the old lines
 	var strokes := []             # and today's
 	var wipes: Array[Rect2] = []
+	var fresh := []               # [from, to, way across at each]: what a groomer has just been over
 	func _draw() -> void:
 		for w in wipes:
 			draw_rect(w, Color(ZERO, ZERO, ZERO))
@@ -23,18 +25,41 @@ class Pen extends Node2D:
 				for oy: float in _over(s[0].y, s[1].y):
 					var o := Vector2(ox, oy)
 					draw_line(s[0] + o, s[1] + o, Color(s[3], s[3], ZERO), s[2], true)
+		for f in fresh:
+			_groom(f)
 		for s in strokes:
 			# drawn again on the other side where it runs over the edge
 			for ox: float in _over(s[0].x, s[1].x):
 				for oy: float in _over(s[0].y, s[1].y):
 					var o := Vector2(ox, oy)
 					draw_line(s[0] + o, s[1] + o, Color(s[3], ZERO, ZERO), s[2], true)
+	## Everything gone, and ribs along the groomer's way instead, kept in blue.
+	func _groom(f: Array) -> void:
+		var mid: Vector2 = (f[0] + f[1]) * 0.5 * PX
+		var o := -(mid / N).floor() * N
+		for ox: float in [0.0, float(N) if mid.x + o.x < 60.0 else (-float(N) if mid.x + o.x > N - 60.0 else 0.0)]:
+			for oy: float in [0.0, float(N) if mid.y + o.y < 60.0 else (-float(N) if mid.y + o.y > N - 60.0 else 0.0)]:
+				var by := o + Vector2(ox, oy)
+				var a: Vector2 = f[0] * PX + by
+				var b: Vector2 = f[1] * PX + by
+				var u: Vector2 = f[2] * PX
+				var v: Vector2 = f[3] * PX
+				var h := Groomers.WIDE * 0.5
+				draw_colored_polygon(PackedVector2Array([a - u * h, a + u * h, b + v * h, b - v * h]), Color(ZERO, ZERO, 0.62))
+				for k in RIBS:
+					var x := h * (2.0 * (k + 0.5) / RIBS - 1.0)
+					draw_line(a + u * x, b + v * x, Color(ZERO, ZERO, 1.0), 1.35, true)
+				if oy == 0.0 and mid.y + o.y >= 60.0 and mid.y + o.y <= N - 60.0:
+					break
+			if ox == 0.0 and mid.x + o.x >= 60.0 and mid.x + o.x <= N - 60.0:
+				break
 	func _over(a: float, b: float) -> Array:
 		if minf(a, b) < 4.0:
 			return [0.0, float(N)]
 		return [0.0, -float(N)] if maxf(a, b) > N - 4.0 else [0.0]
 
 var old: OldLines
+var fresh: Groomers
 var _pen := Pen.new()
 var _last := {}                   # rider -> where their line has got to
 var _mid := Vector2i(1 << 30, 0)
@@ -98,12 +123,20 @@ func scrape(a: Vector2, b: Vector2, wide: float, tone: float) -> void:
 	_new.append([a * PX - wrap_, b * PX - wrap_, wide * PX, ZERO + tone])
 
 
+## A groomer has done one more piece (`Groomers._groomed`).
+func groom(one: Array) -> void:
+	var b: Vector2 = one[1] * PX
+	if absf(b.x - _mid.x) < N * 0.48 and absf(b.y - _mid.y) < N * 0.48:
+		_pen.fresh.append(one)
+
+
 func draw_new(at: Vector2) -> void:
 	var c := Vector2i(floori(at.x * PX), floori(at.y * PX))
 	if absi(c.x - _mid.x) > N / 2 or absi(c.y - _mid.y) > N / 2:
 		_pen.wipes = [Rect2(0, 0, N, N)]
 		_pen.strokes.clear()
 		_pen.before.clear()
+		_pen.fresh.clear()
 		_mid = c
 		_before(Rect2(Vector2(c) / PX - Vector2.ONE * SPAN * 0.5, Vector2.ONE * SPAN))
 	else:
@@ -117,7 +150,7 @@ func draw_new(at: Vector2) -> void:
 	# drawing on it costs a phone the whole square, read and written back, however short the line: so not every frame.
 	# (Close by, where it would be missed, the dent map has the line already.)
 	_waits += 1
-	if (_new.is_empty() and _pen.wipes.is_empty()) or (_waits < EVERY and _pen.wipes.size() < 2 * EVERY and _new.size() < 200):
+	if (_new.is_empty() and _pen.wipes.is_empty() and _pen.fresh.is_empty()) or (_waits < EVERY and _pen.wipes.size() < 2 * EVERY and _new.size() < 200):
 		return
 	_waits = 0
 	_pen.strokes.append_array(_new)
@@ -133,6 +166,7 @@ func _drawn() -> void:
 		_pen.wipes.clear()
 		_pen.strokes.clear()
 		_pen.before.clear()
+		_pen.fresh.clear()
 		_pen.queue_redraw()
 		render_target_update_mode = SubViewport.UPDATE_DISABLED
 
@@ -150,6 +184,8 @@ func _strip(across: bool, was: int, now: int) -> void:
 
 ## The old lines in a piece of the mountain that has just come into the picture.
 func _before(box: Rect2) -> void:
+	if fresh and not fresh.fresh.is_empty():
+		_pen.fresh.append_array(fresh.reveal(box))
 	if old == null:
 		return
 	old.reveal(box, func(a: Vector2, b: Vector2, wide: float, tone: float) -> void:

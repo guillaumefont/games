@@ -255,3 +255,13 @@ checks that they lie level and off every run.
 - `plan.ROADS` names the places a road goes by; `bake.road` finds the way with its hairpins (grade, side slope, runs and lips all cost), cuts the bench
   and marks where it crosses a run (1) or goes in a tunnel under it (2). `paint.py` paints the tarmac (alpha 1 in `paint.bin`), `scripts/roads.gd` has the
   cars, which stop for whoever comes near a crossing, the barriers and the tunnel mouths.
+
+## Life around the lifts, and grooming
+- `scripts/queues.gd`: who waits at the bottom of the lifts. Each is a node of its own (a MultiMesh refilled every frame stands still on the
+  phone). A row sets out when its chair is `LEAD` m of cable away and is moved by that chair, so both get there together; the shader of the chairs
+  (`GOING`, `on_from`) shows the people on them only from there on. New ones join at the end, only from where the camera isn't looking.
+- `scripts/boards.gd`: piste map and list of runs by every lift. The map is `assets/mountain/board.bin`, made from a picture of the open
+  map by `tools/mountain/board.py`: make it again when runs change.
+- `scripts/groomers.gd`: parked by day, at work from `EVENING` on. What they have done is kept in `fresh` until about noon and drawn
+  into the blue of the trail's picture (`Trail.groom`, `Pen._groom`), which the snow's shader reads as ribs. Their light on the snow is a mesh only
+  the figures' camera sees (`Figure.LAYER` alone): red without alpha there is light, alpha is shadow.

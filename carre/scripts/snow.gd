@@ -172,6 +172,7 @@ void fragment() {
 	}
 
 	float cut = 0.0;
+	float combed = 0.0;
 	float heap = 0.0;
 #ifndef DISTANT
 	float v = seen(at.xz);
@@ -202,6 +203,7 @@ void fragment() {
 		g += vec2(r - l, b - t) * 4.2 * old;
 		float mid = (l + r + t + b) * 0.25 - TRACK_ZERO;
 		cut = max(cut, clamp(-mid * 2.6, 0.0, 1.0) * old);
+		combed = clamp((texture(tracks, tuv).b - TRACK_ZERO) * 2.0, 0.0, 1.0) * old;       // where a groomer has just been
 	}
 #endif
 
@@ -228,7 +230,9 @@ void fragment() {
 	// the groomer's fine ribs on the runs
 	float comb_at = dot(at.xz, vec2(0.966, 0.259)) / 0.13;
 	float comb = 0.5 + 0.5 * sin(comb_at * 6.2832);
-	snow *= 1.0 - 0.055 * comb * groomed * (1.0 - smoothstep(0.08, 0.30, fwidth(comb_at))) * (1.0 - max(cut, heap));
+	float fine_ = smoothstep(0.26, 0.10, max(fwidth(at.x), fwidth(at.z)));       // its ribs, close enough to tell them apart
+	snow *= 1.0 - (combed > 0.12 ? mix(0.04, 0.115 * smoothstep(0.24, 0.9, combed), fine_) : 0.0) * (1.0 - max(cut, heap));
+	snow *= 1.0 - 0.055 * comb * groomed * step(combed, 0.12) * (1.0 - smoothstep(0.08, 0.30, fwidth(comb_at))) * (1.0 - max(cut, heap));
 #endif
 	snow *= 1.0 - 0.01 * groomed;
 	snow = mix(snow, vec3(0.60, 0.65, 0.92), cut * mix(0.50, 0.44, gm.g));     // light goes blue inside a trench
@@ -302,21 +306,24 @@ void fragment() {
 	}
 #endif
 	sunny *= (1.0 - 0.45 * rock * mix(smoothstep(0.1, -0.25, r2.y + r1.y), 0.3, plain));
+	float lamp = 0.0;
 #ifndef DISTANT
 	highp vec3 from = at - figure_at;
 	vec2 fuv = vec2(dot(from, figure_x), -dot(from, figure_y)) + 0.5;
 	float rim_ = max(abs(fuv.x - 0.5), abs(fuv.y - 0.5));
 	if (rim_ < 0.495) {
 		vec2 o = vec2(0.9, 0.35) / FIGURE_DOTS;       // four dots, turned a little: no steps along its edges
-		float who = textureLod(figure, fuv + o, 0.0).a + textureLod(figure, fuv - o, 0.0).a
-				+ textureLod(figure, fuv + vec2(-o.y, o.x), 0.0).a + textureLod(figure, fuv + vec2(o.y, -o.x), 0.0).a;
-		sunny *= 1.0 - 0.23 * who * smoothstep(0.495, 0.44, rim_);
+		vec4 who = textureLod(figure, fuv + o, 0.0) + textureLod(figure, fuv - o, 0.0)
+				+ textureLod(figure, fuv + vec2(-o.y, o.x), 0.0) + textureLod(figure, fuv + vec2(o.y, -o.x), 0.0);
+		sunny *= 1.0 - 0.23 * who.a * smoothstep(0.495, 0.44, rim_);
+		lamp = max(who.r - who.a, 0.0) * 0.25 * smoothstep(0.495, 0.44, rim_);       // a groomer's lamps on the snow
 	}
 #endif
 	// the sky lights what leans back to it more than what faces the slope opposite
 	float open = 0.98 * lm.a * 1.25 * clamp(0.36 + 0.74 * dot(n, vec3(0.45, 0.80, 0.40)), 0.40, 1.12);
 	vec3 light_c = to_light(c);
 	vec3 low = light_c * shade_light * open + to_light(c * sun_thrown * lm.b * GLOW);
+	low += light_c * vec3(1.0, 0.80, 0.48) * lamp * 0.42;
 	// snow lets light through: the shade starts late and is blue
 	float l = clamp((dot(n, to_sun) + 0.03) * 1.12, 0.0, 1.0);
 	l *= 1.12 - 0.22 * l;                 // never burnt out: flat snow stays a step under a bank square to the sun, so slopes have shape

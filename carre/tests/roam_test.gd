@@ -1282,6 +1282,7 @@ func _game() -> void:
 		ro.frame(DT)
 	check(m.inside(ro.rider.pos.x, ro.rider.pos.z, Roam.SAFE), "the edge of the map brings you back to a lift")
 	_others(g)
+	_station(g)
 	if FileAccess.file_exists(save):
 		DirAccess.copy_absolute(save, Game.SAVE)
 		DirAccess.remove_absolute(save)
@@ -1315,3 +1316,71 @@ func _others(g: Game) -> void:
 					met[k] = true
 		check(pops == 0 and hard == 0, "down %s nobody appears or vanishes in sight (%d), nor rides where it is hard; %d met" % [name_, pops, met.size()])
 	ro.autoplay = null
+
+
+## Life by the lifts and the groomers (Guillaume, 2026-12-30: "Ok for life around the lifts and grooming").
+func _station(g: Game) -> void:
+	var ro := g.roam
+	check(ro.boards.places.size() == g.resort.lifts.size(), "a piste map by every lift (%d)" % ro.boards.places.size())
+	for name_: String in ["Le Sommet", "La Dent Blanche", "Téléski du Cross"]:
+		var q: Queues.Line = ro.queues.lines.filter(func(l: Queues.Line) -> bool: return l.lift.name == name_)[0]
+		var l := q.lift
+		g.cam.look_at_from_position(ro.queues.place(l, Vector2(0, -34)) + Vector3(0, 6, 0), l.bottom + Vector3.UP)
+		ro.queues.tick(DT, g.cam)
+		var was := {}
+		var pops := 0
+		var up := 0
+		var least := 99
+		var late := 0.0
+		for i in 60 * 60:
+			g.resort.tick(DT, g.cam.position)
+			ro.queues.tick(DT, g.cam)
+			var there := 0
+			for o in q.all:
+				there += 1 if o.node.visible else 0
+				if was.has(o):
+					var before: Array = was[o]
+					if before[0] and not o.node.visible:
+						up += 1
+						late = maxf(late, o.at.distance_to(ro.queues._load(l, o)))
+					elif o.node.visible and (not before[0] and ro.traffic.seen(o.node.position, g.cam) and g.cam.is_position_in_frustum(o.node.position)
+							or before[0] and before[1].distance_to(o.node.position) > 0.3):
+						pops += 1
+				was[o] = [o.node.visible, o.node.position]
+			least = mini(least, there)
+		check(up >= 5 and late < 0.7 and pops == 0 and least >= 2, "at %s %d go up in a minute, each at their seat as it comes (%.1f m), %d appear in sight, never fewer than %d wait" % [name_, up, late, pops, least])
+	var gr := ro.groomers
+	check(gr.all.size() >= 8 and gr.busy.is_empty(), "%d groomers, parked by day" % gr.all.size())
+	for o in gr.all:
+		var run: Dictionary = m.info.pistes.filter(func(p: Dictionary) -> bool: return p.name == o.run)[0]
+		check(not Traffic.hard(run) and _off_run(run, o.path[0]) > 2.5 and _in_way(o) <= 3, "%s: parked beside the run, and nothing in its way" % o.run)
+	var one := gr.all[0]
+	var far := 0.0
+	var at := one.node.position
+	for i in 30 * 180:
+		gr.tick(1 / 30.0, 0.9, Vector3.ZERO, g.cam, ro.traffic)
+		far = maxf(far, at.distance_to(one.node.position))
+		at = one.node.position
+	ro.boards.tick(gr.busy)
+	check(one.out and one.s > 400.0 and far < 0.5, "in the evening they are at work: %.0f m in three minutes" % one.s)
+	check(gr.reveal(Rect2(one.path[60] - Vector2(20, 20), Vector2(40, 40))).size() > 5, "and leave fresh ribs behind them")
+	check(ro.boards.lamps[one.run][0].modulate == Boards.BUSY, "the boards say so")
+	check(gr.hit(one.node.position) != Vector3.INF, "nobody rides through one")
+	for o in gr.all:                         # and in the morning
+		g.cam.position = Vector3(0, 6000, 0)
+	gr.tick(DT, 0.3, Vector3.ZERO, g.cam, ro.traffic)
+	check(gr.busy.is_empty() and not one.out, "back at their places in the morning")
+
+
+func _off_run(run: Dictionary, p: Vector2) -> float:
+	var best := INF
+	for a: Array in run.line:
+		best = minf(best, p.distance_to(Vector2(a[0], a[1])))
+	return best - run.half
+
+
+func _in_way(o: Groomers.One) -> int:
+	var n := 0
+	for q in o.path:
+		n += 1 if m.stands(q.x, q.y, 1.8) != Vector3.INF else 0
+	return n
