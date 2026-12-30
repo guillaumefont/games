@@ -261,6 +261,17 @@ func _hill() -> void:
 		far_off = maxf(far_off, best - maxf(q[3], q[5]) * 0.5)
 		on_run += 1 if m.ground(q[0], q[1]).b > 0.05 or m.stands(q[0], q[1], 0.5) == Vector3.INF else 0
 	check(m.info.houses.size() > 80 and far_off < 14.0 and on_run == 0, "%d houses, each at most %.0f m from a road" % [m.info.houses.size(), far_off])
+	for p: Dictionary in m.info.pistes:          # steep until its very end ("I want the slopes to be steep until their very end")
+		var end: Array = p.line[-1]
+		if Vector2(end[0] - m.info.village[0], end[1] - m.info.village[1]).length() < 260.0:
+			var up := Vector2(p.line[-1][0], p.line[-1][1])
+			var far := 0.0
+			var i: int = p.line.size() - 1
+			while far < 50.0:
+				far += Vector2(p.line[i][0] - p.line[i - 1][0], p.line[i][1] - p.line[i - 1][1]).length()
+				i -= 1
+			var fall: float = (m.height(p.line[i][0], p.line[i][1]) - m.height(up.x, up.y)) / far
+			check(fall > 0.15, "%s still falls %d%% over its last %.0f m" % [p.name, roundi(fall * 100.0), far])
 	var loose := 0
 	for l: Array in m.info.streets:
 		var joined := false
@@ -274,7 +285,7 @@ func _hill() -> void:
 		var near := INF
 		for q: Array in m.info.houses:
 			near = minf(near, Vector2(q[0] - end[0], q[1] - end[1]).length())
-		check(near > 20.0 and near < 135.0, "the first house is %.0f m from the end of %s" % [near, at])
+		check(near > 18.0 and near < 95.0, "the first house is %.0f m from the end of %s" % [near, at])
 	# where people stop: right beside a run, never on one, on ground that lies level
 	var small: Array = m.info.huts.filter(func(h: Dictionary) -> bool: return h.get("small", false))
 	var tables: Array = m.info.get("tables", [])
@@ -1309,7 +1320,8 @@ func _game() -> void:
 	check(m.inside(ro.rider.pos.x, ro.rider.pos.z, Roam.SAFE), "the edge of the map brings you back to a lift")
 	_others(g)
 	_station(g)
-	_arch_of_light(g)
+	_arrow_over(g)
+	_music(g)
 	if FileAccess.file_exists(save):
 		DirAccess.copy_absolute(save, Game.SAVE)
 		DirAccess.remove_absolute(save)
@@ -1348,6 +1360,10 @@ func _others(g: Game) -> void:
 ## Life by the lifts and the groomers (Guillaume, 2026-12-30: "Ok for life around the lifts and grooming").
 func _station(g: Game) -> void:
 	var ro := g.roam
+	for l in g.resort.lifts:                 # where people wait for it, the snow is level
+		var q := l.bottom - l.way() * 12.0
+		var fall := absf(l.bottom.y - g.mountain.height(q.x, q.z)) / 12.0
+		check(fall < 0.16, "%s: level where they wait (%.0f %%)" % [l.name, fall * 100.0])
 	check(ro.boards.places.size() == g.resort.lifts.size(), "a piste map by every lift (%d)" % ro.boards.places.size())
 	for name_: String in ["Le Sommet", "La Dent Blanche", "Téléski du Cross"]:
 		var q: Queues.Line = ro.queues.lines.filter(func(l: Queues.Line) -> bool: return l.lift.name == name_)[0]
@@ -1393,6 +1409,43 @@ func _station(g: Game) -> void:
 	check(gr.reveal(Rect2(one.path[60] - Vector2(20, 20), Vector2(40, 40))).size() > 5, "and leave fresh ribs behind them")
 	check(ro.boards.lamps[one.run][0].modulate == Boards.BUSY, "the boards say so")
 	check(gr.hit(one.node.position) != Vector3.INF, "nobody rides through one")
+	# a challenge there: who is in sight drives off the run, who isn't is parked at once ("Snow plow should not interfere With challenges")
+	var race: Challenges.One = ro.tasks.all.filter(func(c: Challenges.One) -> bool: return c.name.begins_with(one.run))[0]
+	var its: Dictionary = m.info.pistes.filter(func(p: Dictionary) -> bool: return p.name == one.run)[0]
+	g.cam.look_at_from_position(one.node.position + Vector3(0, 12, 45), one.node.position)
+	gr.clear_for([race])
+	var took := 0.0
+	while took < 20.0 and _off_run(its, Vector2(one.node.position.x, one.node.position.z)) < 2.0:
+		g.cam.look_at_from_position(one.node.position + Vector3(0, 12, 45), one.node.position)
+		gr.tick(1 / 30.0, 0.9, Vector3.ZERO, g.cam, ro.traffic)
+		took += 1 / 30.0
+	check(gr.held.has(one) and took < 12.0 and one.s > 0.0, "in sight, it is off the run %.0f s after a challenge comes up" % took)
+	gr.clear_for([])
+	for i in 30 * 12:
+		gr.tick(1 / 30.0, 0.9, Vector3.ZERO, g.cam, ro.traffic)
+	check(one.aside == Vector2.INF and one.pace > 1.0, "and goes back to its work after it")
+	g.cam.position = Vector3(0, 6000, 0)
+	gr.clear_for([race])
+	gr.tick(DT, 0.9, Vector3.ZERO, g.cam, ro.traffic)
+	check(one.s == 0.0 and Vector2(one.node.position.x, one.node.position.z).distance_to(one.path[0]) < 0.1, "out of sight, it is parked at once")
+	gr.clear_for([])
+	var most := 0
+	for c in ro.tasks.all:                   # and no car drives onto a crossing on the way of one
+		ro.roads.clear_for([c])
+		if ro.roads._shut.is_empty():
+			continue
+		most += 1
+		var inside := {}
+		g.cam.position = ro.roads._shut.keys()[0][3] + Vector3(0, 300, 0)      # (far from it they just drive on)
+		for i in 30 * 40:
+			ro.roads.tick(1 / 30.0, Vector3(0, 9000, 0), [], g.cam)
+			for car in ro.roads.cars:
+				for x: Array in ro.roads._shut:
+					if car.road == x[0] and car.s > x[1] - 1.0 and car.s < x[2] + 1.0 and i > 30 * 12:
+						inside[car] = true
+		check(inside.is_empty(), "%s: no car on its crossing" % c.name)
+	ro.roads.clear_for([])
+	check(most >= 3, "%d challenges go over a road" % most)      # (Le Torrent and Le Grand Blanc end theirs above it)
 	for o in gr.all:                         # and in the morning
 		g.cam.position = Vector3(0, 6000, 0)
 	gr.tick(DT, 0.3, Vector3.ZERO, g.cam, ro.traffic)
@@ -1413,11 +1466,33 @@ func _in_way(o: Groomers.One) -> int:
 	return n
 
 
-## The next gate has an arch of light over it, open where the rider goes through (Guillaume, 2026-12-30).
-func _arch_of_light(g: Game) -> void:
+## The music: three layers of the same length, the beat with speed, the attack in a challenge, and it can be turned off (Guillaume, 2026-12-30).
+func _music(g: Game) -> void:
+	var mu := g.music
+	var long := []
+	for i in 3:
+		long.append(roundi(mu._all.get_sync_stream(i).get_length() * 100.0))
+	check(long[0] == long[1] and long[1] == long[2] and long[0] > 6000, "music in three layers, all %.1f s long" % (long[0] / 100.0))
+	for i in 200:
+		mu.tick(0.05, 0.0, false)
+	check(mu._much == [1.0, 0.0, 0.0], "calm when they stand")
+	for i in 200:
+		mu.tick(0.05, 20.0, false)
+	check(mu._much == [1.0, 1.0, 0.0], "a beat when they ride")
+	for i in 200:
+		mu.tick(0.05, 20.0, true)
+	check(mu._much == [0.0, 0.0, 1.0], "and the attack in a challenge")
+	mu.on = false
+	mu.tick(0.05, 0.0, false)
+	check(not mu._player.playing, "off is off")
+	mu.on = true
+
+
+## An arrow hangs over the next gate, well over whoever rides through (Guillaume, 2026-12-30).
+func _arrow_over(g: Game) -> void:
 	var tasks := g.roam.tasks
 	var low := INF
-	var lies := true
+	var there := true
 	for c in tasks.all:
 		if c.gates.is_empty():
 			continue
@@ -1426,10 +1501,9 @@ func _arch_of_light(g: Game) -> void:
 			tasks.gate = i
 			tasks._point()
 			var q: Array = c.gates[i]
-			var out := Vector2(-q[3], q[2])
-			lies = lies and tasks._next.visible
-			for v: Vector3 in tasks._next.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
-				if absf((Vector2(v.x, v.z) - Vector2(q[0], q[1])).dot(out)) < c.half * 0.8:
-					low = minf(low, v.y - m.height(v.x, v.z))
+			var at := tasks._next.position
+			there = there and tasks._next.visible and Vector2(at.x - q[0], at.z - q[1]).length() < 0.1
+			for k: float in [-0.8, 0.0, 0.8]:
+				low = minf(low, at.y - m.height(q[0] - q[3] * c.half * k, q[1] + q[2] * c.half * k))
 		tasks.stop()
-	check(lies and not tasks._next.visible and low > 3.0, "an arch of light over every next gate, never lower than %.1f m where they ride through" % low)
+	check(there and not tasks._next.visible and low > 4.5, "an arrow over every next gate, never lower than %.1f m where they ride through" % low)

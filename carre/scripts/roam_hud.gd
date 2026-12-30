@@ -48,6 +48,7 @@ var _pick_name: Label
 var _pick_note: Label
 var _update: Button
 var _stance: Button
+var _music: Button
 var _kits: Array[Button] = []        # snowboard or skis: what is lit is on their feet
 var _dark: ColorRect
 var _shout_t := 0.0
@@ -202,7 +203,12 @@ func setup(r: Roam) -> void:
 	_stance.pressed.connect(func() -> void:
 		roam.game.switch_stance()
 		_buttons())
-	foot.add_child(_stance)
+	kits.add_child(_stance)
+	_music = _small("", false)
+	_music.pressed.connect(func() -> void:
+		roam.game.mute()
+		_buttons())
+	foot.add_child(_music)
 	_update = _small("", false)
 	_update.pressed.connect(func() -> void: roam.game.updater.tap())
 	roam.game.updater.changed.connect(_buttons)
@@ -413,6 +419,7 @@ func _buttons() -> void:
 			_kits[i].add_theme_stylebox_override(look, UI.box(UI.INK if on else Color(UI.PAPER, 0.92), 36))
 	_stance.text = "GOOFY" if roam.game.goofy else "REGULAR"
 	_stance.visible = roam.game.kit == Rider.BOARD
+	_music.text = "MUSIC ON" if roam.game.music.on else "MUSIC OFF"
 	_update.text = roam.game.updater.label()
 	_update.visible = Updater.available()
 	var k := roam.game.keen

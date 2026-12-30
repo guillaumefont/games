@@ -21,7 +21,6 @@ const MEDALS := [Color("f3bf3a"), Color("c7d0d8"), Color("c98a55")]
 const NAMES := ["Gold", "Silver", "Bronze"]
 const SIDE := [1.05, 1.9]             # m from pole to pole at each side of a gate: on a slalom, on a run
 const GATES_ := [Color("d9252b"), Color("1b57c9")]      # the gates, in turn
-const LIT := [Color("ff2a2a"), Color("1466ff")]      # and the light over the next one
 const COLORS := {"blue": Color("2f6fe0"), "red": Color("e0453a"), "black": Color("1d2026"), "gold": Color("e58a1a"), "white": Color("7b4fd0")}
 ## Gold, silver and bronze: seconds for a run, metres or points for the others. From `tools/roam_balance.gd`.
 const MARKS := {
@@ -129,7 +128,8 @@ var fences: Array[PackedVector2Array] = []    # round the tops of the lifts
 var nets: Array[PackedVector2Array] = []      # along the outside of slalom turns
 var place := 0                        # in a cross race, 1 .. 4: `Roam` keeps it
 var _splits := []
-var _next: MeshInstance3D             # the light over the flags of the gate that comes next
+var _next: MeshInstance3D             # the arrow over the gate that comes next
+var _grown := 1.0
 var _guide: Guide
 var _arch: Node3D
 var _last := Vector3.ZERO
@@ -170,7 +170,9 @@ func setup(m: Mountain) -> void:
 	_bend_nets()
 	_lip_flags()
 	_next = MeshInstance3D.new()
+	_next.mesh = _arrow()
 	_next.material_override = _glass()
+	_next.custom_aabb = AABB(Vector3(-30, -5, -30), Vector3(60, 60, 60))      # its shader makes it larger far off
 	_next.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_next.visible = false
 	add_child(_next)
@@ -414,6 +416,7 @@ func stop() -> void:
 
 ## Home?
 func step(p: Vector3, dt: float) -> bool:
+	_grow(dt)
 	clock += dt
 	passed = 0
 	if gate < on.gates.size():
@@ -442,94 +445,82 @@ func lost() -> bool:
 	return away > LOST_FOR
 
 
-## Marks the gate that comes next with an arch of light in its colour, from the snow outside one flag to the snow outside the
-## other (Guillaume, 2026-12-30: "something easier to see like an arch of light"). High and open: under it there is only
-## the way through, never a sheet of light (2026-12-28: that "seems like a closed path").
+## An arrow hangs over the gate that comes next, in its colour, and points down between its flags (Guillaume, 2026-12-30: "The light gates are
+## ugly", then this one of four looks). Nothing stands in the way through.
 func _point() -> void:
 	_next.visible = gate < on.gates.size()
 	if not _next.visible:
 		return
 	var g: Array = on.gates[gate]
 	var out := Vector2(-g[3], g[2])
-	var slalom := on.half < 7.0
-	var reach := on.half + (SIDE[0] if slalom else SIDE[1]) + 0.7
-	var feet := []
-	for s: float in [-1.0, 1.0]:
-		feet.append(mountain.on(g[0] + out.x * reach * s, g[1] + out.y * reach * s) - Vector3(0, 0.4, 0))
-	var high := 7.5 if slalom else 10.5
-	var hump := 0.0                              # and as far over the ground where that rises between its feet
-	for k in range(1, 20):
-		var p: Vector3 = (feet[0] as Vector3).lerp(feet[1], k / 20.0)
-		hump = maxf(hump, mountain.height(p.x, p.z) - p.y)
-	high += hump
-	const N := 40
-	var place := func(t: float) -> Vector3:      # upright at its feet, round at the top
-		var a := PI * t
-		var mid: Vector3 = (feet[0] as Vector3).lerp(feet[1], 0.5 - 0.5 * cos(a))
-		return mid + Vector3(0, high * pow(sin(a), 0.75), 0)
+	var y := -INF                                # over the highest of the snow between the flags
+	for k in range(-4, 5):
+		y = maxf(y, mountain.height(g[0] + out.x * on.half * k / 4.0, g[1] + out.y * on.half * k / 4.0))
+	_next.position = Vector3(g[0], y + (5.0 if on.half < 7.0 else 6.5), g[1])
+	(_next.material_override as ShaderMaterial).set_shader_parameter("color", GATES_[gate % 2])
+	_grown = 0.0
+	_grow(0.0)
+
+
+func _grow(dt: float) -> void:
+	_grown = minf(_grown + dt / 0.35, 1.0)
+	(_next.material_override as ShaderMaterial).set_shader_parameter("much", 1.0 - pow(1.0 - _grown, 3.0))
+
+
+## The arrow, its tip at 0, a metre to each side. The colour's alpha: 0 is the gate's colour, 1 white. No depth keeps its faces in order (it shows
+## in front of trees), so the one furthest from the eye comes first.
+static func _arrow() -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for i in N:
-		var ends := []
-		for k: float in [i, i + 1.0]:
-			var t := k / N
-			ends.append([place.call(t), (place.call(minf(t + 0.01, 1.0)) - place.call(maxf(t - 0.01, 0.0))).normalized(), t])
-		for c: Array in [[0, -1.0], [1, -1.0], [1, 1.0], [0, -1.0], [1, 1.0], [0, 1.0]]:
-			var e: Array = ends[c[0]]
-			st.set_normal(e[1])
-			st.set_uv(Vector2(c[1], e[2]))
-			st.add_vertex(e[0])
-	_next.mesh = st.commit()
-	_next.custom_aabb = _next.mesh.get_aabb().grow(4.0)
-	var look: ShaderMaterial = _next.material_override
-	look.set_shader_parameter("color", LIT[gate % 2])
-	(look.next_pass as ShaderMaterial).set_shader_parameter("color", LIT[gate % 2])
+	const UP := Vector3(0, 0.62, 0)
+	const DEEP := Vector3(0, 0, -0.4)            # +z is towards the eye
+	var face := func(a: Vector3, b: Vector3, c: Vector3, d: Vector3, shade: float, white: float) -> void:
+		st.set_color(Color(shade, 0, 0, white))
+		for v: Vector3 in [a, b, c, a, c, d]:
+			st.add_vertex(v)
+	for part in 3:
+		for s: float in [-1.0, 1.0]:
+			var a := Vector3.ZERO
+			var b := Vector3(s, 0.8, 0)
+			if part == 0:
+				face.call(a + UP, b + UP, b + UP + DEEP, a + UP + DEEP, 1.28, 0.0)
+				face.call(a, b, b + DEEP, a + DEEP, 0.55, 0.0)
+			elif part == 1:
+				face.call(a, b, b + UP, a + UP, 1.0, 0.0)
+			else:
+				a += Vector3(0, 0.24, 0)
+				b += Vector3(0, 0.24, 0)
+				face.call(a, b, b + UP * 0.22, a + UP * 0.22, 1.0, 1.0)
+	return st.commit()
 
 
-## The arch: a ribbon that always faces the eye, white hot in its middle, its colour round that and a glow outside. Never thinner on
-## the screen than can be seen from far off, and gone as the camera itself comes through.
+## It always faces the eye, upright, and far off it is drawn larger, never less than can be seen.
 static func _glass() -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = Shader.new()
 	m.shader.code = """
 shader_type spatial;
-render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled;
+render_mode unshaded, cull_disabled, depth_test_disabled, depth_draw_never, shadows_disabled, fog_disabled;
 uniform vec3 color : source_color;
 uniform float much = 1.0;
-varying float far;
 void vertex() {
-	// NORMAL is the way along the arch here
-	vec3 at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	vec3 at = MODEL_MATRIX[3].xyz;
 	vec3 to = CAMERA_POSITION_WORLD - at;
-	far = length(to);
-	float wide = max(1.15, far * 0.021);
-	at += normalize(cross(NORMAL, to)) * UV.x * wide;
-	// in the same place of the picture but a little further, so that the flags stay crisp before it
-	vec3 v = (VIEW_MATRIX * vec4(at, 1.0)).xyz;
-	POSITION = PROJECTION_MATRIX * vec4(v * (1.0 + 0.6 / far), 1.0);
+	float size = max(2.4, length(to) * 0.0425) * much;
+	vec3 back = normalize(vec3(to.x, 0.0, to.z) + 1e-5);
+	vec3 right = vec3(back.z, 0.0, -back.x);
+	at.y += 0.22 * sin(TIME * 2.6);
+	at += (right * VERTEX.x + vec3(0.0, VERTEX.y, 0.0) + back * VERTEX.z) * size;
+	POSITION = PROJECTION_MATRIX * (VIEW_MATRIX * vec4(at, 1.0));
 }
 void fragment() {
-	float x = abs(UV.x);
-	float core = 1.0 - smoothstep(0.06, 0.17, x);
-	float tube = 1.0 - smoothstep(0.30, 0.40, x);
-	float glow = pow(1.0 - x, 2.0) * 0.55;
-	// light running up both sides to meet at the top
-	float up = 1.0 - abs(UV.y * 2.0 - 1.0);
-	float run_ = pow(0.5 + 0.5 * sin((up * 2.2 - TIME * 1.1) * 6.2832), 4.0);
-	ALBEDO = mix(color, vec3(1.0), core * (0.30 + 0.70 * run_));
-	ALPHA = max(tube * 0.96, glow) * smoothstep(0.0, 0.06, up) * smoothstep(5.0, 16.0, far) * much;
+	ALBEDO = mix(min(color * COLOR.r, vec3(1.0)), vec3(0.97, 0.965, 0.945), COLOR.a);
+	ALPHA = 1.0;
 }
 """
-	var behind := ShaderMaterial.new()      # and faint through trees and over a brow: where to, before it can be seen
-	behind.shader = Shader.new()
-	behind.shader.code = m.shader.code.replace("depth_draw_never", "depth_draw_never, depth_test_disabled")
-	behind.set_shader_parameter("much", 0.50)
-	behind.render_priority = 1
-	m.next_pass = behind
 	return m
 
 
-## 0 .. 1 of the way down.
 func progress() -> float:
 	return float(_guide.at) / _guide.line.size() if _guide else 0.0
 

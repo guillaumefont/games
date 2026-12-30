@@ -276,6 +276,7 @@ FLATS = [
 	([(290, 142, 90.5), (380, 122, 89.0)], 23),                             # Le Plan, the same
 	([(1588, 1112, 109.0), (1628, 1118, 107.5)], 19),                       # by the lake
 	([(332, -960, None), (300, -974, None), (286, -992, None)], 12),       # over the park and the jump line
+	([(-106, -1002, -316.0), (-84, -995, -315.5)], 17),                     # and at its foot, where the drag lift sets off
 	([(-998, -362, None), (-1034, -424, None), (-1050, -424, None)], 14),                       # over the cross
 	([(-1138, 240, None), (-1096, 236, None)], 13),                           # over the big jump, and under it
 	([(-960, -214, 74.0), (-992, -204, 74.5)], 12),
@@ -311,14 +312,14 @@ LIFTS = [
 	("L'Aiguille", (376, 148), (428, 1046)),
 	("Les Lames", (948, -1096), (1242, -57)),
 	("Le Lac", (1604, 1108), (1279, -12)),
-	("Les Praz", (1900, -1842), (922, -1146)),
+	("Les Praz", (1911, -1850), (922, -1146)),
 	("La Dent Blanche", (1960, -1828), (1275, -73)),
 ]
 
 # drag lifts: the same, but the riders stay on the snow, on a groomed track of their own
 DRAGS = [
-	("Téléski du Parc", (-60, -930), (318, -958)),
-	("Téléski du Cross", (-566, -770), (-1034, -436)),
+	("Téléski du Parc", (-92, -986), (318, -958)),
+	("Téléski du Cross", (-555, -778), (-1034, -436)),
 	("Téléski du Tremplin", (-994, -196), (-1130, 226)),
 ]
 
@@ -357,6 +358,7 @@ ROADS = [
 	("Route des Praz", [(-150, -2200), (900, -2150), (1850, -1960)]),
 	("Route de la Bergerie", [(1835, -1935), (1305, -1478), (1660, -1440), (2230, -1240)]),
 	("Route de la Forêt", [(-545, -905), (-900, -1180), (-1010, -900)]),
+	("Route de la Combe", [(-104, -908), (60, -745), (240, -700)], 1.5),
 ]
 # the village and Les Praz, for `village.py`: two valley roads joined through each (the end of the first, by way of, the nearer end of the
 # second, that one cut short by so many m), and the streets off them. The village lies inside the ring of run ends and lifts, with snow left all round it.
@@ -364,15 +366,27 @@ THROUGH = [
 	("Route du Village", "Route de la Forêt", [(-291, -1003), (-298, -960), (-322, -908), (-372, -886), (-440, -888), (-500, -888), (-536, -898)], 24),
 	("Route des Praz", "Route de la Bergerie", [(1856, -1941)], 54),
 ]
+UP = ["Route de la Combe"]                                    # starts in a street
 STREETS = [
-	[(-322, -908), (-312, -850), (-324, -790), (-317, -714)],                                             # up to the snow
-	[(-372, -886), (-392, -830), (-406, -770), (-380, -726), (-317, -714), (-254, -722), (-226, -764), (-222, -822), (-250, -868), (-322, -908)],
+	[(-322, -908), (-312, -850), (-324, -790), (-317, -694)],                                             # up to the snow
+	[(-372, -886), (-392, -830), (-406, -770), (-384, -712), (-317, -694), (-256, -702), (-222, -752), (-222, -822), (-250, -868), (-322, -908)],
 	[(-400, -800), (-324, -806), (-223, -800)],
+	[(-268, -699), (-263, -655), (-262, -600), (-257, -560)],                                            # up between two runs
+	[(-222, -752), (-196, -706), (-150, -672), (-100, -652), (-62, -640)],                                # and between two more
 	[(-250, -868), (-196, -874), (-142, -884), (-104, -908)],                                             # out to the park's lift
 	[(1906, -1928), (1938, -1962), (2000, -1972), (2062, -1950), (2092, -1908), (2088, -1862)],
 	[(2000, -1972), (1996, -1921), (1990, -1880)],
 ]
-TOWNS = [((-312, -752, 235, 270, 0.42), 78), ((1995, -1915, 170, 105, 0.14), 30)]      # x, z, how far each way, how many big ones; how many houses
+TOWNS = [                                                     # x, z, how far each way, how many big ones; how many houses
+	((-312, -745, 260, 290, 0.5), 96), ((1995, -1900, 180, 120, 0.16), 34),
+	((-880, -1440, 130, 130, 0.0), 11),                       # where the forest road turns
+	((160, -720, 130, 75, 0.1), 15),                          # La Combe, on the hill between Le Passage and Combe Noire
+	((-470, -885, 95, 50, 0.1), 10),                          # by the end of La Forêt Blanche
+	((-1000, -960, 80, 110, 0.0), 9),                         # at the end of the forest road
+	((-290, -1400, 90, 130, 0.0), 11),                        # in the valley below the village
+	((120, -2075, 130, 90, 0.0), 11),                         # on the road to Les Praz
+	((2270, -1200, 110, 110, 0.0), 10),                       # at the end of the Bergerie road
+]
 CHURCH = [(-338, -864, 0.12)]
 
 # what else there is to stop at, right beside the runs (Guillaume, 2026-12-29: "restaurants in the side of the slopes, picnic tables

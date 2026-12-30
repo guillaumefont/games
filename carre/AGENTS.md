@@ -184,8 +184,9 @@ What Guillaume asked for, mostly on a voice call:
   The movement (`Rider._swing_legs`, drawn by `RiderBody.joints`' `twist` and `work`) follows the thumb through a spring: legs swing the board, the chest
   stays, and nothing jumps (a snap of the board under a frozen body looked "weird" to Guillaume). A resting thumb shuffles: no gliding without moving.
 - Gates are real race gates (Guillaume, 2026-12-28: "realistic ones"; `Challenges._panels`): a short and a tall pole with a triangle of cloth
-  on the slaloms, two tall ones with a banner on the other runs, red and blue in turn. Over the next one stands an arch of light
-  (`_point`, asked for 2026-12-30), open in the middle: a sheet of light across the way was refused, "it seems like a closed path". Not the other game's gates.
+  on the slaloms, two tall ones with a banner on the other runs, red and blue in turn. Over the next one hangs an
+  arrow in its colour (`Challenges._point`), chosen 2026-12-30 out of four looks after "The light gates are ugly" (no neon). It shows in front of trees, faces
+  the eye and keeps its size far off. Nothing stands across the way through: a sheet of light "seems like a closed path".
 - The map is the mountain itself with lines drawn over it: `Roam.zoom_map/slide_map` turn and narrow the camera, `RoamHud._place_names`
   finds each name a clear place beside its line whenever the map stops moving.
 - 2026-12-27: Guillaume sent eleven stills of Grand Mountain Adventure (map as a cut-out block, slalom, snowpark, powder, drag lift):
@@ -229,6 +230,8 @@ What Guillaume asked for, mostly on a voice call:
 - `scripts/rider_body.gd` (`RiderBody`): the stance is worked out in `joints`, on skis in `on_skis` (pure, 15 bones), the skinned body comes from
   `assets/rider.bin`. After a change to bone lengths or the stance's proportions, make it again: `tools/rest_pose.gd`, then
   `tools/rider_mesh.py` (its header has the commands).
+- `music.gd`: chill electro in two moods on one beat, roaming (its air always, its beat with speed) and attack (challenges); MUSIC ON/OFF on
+  the map. `python3 tools/music.py` (numpy, ffmpeg) makes `assets/music_0..2.bin`, which are ogg files.
 - `scenery.gd` (sky, sun, the mountains all round), `sfx.gd` (all sound is made from noise at start), `ui.gd` (fonts, buttons).
 - `scripts/boot.gd`, `updater.gd`: self-update, same as Zinc. boot.gd must not use a game class. Edits to
   `project.godot`, `export_presets.cfg` or boot make a new shell (players must reinstall).
@@ -259,7 +262,10 @@ checks that they lie level and off every run.
 - The village and Les Praz (2026-12-30: "too far away from the bottom of the slopes", "a few roads ... just something to reach the houses"):
   `tools/mountain/village.py` joins two valley roads through each (`plan.THROUGH`), lays `plan.STREETS` (`info.streets`) and puts houses along both
   sides (`info.houses`, `plan.TOWNS`), none where a run comes in, on the way from it to a lift, or round a lift's foot. `python3 tools/mountain/village.py
-  <game> <out.json>` tries a layout on what is baked, without baking. `Mountain` makes the houses solid, `Resort._village` draws them.
+  <game> <out.json>` tries a layout on what is baked, without baking. `STOP=1` before `bake.py` writes what stands before the roads are laid
+  (`stop.pickle`), for `bake.settle` to be tried on again and again. Hamlets stand along the roads (`plan.TOWNS`), so that each leads somewhere.
+- The hill starts right behind the village (`foot` in `bake.py`) and every run keeps 28, 35 or 42% up to its last metre ("I want the slopes to be
+  steep until their very end"). `Mountain` makes the houses solid, `Resort._village` draws them.
 
 After `tools/rider_mesh.py` run `tools/rider_lods.gd`: the lighter riders for further off, `assets/rider_lods.bin`.
 
@@ -269,6 +275,8 @@ After `tools/rider_mesh.py` run `tools/rider_lods.gd`: the lighter riders for fu
   (`GOING`, `on_from`) shows the people on them only from there on. New ones join at the end, only from where the camera isn't looking.
 - `scripts/boards.gd`: piste map and list of runs by every lift. The map is `assets/mountain/board.bin`, made from a picture of the open
   map by `tools/mountain/board.py`: make it again when runs change.
+- Nothing drives where a challenge goes ("Snow plow should not interfere With challenges"): `Roam._races_near` gives the ones near the rider to
+  `clear_for` of `groomers.gd` (off the run and back afterwards, parked at once when out of sight) and of `roads.gd` (its crossings are shut).
 - `scripts/groomers.gd`: parked by day, at work from `EVENING` on. What they have done is kept in `fresh` until about noon and drawn
   into the blue of the trail's picture (`Trail.groom`, `Pen._groom`), which the snow's shader reads as ribs. Their light on the snow is a mesh only
   the figures' camera sees (`Figure.LAYER` alone): red without alpha there is light, alpha is shadow.

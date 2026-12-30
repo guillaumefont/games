@@ -23,6 +23,7 @@ var scenery: Scenery
 var woods: Woods
 var powder: Powder
 var sfx: Sfx
+var music := Music.new()
 var updater: Updater
 var cam: Camera3D
 
@@ -54,6 +55,7 @@ func _ready() -> void:
 	add_child(powder)
 	sfx = Sfx.new()
 	add_child(sfx)
+	add_child(music)
 	cam = Camera3D.new()
 	cam.near = 0.3
 	cam.far = 9000.0
@@ -96,7 +98,7 @@ func _unveil() -> void:
 func _save() -> void:
 	var f := FileAccess.open(SAVE, FileAccess.WRITE)
 	if f:
-		f.store_string(JSON.stringify({"goofy": goofy, "kit": kit, "ridden": roam.learnt, "pushed": roam.pushed, "flights": roam.flights, "medals": roam.tasks.pack(), "fine": keen.scale, "huts": roam.huts.pack(), "day": roam.day_at,
+		f.store_string(JSON.stringify({"goofy": goofy, "kit": kit, "music": music.on, "ridden": roam.learnt, "pushed": roam.pushed, "flights": roam.flights, "medals": roam.tasks.pack(), "fine": keen.scale, "huts": roam.huts.pack(), "day": roam.day_at,
 			"marker": [roam.marker.x, roam.marker.z, roam.marker_name] if roam.marker != Vector3.INF else []}))
 
 
@@ -105,6 +107,7 @@ func _load() -> void:
 		var d = JSON.parse_string(FileAccess.get_file_as_string(SAVE))
 		if d is Dictionary:
 			goofy = bool(d.get("goofy", false))
+			music.on = bool(d.get("music", true))
 			kit = clampi(int(d.get("kit", 0)), Rider.BOARD, Rider.SKIS)       # (the wing was a third one in builds 1055 to 1057)
 			roam.learnt = int(d.get("ridden", 0))
 			roam.pushed = int(d.get("pushed", 0))
@@ -122,6 +125,11 @@ func _load() -> void:
 ## Regular (left foot in front) or goofy (right foot).
 func switch_stance() -> void:
 	goofy = not goofy
+	_save()
+
+
+func mute() -> void:
+	music.on = not music.on
 	_save()
 
 

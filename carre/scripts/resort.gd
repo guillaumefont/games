@@ -969,7 +969,7 @@ static func house(st: SurfaceTool, t: Transform3D, s: Vector3, wood: Color, ston
 	var w := s.x * 0.5
 	var d := s.z * 0.5
 	var base := s.y * 0.42
-	box(st, Vector3(0, base * 0.5, 0), Vector3(s.x, base, s.z), stone, t)
+	box(st, Vector3(0, base * 0.5 - 1.2, 0), Vector3(s.x, base + 2.4, s.z), stone, t)      # its foot well in the ground, on a slope too
 	box(st, Vector3(0, (base + s.y) * 0.5, 0), Vector3(s.x + 0.3, s.y - base, s.z + 0.3), wood, t)
 	var ridge := s.y + s.x * 0.30
 	for z: float in [-1.0, 1.0]:                                # gables

@@ -52,6 +52,18 @@ def streets(info, height):
 		roads[a]["line"] = [[round(float(v), 2) for v in q[:3]] + [int(q[3])] for q in l]
 		info["roads"].remove(roads[b])
 	info["streets"] = [[[round(float(v), 2) for v in q[:3]] + [0] for q in lay(by)] for by in P.STREETS]
+	for name in P.UP:                            # from the nearest street up
+		l = np.array(roads[name]["line"], float)
+		all_ = np.concatenate([np.array(q, float) for q in info["streets"]])
+		at = all_[np.hypot(all_[:, 0] - l[0, 0], all_[:, 1] - l[0, 1]).argmin()]
+		l = _even(np.concatenate([[at], l[2:]]))
+		l[:, 3] = np.round(l[:, 3])
+		m = max(12, int(abs(l[24, 2] - at[2]) / 0.17 / 3.0) + 2)      # up from the street no steeper than the rest of it
+		while abs(l[m, 2] - at[2]) / (m * 3.0) > 0.18 and m < 60 and not l[m + 1, 3]:
+			m += 1
+		l[:m + 1, 2] = np.linspace(at[2], l[m, 2], m + 1)
+		roads[name]["line"] = [[round(float(v), 2) for v in q[:3]] + [int(q[3])] for q in l]
+		new.append(l[:m + 4])
 	return new + [np.array(l, float) for l in info["streets"]]
 
 
@@ -66,18 +78,18 @@ def houses(info, height, taken):
 	for l, half in ends:
 		to = l[-1] - l[-8]
 		to /= np.hypot(*to)
-		keep.append(([l[-1], l[-1] + to * 96], 13.0))     # it runs out straight ahead ...
+		keep.append(([l[-1], l[-1] + to * 62], 13.0))     # it runs out straight ahead ...
 		for f in sorted(feet, key=lambda f: np.hypot(*(f - l[-1])))[:2]:
 			if np.hypot(*(f - l[-1])) < 190:
 				keep.append(([l[-1], f], 9.0))        # ... or over to a lift
 	for _, a, b in P.LIFTS + P.DRAGS:
-		keep.append(([a, b], 15.0))
+		keep.append(([a, b], 11.0))
 	out = []
 	def fits(x, z, w, d, turn, front):
 		r = np.hypot(w, d) * 0.5
 		if any(np.hypot(x - q[0], z - q[1]) < r + np.hypot(q[3], q[5]) * 0.5 + 2.5 for q in out):
 			return False
-		if any(_along(l, x, z) < r + far for l, far in keep) or any(np.hypot(*(f - (x, z))) < 34 + r for f in feet):
+		if any(_along(l, x, z) < r + far for l, far in keep) or any(np.hypot(*(f - (x, z))) < 27 + r for f in feet):
 			return False
 		c, s = np.cos(turn), np.sin(turn)
 		for a in (-0.5, 0, 0.5):                 # its corners off every street
@@ -86,7 +98,7 @@ def houses(info, height, taken):
 				if any(_along(l, *q) < ROAD + 1.6 for l in ways):
 					return False
 		y = height(np.array([x - r, x + r, x, x]), np.array([z, z, z - r, z + r]))
-		return y.max() - y.min() < 0.34 * 2 * r and not taken(x, z, r)
+		return y.max() - y.min() < 0.46 * 2 * r and not taken(x, z, r)
 	for x, z, turn in P.CHURCH:
 		out.append([x, z, turn, 9.0, 7.0, 24.0, 2])
 	for near, most in P.TOWNS:

@@ -29,6 +29,20 @@ var cars: Array[Car] = []
 var crossings := []                   # [road, from, to (m along), place]
 var _lines := []                      # of each road: [points, kinds, its length]
 const STEP := 3.0
+var _races := []
+var _shut := {}                       # crossings nobody drives over as long as a challenge goes over them
+
+
+## Cars, the bus and the snowplough wait before every crossing on the way of a challenge until it is over.
+func clear_for(races: Array) -> void:
+	if races == _races:
+		return
+	_races = races
+	_shut.clear()
+	for c: Challenges.One in races:
+		for x: Array in crossings:
+			if Groomers._near(c.line, Vector2(x[3].x, x[3].z), maxf(c.half, 8.0) + 12.0):
+				_shut[x] = true
 
 
 func setup(m: Mountain) -> void:
@@ -165,7 +179,7 @@ func tick(dt: float, me: Vector3, others: Array, cam: Camera3D) -> void:
 			if x[0] != c.road:
 				continue
 			var gap: float = ((x[1] - 4.0) - c.s if c.way > 0.0 else c.s - (x[2] + 4.0)) - c.long * 0.5
-			if gap > -1.0 and gap < NEAR and (_coming(me, x[3]) or others.any(func(o: Vector3) -> bool: return _coming(o, x[3]))):
+			if gap > -1.0 and gap < NEAR and (_shut.has(x) or _coming(me, x[3]) or others.any(func(o: Vector3) -> bool: return _coming(o, x[3]))):
 				want = minf(want, maxf(gap - 0.5, 0.0) * 0.7)
 		for o in cars:
 			if o != c and o.road == c.road and o.way == c.way:

@@ -589,8 +589,8 @@ def road(top, groomed, info, lake, X, Z):
 	for x, z, a_, b_, _ in info["lips"]:             # nor where somebody comes down out of the air
 		for t in (-8, 4, 16, 28):
 			keep = np.maximum(keep, np.hypot(GX - x - a_ * t, GZ - z - b_ * t) < 12)
-	for name, by in P.ROADS:
-		cost = 1.6 * np.maximum(steep - 0.25, 0) + 6.0 * np.maximum(steep - 0.75, 0) + 2.5 * smooth(0.02, 0.4, near_run) + 14.0 * on_run * (0.4 + steep) + 1000.0 * (keep > 0) + 1000.0 * (get(lake) > 0.1)
+	for name, by, *shy in P.ROADS:               # (`shy`: how much more it minds a run than the others do)
+		cost = 1.6 * np.maximum(steep - 0.25, 0) + 6.0 * np.maximum(steep - 0.75, 0) + 2.5 * smooth(0.02, 0.4, near_run) + (shy[0] * 14.0 * get(nd.maximum_filter(groomed, 9)) if shy else 14.0 * on_run * (0.4 + steep)) + 1000.0 * (keep > 0) + 1000.0 * (get(lake) > 0.1)
 		for old in info["roads"]:                    # not back along another one
 			cost += 3.0 * smooth(40, 15, along([q[:2] for q in old["line"]], GX, GZ, 60)[0])
 		cells = [(int(round((x - xs[0]) / step)), int(round((z - zs[0]) / step))) for x, z in by]
@@ -666,6 +666,28 @@ def road(top, groomed, info, lake, X, Z):
 		print("road", name, "worst at", l[np.abs(hill - y_).argmax()].round(), round(s[-1]), "m, up", round(float(np.abs(np.diff(y_)).sum())), "meets", [(int(s[i]), "across" if k == 1 else "under", [int(v) for v in l[(i + j) // 2]]) for i, j, k in meets], "steepest", round(float((np.abs(np.diff(y_)) / np.diff(s)).max()), 2),
 			"dug", round(float((hill - y_)[~tunnel].max()), 1), "filled", round(float((y_ - hill).max()), 1))
 	return top, off
+
+
+def settle(top, groomed, info, lake, drawn, meets, X, Z):
+	"""Roads, streets, places to stop at, and the houses, each on a level place of its own."""
+	top, off_road = road(top, groomed, info, lake, X, Z)
+	here = lambda x, z: sample(top, np.asarray(x, float), np.asarray(z, float), P.X0, P.Z0, P.CELL)
+	for l in V.streets(info, here):              # the streets of the village: level across
+		dist, at, total, side = along(l[:, :2], X, Z, 20)
+		put = np.interp(at, np.concatenate([[0], np.cumsum(np.hypot(*np.diff(l[:, :2], axis=0).T))]), l[:, 2])
+		k = smooth(ROAD + 6.0, ROAD + 1.0, dist) * (dist < 19) * smooth(0.5, 0.1, groomed)
+		top = top * (1 - k) + put * k
+		off_road = np.minimum(off_road, dist)
+	top, stops = halts(top, off_road, info, drawn, meets, X, Z)
+	free = nd.distance_transform_edt(groomed < 0.2) * P.CELL
+	V.houses(info, here, lambda x, z, r: sample(free, [x], [z], P.X0, P.Z0, P.CELL)[0] < r + 5 or any(np.hypot(x - a, z - b) < r + c + 4 for a, b, c in stops))
+	for x, z, _, w_, _, d__, _ in info["houses"]:      # each on a level place of its own
+		r_ = np.hypot(w_, d__) * 0.5
+		i, j, m = int((x - P.X0) / P.CELL), int((z - P.Z0) / P.CELL), int((r_ + 6) / P.CELL) + 2
+		w = np.s_[max(j - m, 0):j + m, max(i - m, 0):i + m]
+		k = smooth(r_ + 5, r_ + 0.5, np.hypot(X[w] - x, Z[w] - z)) * smooth(0.5, 0.1, groomed[w]) * smooth(ROAD, ROAD + 2.5, off_road[w])
+		top[w] = top[w] * (1 - k) + (float(here([x], [z])[0]) - 0.2) * k
+	return top, off_road, stops
 
 
 def halts(top, off_road, info, drawn, meets, X, Z):
@@ -1175,11 +1197,13 @@ def main():
 		return top * (1 - k) + (y + (Z - z) * 0.03) * k
 	vx, vz, vr = P.VILLAGE
 	d = np.hypot((X - vx) / 1.3, Z - vz)
-	k = smooth(vr * 1.65, vr * 0.86, d)
+	# the hill stands right behind it: the runs are steep until their very end (Guillaume, 2026-12-30)
+	foot = lambda a, b, d: (1 - np.clip((d - a) / (b - a), 0, 1)) ** 2
+	k = foot(vr * 0.93, vr * 1.50, d)
 	base = np.median(top[d < vr])
 	top = top * (1 - k) + (base + (Z - vz) * 0.045 + 0.5 * fbm(X, Z, 90, 91, 2)) * k
 	hx, hz_, hr = P.HAMLET
-	k = smooth(hr * 1.9, hr * 0.8, np.hypot((X - hx) / 1.5, Z - hz_))
+	k = foot(hr * 0.76, hr * 1.55, np.hypot((X - hx) / 1.5, Z - hz_))
 	top = top * (1 - k) + (np.median(top[np.hypot(X - hx, Z - hz_) < hr]) + (Z - hz_) * 0.045 + 0.5 * fbm(X, Z, 90, 91, 2)) * k
 	def level(line, soft):
 		"""The heights along a flat or a link: as drawn, or as the hill is."""
@@ -1331,6 +1355,11 @@ def main():
 			for i in range(max(first, 1), last):         # and nowhere a wall because of it
 				if not met[i]:
 					y[i] = max(y[i], y[i - 1] - most[i] * (s[i] - s[i - 1]))
+		# steep until its very end, not easing out over the last hundred metres
+		end_ = min(last, n - 1)
+		if last == n and by_ >= 30 and not met[max(end_ - 25, 0):].any():      # (a flat up on the mountain has its own way in)
+			rise = y[end_] + {"blue": 0.28, "red": 0.35, "black": 0.42}[color] * (s[end_] - s)
+			y = np.where(np.arange(n) < end_, np.maximum(y, np.minimum(rise, y + 9.0)), y)
 		busy = nd.maximum_filter1d(met.astype(float), 25) > 0
 		for q in meets:                              # nor so shortly before that they would come down on it
 			d = np.hypot(l[:, 0] - q[0], l[:, 1] - q[1])
@@ -1590,17 +1619,11 @@ def main():
 		top = top * (1 - k) + (nd.gaussian_filter(top, 5) - 0.12) * k
 		groomed = np.maximum(groomed, smooth(3.6, 2.2, dist))
 	top, groomed = over(top, groomed, info, drawn, X, Z)
-	top, off_road = road(top, groomed, info, lake, X, Z)
-	here = lambda x, z: sample(top, np.asarray(x, float), np.asarray(z, float), P.X0, P.Z0, P.CELL)
-	for l in V.streets(info, here):              # the streets of the village: level across
-		dist, at, total, side = along(l[:, :2], X, Z, 20)
-		put = np.interp(at, np.concatenate([[0], np.cumsum(np.hypot(*np.diff(l[:, :2], axis=0).T))]), l[:, 2])
-		k = smooth(ROAD + 6.0, ROAD + 1.0, dist) * (dist < 19) * smooth(0.5, 0.1, groomed)
-		top = top * (1 - k) + put * k
-		off_road = np.minimum(off_road, dist)
-	top, stops = halts(top, off_road, info, drawn, meets, X, Z)
-	free = nd.distance_transform_edt(groomed < 0.2) * P.CELL
-	V.houses(info, here, lambda x, z, r: sample(free, [x], [z], P.X0, P.Z0, P.CELL)[0] < r + 5 or any(np.hypot(x - a, z - b) < r + c + 4 for a, b, c in stops))
+	if os.environ.get("STOP"):                   # for `village.py --try`: roads and houses again and again, without the rest
+		import pickle
+		pickle.dump((top, groomed, info, lake, drawn, meets), open(TMP + "/stop.pickle", "wb"))
+		sys.exit()
+	top, off_road, stops = settle(top, groomed, info, lake, drawn, meets, X, Z)
 	# what stands beside the runs
 	print("built")
 	built = groomed

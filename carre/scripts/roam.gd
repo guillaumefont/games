@@ -229,6 +229,7 @@ func drop(at: Vector2, way: float, v := 0.0) -> void:
 
 
 func frame(dt: float) -> void:
+	game.music.tick(dt, rider.speed if state == RIDE else 0.0, state == RIDE and tasks.on != null)
 	_t += dt
 	if _fade > 0.0 or _after.is_valid():
 		if _after.is_valid():
@@ -354,6 +355,13 @@ func _gesture() -> Vector2:
 	_ask = Vector2(signf(way.x) if absf(way.x) > 0.38 else 0.0, -signf(way.y) if absf(way.y) > 0.38 else 0.0)
 	game._vibrate(18, 0.5)                # felt: it has begun
 	return _ask
+
+
+## The challenge under way, or those whose flags they are coming up to: a run has to be clear before they are through them.
+func _races_near(at: Vector3) -> Array:
+	if tasks.on != null:
+		return [tasks.on]
+	return tasks.all.filter(func(c: Challenges.One) -> bool: return c.start.distance_squared_to(at) < 260.0 * 260.0)
 
 
 func _knocks() -> void:
@@ -1078,6 +1086,9 @@ func draw_frame(dt: float) -> void:
 	hidden.sweep()
 	resort.tick(dt, game.cam.position)
 	if state != MAP:
+		var races := _races_near(at)
+		roads.clear_for(races)
+		groomers.clear_for(races)
 		traffic.tick(dt, at, game.cam)
 		roads.tick(dt, at, friends.map(func(f: Rider) -> Vector3: return f.pos) + traffic.places(), game.cam)
 		mountain.level = rider.pos.y

@@ -23,18 +23,25 @@ class One:
 	var yaw := 0.0
 	var out := false
 	var done := -1                    # the last piece it has finished
+	var half := 0.0                   # half its run's width
+	var aside := Vector2.INF          # where it waits, off the run, while somebody races there
 
 var mountain: Mountain
 var all: Array[One] = []
 var busy := {}                        # the runs they are on
 var fresh := {}                       # cell -> [[from, to, way across at each], ..]
 var trail: Trail
+var resort: Resort
+var held := {}                        # those that have to keep off their run, for a challenge there
+var _races := []
+var _on_way := {}                     # challenge -> the groomers whose run it uses or crosses
 var _look: ShaderMaterial
 var _lit := -1.0
 
 
-func setup(m: Mountain, resort: Resort, t: Trail) -> void:
+func setup(m: Mountain, resort_: Resort, t: Trail) -> void:
 	mountain = m
+	resort = resort_
 	trail = t
 	t.fresh = self
 	_look = ShaderMaterial.new()
@@ -47,6 +54,7 @@ func setup(m: Mountain, resort: Resort, t: Trail) -> void:
 			continue
 		var o := One.new()
 		o.run = p.name
+		o.half = p.half
 		if not _way(o, p, resort):
 			push_warning("no place for a groomer: " + p.name)
 			continue
@@ -208,6 +216,68 @@ func _clear(mid: Vector2, side: Vector2, want: float, p: Dictionary) -> float:
 	return want
 
 
+# --- out of the way of a challenge
+
+## None of them on a run while somebody races there, or is about to (Guillaume, 2026-12-30: "Snow plow should not interfere With challenges").
+## Who can be seen drives off beside the run and waits there; who can't is parked at once.
+func clear_for(races: Array) -> void:
+	if races == _races:
+		return
+	_races = races
+	held.clear()
+	for c: Challenges.One in races:
+		if not _on_way.has(c):
+			var there: Array[One] = []
+			var way := c.line if c.line.size() > 1 else PackedVector2Array([Vector2(c.start.x, c.start.z), Vector2(c.start.x, c.start.z) + c.way * 300.0])
+			for o in all:
+				for i in o.path.size():
+					if o.on[i] and _near(way, o.path[i], maxf(c.half, 8.0) + 6.0):
+						there.append(o)
+						break
+			_on_way[c] = there
+		for o: One in _on_way[c]:
+			held[o] = true
+
+
+static func _near(l: PackedVector2Array, p: Vector2, far: float) -> bool:
+	for i in l.size() - 1:
+		if Geometry2D.get_closest_point_to_segment(p, l[i], l[i + 1]).distance_squared_to(p) < far * far:
+			return true
+	return false
+
+
+## The nearest place beside the run where it can stand, from where it is.
+func _refuge(o: One) -> Vector2:
+	var here := Vector2(o.node.position.x, o.node.position.z)
+	var best := o.path[0]
+	var line: Array = mountain.info.pistes.filter(func(p: Dictionary) -> bool: return p.name == o.run)[0].line
+	var least := here.distance_to(best)
+	for i in range(1, line.size() - 1):
+		var mid := Vector2(line[i][0], line[i][1])
+		if mid.distance_to(here) > least:
+			continue
+		var side := Vector2(line[i + 1][0] - line[i - 1][0], line[i + 1][1] - line[i - 1][1]).normalized().orthogonal()
+		for s: float in [-1.0, 1.0]:
+			for off: float in [5.5, 8.0, 11.0]:
+				var q := mid + side * s * (o.half + off)
+				if q.distance_to(here) < least and _stands_here(q, mid, resort):
+					best = q
+					least = q.distance_to(here)
+	return best
+
+
+## Straight to a place, faster than it works. True once it is there.
+func _drive(o: One, to: Vector2, dt: float) -> bool:
+	var here := Vector2(o.node.position.x, o.node.position.z)
+	var way := to - here
+	if way.length() < 0.6:
+		o.pace = 0.0
+		return true
+	o.pace = move_toward(o.pace, 7.5, 5.0 * dt)
+	_stand_at(o, here + way.limit_length(o.pace * dt), way, dt, false)
+	return false
+
+
 # --- their work
 
 func tick(dt: float, hour: float, me: Vector3, cam: Camera3D, traffic: Traffic) -> void:
@@ -236,6 +306,24 @@ func tick(dt: float, hour: float, me: Vector3, cam: Camera3D, traffic: Traffic) 
 			_park(o)
 			continue
 		o.lights.visible = lit > 0.02
+		if held.has(o):
+			if not traffic.seen(o.node.position, cam, 2.0) and not traffic.seen(mountain.on(o.path[0].x, o.path[0].y), cam, 2.0):
+				if o.s > 0.0 or o.aside != Vector2.INF:
+					o.aside = Vector2.INF
+					_park(o)
+				busy.erase(o.run)
+				continue
+			if o.s == 0.0 and o.aside == Vector2.INF:      # still where it is parked
+				continue
+			if o.aside == Vector2.INF:
+				o.aside = _refuge(o)
+			_drive(o, o.aside, dt)
+			busy.erase(o.run)
+			continue
+		if o.aside != Vector2.INF:              # and back to its work
+			if _drive(o, _at(o, o.s), dt):
+				o.aside = Vector2.INF
+			continue
 		var i := clampi(int(o.s / STEP), 0, o.path.size() - 2)
 		var ahead := o.path[mini(i + 2, o.path.size() - 1)] - Vector2(o.node.position.x, o.node.position.z)
 		var turn := absf(wrapf(atan2(ahead.x, ahead.y) - o.yaw, -PI, PI))
@@ -304,11 +392,14 @@ func _at(o: One, s: float) -> Vector2:
 
 func _place(o: One, dt: float, plain := false) -> void:
 	var p := _at(o, o.s)
-	var to := _at(o, o.s + 4.0) - p
+	_stand_at(o, p, _at(o, o.s + 4.0) - p, dt, plain)
+
+
+func _stand_at(o: One, p: Vector2, to: Vector2, dt: float, plain: bool) -> void:
 	if o.out and to.length() > 0.1:
 		var want := atan2(to.x, to.y)
 		var by := wrapf(want - o.yaw, -PI, PI)
-		o.yaw += clampf(by * 2.0, -0.55, 0.55) * dt if dt < 0.5 else by
+		o.yaw += clampf(by * 2.0, -0.55, 0.55) * (dt if o.aside == Vector2.INF else dt * 3.0) if dt < 0.5 else by
 	var f := Vector3(sin(o.yaw), 0, cos(o.yaw))
 	var side := Vector3(f.z, 0, -f.x)
 	var at := func(q: Vector3) -> Vector3:
