@@ -670,6 +670,8 @@ func _drop() -> void:
 				_swap_arms(place)
 			else:
 				Parts.put(build, _from, old)
+				if Parts.at(build, _from) != old:
+					note = "Ce qui ne tient plus est revenu en réserve."
 		elif Stock.parts_of(build).size() < had + 1:
 			note = "Ce qui ne tient plus est revenu en réserve."
 		said.emit("pose")

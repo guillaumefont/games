@@ -174,8 +174,7 @@ def fore(k, g, name):
     k.loft((x, -.34 * g, z - .16 * g), (x, -.84 * g, z - .16 * g), [(0, .15 * g, .07 * g), (.4, .2 * g, .06 * g), (1, .13 * g, .035 * g)], SQ, M['blue'])
     for m in (-1, 1):
         k.loft((x + m * .17 * g, -.34 * g, z - .06 * g), (x + m * .19 * g, -.92 * g, z - .07 * g), [(0, .045 * g, .15 * g), (.5, .04 * g, .11 * g), (1, .012, .03 * g)], SQ, M['steel'])
-    if name != 'petit':
-        p = (x, -.56 * g, z - .1 * g); s.port(k, p); PORT(k, name, 0 if name == 'moyen' else 1, p)
+    p = (x, -.56 * g, z - .1 * g); s.port(k, p); PORT(k, name, 1 if name == 'grand' else 0, p)
 
 
 def PORT(k, name, i, p):

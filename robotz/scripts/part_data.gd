@@ -17,6 +17,7 @@ const PORTS := {
 	"torse_grand_3": Vector3(1.120, 2.440, -0.500),
 	"epaule_grand": Vector3(1.440, 1.180, -0.000),
 	"cou_grand": Vector3(0.000, 1.780, -0.000),
+	"bras_petit_0": Vector3(0.266, -0.664, 0.532),
 	"bras_moyen_0": Vector3(0.350, -0.880, 0.700),
 	"bras_grand_0": Vector3(0.408, 0.513, -0.000),
 	"bras_grand_1": Vector3(0.476, -1.204, 0.952),

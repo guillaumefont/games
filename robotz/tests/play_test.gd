@@ -292,6 +292,9 @@ func _initialize() -> void:
 	g.free()
 	var d2: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(Game.SAVE))
 	d2.build.erase("deco")
+	var old_arms := Parts.starter()
+	old_arms.armes.bras = [[], []]
+	check(Game._known(old_arms) and old_arms == Parts.starter(), "a robot saved when small arms held nothing is kept")
 	var f2 := FileAccess.open(Game.SAVE, FileAccess.WRITE)
 	f2.store_string(JSON.stringify(d2))
 	f2.close()

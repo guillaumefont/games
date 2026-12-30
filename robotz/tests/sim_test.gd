@@ -52,14 +52,24 @@ func _initialize() -> void:
 	check(Parts.CORPS.petit.bas == ["pattes", "roues"] and Parts.CORPS.grand.bas == ["roues", "jambes"], "small: 6 legs or 4 wheels, big: 4 wheels or 2 legs")
 	check([Parts.BAS.pattes.nombre, Parts.BAS.roues.nombre, Parts.BAS.jambes.nombre] == [6, 4, 2], "6 insect legs, 4 wheels, 2 mechanical legs")
 	check(["petit", "moyen", "grand"].map(func(x): return Parts.CORPS[x].armes) == [2, 3, 4], "2, 3 and 4 weapons on the torso")
-	check(["petit", "moyen", "grand"].map(func(x): return Parts.BRAS[x].armes) == [0, 1, 2], "0, 1 and 2 weapons on an arm")
+	check(["petit", "moyen", "grand"].map(func(x): return Parts.BRAS[x].armes) == [1, 1, 2], "1, 1 and 2 weapons on an arm")
+	b = Parts.make("petit", "pattes", "casque", ["petit", "moyen"])
+	check(b.bras == ["petit", ""], "a medium arm falls off a small body")
+	for w in Parts.ARMES:
+		var there := "main_0_0" in Parts.places_for(b, "arme_" + w)
+		check(there == (w in ["scie", "pilon"]), "%s %s a small arm" % [w, "goes on" if there else "does not go on"])
+	b = Parts.make("moyen", "roues", "casque", ["moyen", "moyen"], [], [["fusil"], ["scie"]])
+	Parts.put(b, "bras_0", "petit")
+	Parts.put(b, "bras_1", "petit")
+	check(b.armes.bras == [[""], ["scie"]] and Parts.error(b) == "", "on a smaller arm the saw stays, the rifle goes back to stock")
+	b = Parts.starter()
 	for c in Parts.CORPS:
 		var bare := Parts.make(c, "roues", "casque")
 		check(bare.bras == ["", ""] and Parts.weapons_of(bare).is_empty(), "the %s body comes bare" % c)
 		var arm: String = Parts.BRAS.keys()[int(Parts.CORPS[c].bras) - 1]
 		var full := Parts.make(c, "roues", "casque", [arm, arm])
 		for p in Parts.weapon_places(full):
-			Parts.put(full, p, "fusil")
+			Parts.put(full, p, "fusil" if Parts.fits(full, p, "fusil") else "scie")
 		var n: int = int(Parts.CORPS[c].armes) + 2 * int(Parts.BRAS[arm].armes) + 1
 		check(Parts.error(full) == "" and full.bras == [arm, arm] and Parts.weapons_of(full).size() == n, "the %s body holds two %s arms and %d weapons" % [c, arm, n])
 		check(Sim.new(full, Parts.starter()).robots[0].weapons.size() == n, "each of its weapons is in the fight")
@@ -75,7 +85,7 @@ func _initialize() -> void:
 	check(Parts.error(b) == "", "one is enough to fight")
 	b = Parts.make("grand", "roues", "casque", ["grand", "petit"], ["scie", "fusil", "canon", "rail"], [["pilon", "fusil"], []], "taser")
 	Parts.put(b, "corps", "petit")
-	check(b.bras == ["", "petit"] and b.armes.torse == ["scie", "fusil"] and b.armes.bras == [[], []] and b.armes.tete == "taser" and Parts.error(b) == "", "a smaller body keeps what still fits")
+	check(b.bras == ["", "petit"] and b.armes.torse == ["scie", "fusil"] and b.armes.bras == [[], [""]] and b.armes.tete == "taser" and Parts.error(b) == "", "a smaller body keeps what still fits")
 	check(Parts.sharing(Parts.starter()) == 1.0 and Parts.sharing(Parts.opponents()[-1].robot) < 0.8, "weapons beyond two slow each other down")
 	check(Parts.ORDRE.size() == Parts.ARMES.size() and Parts.ORDRE.all(func(w): return Parts.ARMES.has(w)) and Parts.ORDRE.size() == Parts.opponents().size(), "every weapon unlocks, one a team")
 	for o in Parts.opponents():

@@ -305,6 +305,10 @@ static func _known(b: Dictionary) -> bool:
 	for x in b.deco:
 		if not x is String or not Parts.DECOS.has(x) or b.deco.count(x) > 1:
 			return false
+	# small arms held nothing before 2026-12-30: the robot stays, with an empty place more
+	for i in 2:
+		if b.bras[i] == "petit" and b.armes.bras[i].is_empty():
+			b.armes.bras[i].append("")
 	# trims what does not fit
 	var c := b.duplicate(true)
 	Parts._tidy(c)

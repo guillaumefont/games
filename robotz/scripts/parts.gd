@@ -33,9 +33,9 @@ const TETES := {
 	"casque": {"nom": "Casque", "info": "Solide mais lourde", "poids": 2.0, "pv": 500.0, "rythme": 1.0},
 	"antenne": {"nom": "Antenne", "info": "Fragile, tire 15 % plus vite", "poids": 1.0, "pv": 285.0, "rythme": 1.15},
 }
-## Arms carry weapons and end in a cradle for one: Guillaume took the fists away (2026-12-30), the saw and the hammer replace them.
+## `contact`: only a weapon that touches the opponent (Guillaume, 2026-12-30). Arms carry weapons and end in a cradle for one: Guillaume took the fists away (2026-12-30), the saw and the hammer replace them.
 const BRAS := {
-	"petit": {"nom": "Petit bras", "info": "Trop petit pour une arme", "poids": 1.5, "pv": 150.0, "taille": 1, "armes": 0},
+	"petit": {"nom": "Petit bras", "info": "Porte 1 arme de contact : scie ou pilon", "poids": 1.5, "pv": 150.0, "taille": 1, "armes": 1, "contact": true},
 	"moyen": {"nom": "Bras moyen", "info": "Porte 1 arme", "poids": 3.0, "pv": 280.0, "taille": 2, "armes": 1},
 	"grand": {"nom": "Gros bras", "info": "Porte 2 armes", "poids": 5.0, "pv": 450.0, "taille": 3, "armes": 2},
 }
@@ -106,6 +106,12 @@ static func weapon_places(b: Dictionary) -> Array:
 	return out
 
 
+## The small arm only takes a saw or a hammer, every other place takes any weapon.
+static func fits(b: Dictionary, place: String, weapon: String) -> bool:
+	var n := place.split("_")
+	return n[0] != "main" or not BRAS[b.bras[int(n[1])]].get("contact", false) or ARMES[weapon].genre == "contact"
+
+
 ## What is at a place: a part or a weapon, "" when empty.
 static func at(b: Dictionary, place: String) -> String:
 	var n := place.split("_")
@@ -156,6 +162,10 @@ static func _tidy(b: Dictionary) -> void:
 		if b.corps != "" and b.bras[i] != "" and int(BRAS[b.bras[i]].taille) > int(CORPS[b.corps].bras):
 			b.bras[i] = ""
 		_fit(b.armes.bras[i], 0 if b.bras[i] == "" else int(BRAS[b.bras[i]].armes))
+		for k in b.armes.bras[i].size():
+			var place := "main_%d_%d" % [i, k]
+			if at(b, place) != "" and not fits(b, place, at(b, place)):
+				b.armes.bras[i][k] = ""
 	b.deco = b.deco.filter(func(d): return _holds(b, d))
 	_fit(b.armes.torse, 0 if b.corps == "" else int(CORPS[b.corps].armes))
 
@@ -176,7 +186,7 @@ static func _fit(a: Array, n: int) -> void:
 static func places_for(b: Dictionary, key: String) -> Array:
 	var kind := key.get_slice("_", 0)
 	if kind == "arme":
-		return weapon_places(b)
+		return weapon_places(b).filter(func(p): return fits(b, p, key.get_slice("_", 1)))
 	if why_not(b, key) != "":
 		return []
 	return ["bras_0", "bras_1"] if kind == "bras" else [key] if kind == "deco" else [kind]
@@ -280,6 +290,10 @@ static func error(b: Dictionary) -> String:
 			return "Ce bras est trop gros pour ce corps."
 		if b.armes.bras[i].size() != (0 if b.bras[i] == "" else int(BRAS[b.bras[i]].armes)):
 			return "Trop d’armes sur ce bras."
+		for k in b.armes.bras[i].size():
+			var w: String = b.armes.bras[i][k]
+			if w != "" and not fits(b, "main_%d_%d" % [i, k], w):
+				return "Le petit bras ne porte qu’une scie ou un pilon."
 	if b.armes.torse.size() != int(CORPS[b.corps].armes):
 		return "Trop d’armes sur ce torse."
 	if weapons_of(b).is_empty():
@@ -361,7 +375,7 @@ static func starter() -> Dictionary:
 static func opponents() -> Array:
 	return [
 		{"nom": "Boulon", "niveau": 0.0, "robot": make("petit", "roues", "antenne", ["petit", "petit"], ["pistolet"])},
-		{"nom": "Cisaille", "niveau": 0.15, "robot": make("petit", "pattes", "antenne", ["petit", "petit"], ["scie", "fusil"])},
+		{"nom": "Cisaille", "niveau": 0.15, "robot": make("petit", "pattes", "antenne", ["petit", "petit"], ["fusil"], [["scie"], []])},
 		{"nom": "Étincelle", "niveau": 0.25, "robot": make("petit", "pattes", "antenne", ["petit", "petit"], ["taser", "pistolet"], [[], []], "pistolet")},
 		{"nom": "Braise", "niveau": 0.35, "robot": make("moyen", "roues", "casque", ["moyen", "petit"], ["flammes", "fusil"], [["fusil"], []])},
 		{"nom": "Mandibule", "niveau": 0.45, "robot": make("moyen", "pattes", "casque", ["moyen", "moyen"], ["scie"], [["scie"], ["mitraillette"]], "", ["cornes"])},

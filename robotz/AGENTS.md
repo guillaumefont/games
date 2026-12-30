@@ -10,8 +10,8 @@ suggestions. The look is the "Mécha blindé" style: white, dark blue and orange
 - Three bodies, bare: each part is put on by the player (2026-12-29). Small: 2 small arms and 2 weapons on the torso, on 6
   insect legs or 4 wheels. Medium: 2 medium arms and 3 weapons. Big: 2 big arms and 4 weapons, on 4 wheels or 2 mechanical
   legs. No attachment points underneath.
-- Three arms: small holds no weapon, medium 1, big 2. No fists: the saw and the hammer ("piston" in his words) replace them, do
-  not add a "fists" weapon (2026-12-30). He was asked whether the small arm should hold a close weapon. A head never shoots
+- Three arms: small holds 1 saw or hammer and no other weapon, medium 1 of any kind, big 2. No fists: the saw and the hammer ("piston" in his words) replace them, do
+  not add a "fists" weapon (2026-12-30). A head never shoots
   unless a weapon is put on it (2026-12-29).
 - The workshop is a canvas on the left and the parts on the right: a part or a weapon is built, then dragged onto the robot
   exactly where the player wants it. Never mount a weapon for him (2026-12-29).

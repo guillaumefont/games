@@ -24,7 +24,7 @@ can be turned back into its materials.
 - Shots go through team mates. A light aim assist corrects a shot that is a few degrees off. No luck anywhere.
 - Small body: two small arms, 2 weapons on the torso; 6 insect legs or 4 wheels. Medium body: two medium arms, 3 weapons; any
   bottom. Big body: two big arms, 4 weapons; 4 wheels or 2 mechanical legs. One more weapon goes on the head.
-- Small arms hold no weapon, medium ones 1, big ones 2. There are no fists: the saw and the hammer are the close weapons.
+- Small arms hold 1 close weapon (saw or hammer), medium ones 1 of any kind, big ones 2. There are no fists: the saw and the hammer are the close weapons.
 - Decorations (shoulder plates, wings, horns, spikes) are only for looks.
 - Any weapon fits any place, and reaches every height from there. The weight is the limit: an overloaded robot is slow.
 - Weapons share the robot's power: each one beyond two slows them all down a little.
