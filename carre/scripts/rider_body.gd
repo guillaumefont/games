@@ -13,6 +13,7 @@ extends Node3D
 ## The rig's axes: x to the rider's left hand side of the track, y up, z along the board.
 
 const FILE := "res://assets/rider.bin"
+const LODS := "res://assets/rider_lods.bin"
 const BONES := ["pelvis", "torso", "head", "thigh_f", "thigh_b", "shin_f", "shin_b", "foot_f", "foot_b",
 	"upper_f", "upper_b", "fore_f", "fore_b", "hand_f", "hand_b"]
 
@@ -206,6 +207,7 @@ func _ready() -> void:
 	_mat.set_shader_parameter("number", float(seat))
 	mi.material_override = _mat
 	mi.layers |= Figure.LAYER
+	mi.lod_bias = 3.0 if seat == 1 else 1.0      # the player's own, always close by, is whole
 	_bones.add_child(mi)
 	mi.skeleton = NodePath("..")
 	_joints()
@@ -296,11 +298,25 @@ static func _read() -> void:
 	a[Mesh.ARRAY_WEIGHTS] = weights
 	a[Mesh.ARRAY_INDEX] = index
 	_mesh = ArrayMesh.new()
-	_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+	_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], _lighter())
 	var pic := Image.create_from_data(256, 96, false, Image.FORMAT_R8, d.slice(o, o + 256 * 96))
 	_digits = ImageTexture.create_from_image(pic)
 	_shader = Shader.new()
 	_shader.code = SHADER
+
+
+## Fewer corners from further off (`tools/rider_lods.gd`): the engine takes what is less than a dot off on the screen.
+static func _lighter() -> Dictionary:
+	var out := {}
+	var d := FileAccess.get_file_as_bytes(LODS)
+	if d.size() < 4:
+		return out
+	var o := 4
+	for i in d.decode_u32(0):
+		var n := d.decode_u32(o + 4)
+		out[d.decode_float(o)] = d.slice(o + 8, o + 8 + n * 4).to_int32_array()
+		o += 8 + n * 4
+	return out
 
 
 ## The board: a stiff race board, 1.60 m, waisted, its nose turned up more than its tail.

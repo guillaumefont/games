@@ -256,6 +256,8 @@ checks that they lie level and off every run.
   and marks where it crosses a run (1) or goes in a tunnel under it (2). `paint.py` paints the tarmac (alpha 1 in `paint.bin`), `scripts/roads.gd` has the
   cars, which stop for whoever comes near a crossing, the barriers and the tunnel mouths.
 
+After `tools/rider_mesh.py` run `tools/rider_lods.gd`: the lighter riders for further off, `assets/rider_lods.bin`.
+
 ## Life around the lifts, and grooming
 - `scripts/queues.gd`: who waits at the bottom of the lifts. Each is a node of its own (a MultiMesh refilled every frame stands still on the
   phone). A row sets out when its chair is `LEAD` m of cable away and is moved by that chair, so both get there together; the shader of the chairs
