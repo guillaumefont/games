@@ -12,11 +12,11 @@ can be turned back into its materials.
 ## Controls
 
 - **Left thumb**: joystick, the robot moves all the time.
-- **Right thumb**: joystick to aim. Around it, **TIRER** fires every weapon and one button for each kind of weapon fires
-  only that one. Nothing ever fires by itself. Sliding from a fire button aims too, and the last aim holds for a moment.
+- **Right thumb**: joystick to aim, every weapon fires that way as long as it is held. Around it, one button for each kind
+  of weapon fires only that one. Sliding from a button aims too.
 - The **fist** button punches, close to an opponent.
 - Workshop: build a part, then drag it onto the robot. Drag it off to put it back in stock, drag beside the robot to turn it.
-- Keys: F to punch, WASD / ZQSD to move, arrows to aim, Space for TIRER, 1 to 9 for each weapon.
+- Keys: F to punch, WASD / ZQSD to move, arrows to aim and fire, 1 to 9 for each weapon.
 
 ## Rules
 

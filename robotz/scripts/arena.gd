@@ -187,21 +187,19 @@ func _ground() -> void:
 	add_child(_stand)
 
 
-## The same model in many places, in one draw call for each of its materials.
+## The same model in many places, in one mesh. Not a MultiMesh: see Jet.
 func _many(id: String, at: Array, paint: StandardMaterial3D) -> void:
 	var one := RobotView.piece(id, self, Vector3.ZERO, paint)
-	var mesh: ArrayMesh = one.mesh.duplicate()
-	for i in mesh.get_surface_count():
-		mesh.surface_set_material(i, one.get_surface_override_material(i))
+	var mesh: ArrayMesh = null
+	for i in one.mesh.get_surface_count():
+		var st := SurfaceTool.new()
+		for t in at:
+			st.append_from(one.mesh, i, t)
+		st.set_material(one.get_surface_override_material(i))
+		mesh = st.commit(mesh)
 	one.free()
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.mesh = mesh
-	mm.instance_count = at.size()
-	for i in at.size():
-		mm.set_instance_transform(i, at[i])
-	var n := MultiMeshInstance3D.new()
-	n.multimesh = mm
+	var n := MeshInstance3D.new()
+	n.mesh = mesh
 	add_child(n)
 
 
@@ -295,17 +293,15 @@ func _stands() -> void:
 	rng.seed = 5
 	var tints := [Color("e8edf6"), Color("ff7a30"), Color("4a6fb0"), Color("9fb2cd"), Color("2fd3ea"), Color("5b6a88")]
 	# one spectator: shoulders and a head
-	var man := SurfaceTool.new()
+	var man := []
 	for part in [[Vector3(0.62, 0.6, 0.42), 0.3], [Vector3(0.34, 0.34, 0.34), 0.8]]:
 		var bx := BoxMesh.new()
 		bx.size = part[0]
-		man.append_from(bx, 0, Transform3D(Basis.IDENTITY, Vector3(0, part[1], 0)))
+		man.append([bx.get_mesh_arrays(), Vector3(0, part[1], 0)])
 	var bm := StandardMaterial3D.new()
 	bm.vertex_color_use_as_albedo = true
 	bm.vertex_color_is_srgb = true
 	bm.roughness = 1.0
-	man.set_material(bm)
-	var body := man.commit()
 	var seats := []
 	for t in tiers:
 		var r := edge + 0.8 + t * 1.5
@@ -315,16 +311,18 @@ func _stands() -> void:
 				var a := TAU * i / n_ + rng.randf_range(-0.008, 0.008)
 				seats.append(Transform3D(Basis(Vector3.UP, a), Vector3(sin(a) * r, 0.9 + t * 0.85, cos(a) * r)))
 	for g in 3:
-		var mm := MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.use_colors = true
-		mm.mesh = body
-		mm.instance_count = (seats.size() - g + 2) / 3
-		for i in mm.instance_count:
-			mm.set_instance_transform(i, seats[i * 3 + g])
-			mm.set_instance_color(i, tints[rng.randi() % tints.size()].darkened(rng.randf_range(0.15, 0.5)))
-		var mi := MultiMeshInstance3D.new()
-		mi.multimesh = mm
+		var tool := SurfaceTool.new()
+		tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+		tool.set_material(bm)
+		for i in range(g, seats.size(), 3):
+			tool.set_color(tints[rng.randi() % tints.size()].darkened(rng.randf_range(0.15, 0.5)))
+			for part in man:
+				var from: Array = part[0]
+				for v in from[Mesh.ARRAY_INDEX]:
+					tool.set_normal(seats[i].basis * from[Mesh.ARRAY_NORMAL][v])
+					tool.add_vertex(seats[i] * (from[Mesh.ARRAY_VERTEX][v] + part[1]))
+		var mi := MeshInstance3D.new()
+		mi.mesh = tool.commit()
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(mi)
 		_crowd.append(mi)

@@ -234,77 +234,17 @@ func _weapon(type: String, parent: Node3D, at: Vector3) -> void:
 		w.barrels = piece("minigun_canons", gun, Vector3(0, 0.38, 0))
 	elif type == "scie":
 		w.blade = piece("lame", pivot, Vector3(0, 0.32, 0.62))
-		w.fx = _sparks()
+		w.fx = Jet.make(false)
 		w.fx.position = Vector3(0, 0.32, 1.05)
 		pivot.add_child(w.fx)
 	elif type == "flammes":
-		w.fx = _flames()
+		w.fx = Jet.make(true)
 		w.fx.position = Vector3(0, 0.3, 1.0)
 		pivot.add_child(w.fx)
 	# weapons are many and small: without their shadows a fight of ten robots draws a third less
 	for n in pivot.find_children("*", "MeshInstance3D", true, false):
 		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	weapons.append(w)
-
-
-static func _ramp(a: Color, b: Color, c: Color) -> Gradient:
-	var g := Gradient.new()
-	g.set_color(0, a)
-	g.set_color(1, c)
-	g.add_point(0.45, b)
-	return g
-
-
-static func puff_mesh(r: float) -> Mesh:
-	var m := SphereMesh.new()
-	m.radius = r
-	m.height = r * 2
-	m.radial_segments = 8
-	m.rings = 4
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.vertex_color_use_as_albedo = true
-	mat.vertex_color_is_srgb = true
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.material = mat
-	return m
-
-
-static func _flames() -> CPUParticles3D:
-	var f := CPUParticles3D.new()
-	f.emitting = false
-	f.amount = 36
-	f.lifetime = 0.45
-	f.mesh = puff_mesh(0.3)
-	f.direction = Vector3(0, 0, 1)
-	f.spread = 9.0
-	f.gravity = Vector3(0, 1.5, 0)
-	f.initial_velocity_min = 9.0
-	f.initial_velocity_max = 11.5
-	f.scale_amount_min = 0.8
-	f.scale_amount_max = 1.4
-	var c := Curve.new()
-	c.add_point(Vector2(0, 0.25))
-	c.add_point(Vector2(0.7, 1.2))
-	c.add_point(Vector2(1, 0.3))
-	f.scale_amount_curve = c
-	f.color_ramp = _ramp(Color(1, 0.95, 0.6, 0.95), Color(1, 0.55, 0.12, 0.8), Color(0.75, 0.15, 0.05, 0.0))
-	return f
-
-
-static func _sparks() -> CPUParticles3D:
-	var f := CPUParticles3D.new()
-	f.emitting = false
-	f.amount = 24
-	f.lifetime = 0.35
-	f.mesh = puff_mesh(0.05)
-	f.direction = Vector3(0, 0.8, 0.4)
-	f.spread = 50.0
-	f.gravity = Vector3(0, -14, 0)
-	f.initial_velocity_min = 4.0
-	f.initial_velocity_max = 8.0
-	f.color_ramp = _ramp(Color(1, 1, 0.8), Color(1, 0.75, 0.2), Color(1, 0.4, 0.1, 0))
-	return f
 
 
 ## Moves the model to a robot of the fight.
@@ -444,8 +384,9 @@ func detach(i: int, to: Node3D) -> Array:
 		return []
 	p.gone = true
 	for n in p.nodes:
-		for f in n.find_children("*", "CPUParticles3D", true, false):
-			f.emitting = false
+		for f in n.find_children("*", "Node3D", true, false):
+			if f is Jet:
+				f.emitting = false
 		n.reparent(to)
 	return p.nodes
 

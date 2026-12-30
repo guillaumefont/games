@@ -117,7 +117,7 @@ func _initialize() -> void:
 			g.hud._aim = 1 if r.aim != Vector2.ZERO else -1
 			g.hud._aim_home = g.hud._aim_rest()
 			g.hud._aim_knob = g.hud._aim_home + r.aim.limit_length(1.0) * Hud.STICK_R
-			g.hud._pressed = {2: {"b": -1 if n % 2 else -2 if n % 4 == 0 else 0, "from": Vector2.ZERO, "at": Vector2.ZERO}} if r.fire else {}
+			g.hud._pressed = {2: {"b": Hud.FIST if n % 4 == 0 else 0, "from": Vector2.ZERO, "at": Vector2.ZERO}} if r.fire and n % 2 == 0 else {}
 			var show := g.sim.events.any(func(e): return e.t in ["perce", "eclair", "frappe"])
 			if (g.sim.time > next or show and g.sim.time > next - 4.0) and n < 6:
 				next = g.sim.time + 6.0

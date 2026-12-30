@@ -18,7 +18,9 @@ suggestions. The look is the "Mécha blindé" style: white, dark blue and orange
 - Weapons unlock little by little. The submachine gun replaced the bolt gun (2026-12-29).
 - No weapon on the legs. A weapon can hit any height, down to the ground, wherever it is mounted.
 - The robot moves all the time with a joystick on the left; a second joystick on the right aims (2026-12-29).
-- Nothing fires by itself: a "tirer" button for all the weapons, and one button for each weapon (2026-12-29).
+- Firing is automatic: the weapons fire while the aim joystick is held, there is no "tirer" button (2026-12-30, replaces
+  "nothing fires by itself"). The buttons of each weapon and of the fist are still there, he was asked whether they go too.
+- The bodies are angular and aggressive, not round (2026-12-30).
 - Five robots a team, a very large arena, no time limit (2026-12-29).
 - One life for the whole robot, in a bar over it. No part is lost during a fight (2026-12-29).
 - Shots have their real colour: grey bullets, grey rockets, nothing yellow (2026-12-29).
@@ -28,7 +30,7 @@ suggestions. The look is the "Mécha blindé" style: white, dark blue and orange
   (2026-12-29): `Parts.DECOS`, no effect in a fight. Add no other before he says yes to its image.
 
 Claude's choices, told to him, that he may change: the 2, 3 and 4 weapons are on the torso, on top of those of the arms and
-the head; TIRER does not punch; each new team beaten unlocks the weapon of its leader (`Parts.ORDRE`); the medium body takes
+the head; aiming does not punch; each new team beaten unlocks the weapon of its leader (`Parts.ORDRE`); the medium body takes
 any bottom; a big body also takes smaller arms; a spare part can be taken apart and gives all its materials back, so nobody
 gets stuck; the computer plays the team mates; decorations are built with a few materials (iron or copper), one of each kind, and
 four opponents wear some.
@@ -43,6 +45,9 @@ four opponents wear some.
 - A place on the robot has a name ("bras_0", "torse_1", "main_0_1", see `Parts.at` and `Parts.put`), used by the build, the
   view, the workshop and the tests.
 - `scripts/workshop.gd` (building screen, dragging), `scripts/hud.gd` (joystick, button, health), `scripts/game.gd` (flow, save).
+- No MultiMesh and no particle node in the arena: on Guillaume's phone a flat green covered the whole fight (2026-12-30). Never
+  reproduced on a computer, instanced drawing is only the suspect. `scripts/jet.gd` draws flames and sparks with plain meshes.
+  The pause menu shows the phone's graphics chip, so that a screenshot of it tells which one it is.
 - `scripts/boot.gd`: self-update, same as Zinc. It must not use any game class.
 - `models/parts.glb` and `scripts/part_data.gd` are written by `tools/models/export.py` (needs `pip install bpy`).
   The drawings of the weapons are in `tools/models/weapons.py`.
