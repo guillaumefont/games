@@ -130,7 +130,6 @@ func _process(dt: float) -> void:
 			me.move = hud.move
 			me.aim = hud.aim
 			me.fire = hud.fire
-			me.chosen = hud.chosen()
 		for b in bots:
 			b.think(sim)
 		sim.step()
@@ -183,8 +182,7 @@ func _sounds(events: Array) -> void:
 			"tir":
 				if e.arme != "minigun":
 					sfx.play(e.arme, 1.0 if e.robot == 0 else 0.88, (-4.0 if e.arme == "canon" else -13.0 if e.arme == "mitraillette" else -9.0) + db)
-			"frappe": sfx.play("poing" if Parts.is_fist(e.arme) else "pilon", {"poing_petit": 1.25, "poing_grand": 0.82}.get(e.arme, 1.0), -5.0 + db)
-			"poing": sfx.play("vent", 1.0, -12.0 + db)
+			"frappe": sfx.play("pilon", 1.0, -5.0 + db)
 			"eclair": sfx.play("taser", 1.0, -9.0 + db)
 			"perce": sfx.play("rail", 1.0, -4.0 + db)
 			"rayon": sfx.play("rayon", 1.0, -8.0 + db)

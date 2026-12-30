@@ -33,17 +33,11 @@ const TETES := {
 	"casque": {"nom": "Casque", "info": "Solide mais lourde", "poids": 2.0, "pv": 500.0, "rythme": 1.0},
 	"antenne": {"nom": "Antenne", "info": "Fragile, tire 15 % plus vite", "poids": 1.0, "pv": 285.0, "rythme": 1.15},
 }
-## Every arm has a fist. The bigger it is, the harder it hits, the more weapons it holds and the more room it takes.
+## Arms carry weapons and end in a cradle for one: Guillaume took the fists away (2026-12-30), the saw and the hammer replace them.
 const BRAS := {
-	"petit": {"nom": "Petit bras", "info": "Un poing, pas de place pour une arme", "poids": 1.5, "pv": 150.0, "taille": 1, "armes": 0},
-	"moyen": {"nom": "Bras moyen", "info": "Tape plus fort, porte 1 arme", "poids": 3.0, "pv": 280.0, "taille": 2, "armes": 1},
-	"grand": {"nom": "Gros bras", "info": "Tape très fort, porte 2 armes", "poids": 5.0, "pv": 450.0, "taille": 3, "armes": 2},
-}
-## The fists, as weapons that come with the arms. They have their own button.
-const POINGS := {
-	"poing_petit": {"nom": "Poing", "force": 1, "poids": 0.0, "genre": "contact", "degats": 18.0, "rythme": 0.8, "portee": 2.0, "vitesse": 0.0, "pousse": 2.0},
-	"poing_moyen": {"nom": "Poing", "force": 2, "poids": 0.0, "genre": "contact", "degats": 32.0, "rythme": 0.8, "portee": 2.2, "vitesse": 0.0, "pousse": 4.0},
-	"poing_grand": {"nom": "Poing", "force": 3, "poids": 0.0, "genre": "contact", "degats": 55.0, "rythme": 0.85, "portee": 2.5, "vitesse": 0.0, "pousse": 7.0},
+	"petit": {"nom": "Petit bras", "info": "Trop petit pour une arme", "poids": 1.5, "pv": 150.0, "taille": 1, "armes": 0},
+	"moyen": {"nom": "Bras moyen", "info": "Porte 1 arme", "poids": 3.0, "pv": 280.0, "taille": 2, "armes": 1},
+	"grand": {"nom": "Gros bras", "info": "Porte 2 armes", "poids": 5.0, "pv": 450.0, "taille": 3, "armes": 2},
 }
 ## Weapons in the order they unlock: the first one at the start, then one for each new team
 ## beaten: the one its leader carries.
@@ -84,18 +78,14 @@ const DECOS := {
 	"epaulieres": {"nom": "Épaulières", "info": "Grosses plaques sur les épaules", "sur": "bras"},
 	"ailes": {"nom": "Ailes", "info": "Deux grandes ailes dans le dos", "sur": "corps"},
 	"cornes": {"nom": "Cornes", "info": "De chaque côté de la tête", "sur": "tete"},
-	"pointes": {"nom": "Pointes", "info": "Sur les bras, les poings, la tête et les roues", "sur": "corps"},
+	"pointes": {"nom": "Pointes", "info": "Sur les bras, la tête et les roues", "sur": "corps"},
 }
 ## Weapons that only work close to the opponent.
 const PRES := ["contact", "cone", "arc"]
 
 
 static func spec(type: String) -> Dictionary:
-	return POINGS[type] if POINGS.has(type) else ARMES[type]
-
-
-static func is_fist(type: String) -> bool:
-	return POINGS.has(type)
+	return ARMES[type]
 
 
 # ---------------------------------------------------------------- places
@@ -273,7 +263,7 @@ static func arm_port(b: Dictionary, i: int, k: int) -> Vector3:
 	return p * Vector3(-1 if i == 0 else 1, 1, 1)
 
 
-## The weapons mounted, without the fists.
+## The weapons mounted.
 static func weapons_of(b: Dictionary) -> Array:
 	return weapon_places(b).map(func(p): return at(b, p)).filter(func(w): return w != "")
 
@@ -292,8 +282,8 @@ static func error(b: Dictionary) -> String:
 			return "Trop d’armes sur ce bras."
 	if b.armes.torse.size() != int(CORPS[b.corps].armes):
 		return "Trop d’armes sur ce torse."
-	if weapons_of(b).is_empty() and b.bras == ["", ""]:
-		return "Il faut au moins un bras ou une arme."
+	if weapons_of(b).is_empty():
+		return "Il faut au moins une arme."
 	return ""
 
 

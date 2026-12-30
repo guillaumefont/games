@@ -68,8 +68,6 @@ zap = band(sq(2 * np.pi * 95 * T(.28)) * (rng.random(int(R * .28)) > .35) * nois
 save('taser', dec(zap, .11), .5, 2)
 save('pilon', room(mix(.6, (0, 1, dec(sweep(210, 42, .45, 2), .11)), (0, .5, metal(310, .5, .13)), (0, .6, dec(noise(.1, 200, 5000), .02))), .35), .9, 2)
 save('mitraillette', room(mix(.2, (0, 1, dec(noise(.16, 700, 10000), .018)), (0, .8, dec(sweep(330, 130, .14, 2), .026)), (.012, .22, metal(1900, .1, .02))), .1), .55, 1.8)
-save('poing', room(mix(.4, (0, 1, dec(sweep(240, 60, .3, 2), .06)), (0, .45, metal(520, .35, .07)), (0, .6, dec(noise(.06, 300, 6000), .012))), .2), .8, 1.8)
-save('vent', noise(.24, 300, 2200) * np.hanning(int(R * .24)), .4)
 save('roquettes', mix(.9, (0, 1, dec(noise(.12, 200, 5000), .03)), (.02, .8, noise(.8, 250, 2600) * np.exp(-T(.8) / .28) * np.minimum(1, T(.8) / .05)), (0, .5, dec(sweep(150, 60, .3), .1))), .7, 1.4)
 save('canon', room(mix(1., (0, 1.2, dec(sweep(190, 34, .9, 2.5), .2)), (0, .9, dec(noise(.6, 60, 2200), .11)), (0, .5, dec(noise(.03, 1500, 12000), .006))), .5, .25), .95, 2.4)
 save('rail', room(mix(1.1, (0, .9, dec(sweep(5200, 90, .5, 3, saw), .09)), (0, 1, dec(sweep(160, 38, .8, 2), .17)), (0, .5, dec(noise(.9, 2500, 12000), .16)), (.02, .3, dec(fm(880, 1.41, 6, .9, .2), .2))), .5, .3), .9, 1.8)

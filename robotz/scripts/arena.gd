@@ -424,11 +424,8 @@ func play(events: Array) -> void:
 						_puff(e.pos + e.dir * (1.0 + i * 0.4), 0.35, Color(0.85, 0.87, 0.92, 0.6), 0.5)
 			"frappe":
 				views[e.robot].kick(e.w)
-				var big: bool = not Parts.is_fist(e.arme)
-				_puff(e.pos, 0.7 if big else 0.45, Color(0.95, 0.95, 0.93), 0.1)
-				_quake(e.pos, 0.3 if big else 0.14)
-			"poing":
-				views[e.robot].kick(e.w)
+				_puff(e.pos, 0.7, Color(0.95, 0.95, 0.93), 0.1)
+				_quake(e.pos, 0.3)
 			"eclair":
 				views[e.robot].kick(e.w)
 				_bolt(e.pos, e.fin)
@@ -780,8 +777,7 @@ func _camera(dt: float) -> void:
 			cam.position = _from
 			cam.look_at(_look)
 			return
-		# and a little to the right: the buttons cover that side
-		look = Vector3(mid.x + 2.0, 1.2, mid.y + dist * 0.02)
+		look = Vector3(mid.x, 1.2, mid.y + dist * 0.02)
 		from = look + Vector3(0, 0.8, 0.62).normalized() * dist
 	else:
 		# the robot stands in the free space left of the panel

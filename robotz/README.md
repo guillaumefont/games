@@ -12,11 +12,9 @@ can be turned back into its materials.
 ## Controls
 
 - **Left thumb**: joystick, the robot moves all the time.
-- **Right thumb**: joystick to aim, every weapon fires that way as long as it is held. Around it, one button for each kind
-  of weapon fires only that one. Sliding from a button aims too.
-- The **fist** button punches, close to an opponent.
+- **Right thumb**: joystick to aim. Every weapon fires that way as long as it is held. There is no button.
 - Workshop: build a part, then drag it onto the robot. Drag it off to put it back in stock, drag beside the robot to turn it.
-- Keys: F to punch, WASD / ZQSD to move, arrows to aim and fire, 1 to 9 for each weapon.
+- Keys: WASD / ZQSD to move, arrows to aim and fire.
 
 ## Rules
 
@@ -26,7 +24,7 @@ can be turned back into its materials.
 - Shots go through team mates. A light aim assist corrects a shot that is a few degrees off. No luck anywhere.
 - Small body: two small arms, 2 weapons on the torso; 6 insect legs or 4 wheels. Medium body: two medium arms, 3 weapons; any
   bottom. Big body: two big arms, 4 weapons; 4 wheels or 2 mechanical legs. One more weapon goes on the head.
-- Small arms hold no weapon, medium ones 1, big ones 2. Every arm keeps its fist, and a bigger one hits harder.
+- Small arms hold no weapon, medium ones 1, big ones 2. There are no fists: the saw and the hammer are the close weapons.
 - Decorations (shoulder plates, wings, horns, spikes) are only for looks.
 - Any weapon fits any place, and reaches every height from there. The weight is the limit: an overloaded robot is slow.
 - Weapons share the robot's power: each one beyond two slows them all down a little.

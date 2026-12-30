@@ -149,7 +149,7 @@ for b in BODY: part('corps_' + b, lambda k: body(b, k))
 part('tete_casque', lambda k: s.helm(k))
 part('tete_antenne', lambda k: s.ant(k))
 
-# ---- arms with a fist: origin at the shoulder. The forearm is apart, it shoots forward to punch
+# ---- arms: origin at the shoulder. The forearm ends in a cradle where a weapon takes the place of the hand
 ARM = dict(petit=.95, moyen=1.25, grand=1.7)
 
 
@@ -167,15 +167,15 @@ def upper(k, g, name):
 def fore(k, g, name):
     M = s.M; x = .28 * g; z = -.62 * g
     k.cyl((x - .16 * g, .1 * g, z), (x + .16 * g, .1 * g, z), .14 * g, M['steel'])
-    k.loft((x, .2 * g, z), (x, -.5 * g, z + .02), [(0, .13 * g, .13 * g), (.3, .21 * g, .21 * g), (1, .2 * g, .2 * g)], w.P, M['main'])
-    k.beam((x + .2 * g, .05 * g, z), (x + .2 * g, -.42 * g, z), .025, .09 * g, M['red'])
-    k.cyl((x, -.46 * g, z), (x, -.56 * g, z), .17 * g, M['dark'], n=8)
-    # the fist: a block of armour, four knuckles and a thumb
-    k.box((x, -.72 * g, z), (.48 * g, .36 * g, .46 * g), M['blue'], prof=cham(.2))
-    for i in range(4): k.box((x - .165 * g + i * .11 * g, -.93 * g, z + .06 * g), (.095 * g, .12 * g, .26 * g), M['steel'])
-    k.box((x, -.95 * g, z - .13 * g), (.4 * g, .06 * g, .09 * g), M['dark']); k.box((x - .25 * g, -.8 * g, z + .05 * g), (.09 * g, .3 * g, .13 * g), M['steel'])
+    k.loft((x, .24 * g, z), (x, -.34 * g, z + .01), [(0, .13 * g, .13 * g), (.35, .22 * g, .22 * g), (1, .17 * g, .18 * g)], w.P, M['main'])
+    k.beam((x + .2 * g, .08 * g, z), (x + .19 * g, -.28 * g, z), .025, .09 * g, M['red'])
+    k.cyl((x, -.3 * g, z), (x, -.4 * g, z), .16 * g, M['dark'], n=8)
+    # the cradle: a tray with two jaws that close on the weapon
+    k.loft((x, -.34 * g, z - .16 * g), (x, -.84 * g, z - .16 * g), [(0, .15 * g, .07 * g), (.4, .2 * g, .06 * g), (1, .13 * g, .035 * g)], SQ, M['blue'])
+    for m in (-1, 1):
+        k.loft((x + m * .17 * g, -.34 * g, z - .06 * g), (x + m * .19 * g, -.92 * g, z - .07 * g), [(0, .045 * g, .15 * g), (.5, .04 * g, .11 * g), (1, .012, .03 * g)], SQ, M['steel'])
     if name != 'petit':
-        p = (x, -.14 * g, z + .2 * g); s.port(k, p); PORT(k, name, 0 if name == 'moyen' else 1, p)
+        p = (x, -.56 * g, z - .1 * g); s.port(k, p); PORT(k, name, 0 if name == 'moyen' else 1, p)
 
 
 def PORT(k, name, i, p):
@@ -245,7 +245,7 @@ for side, m in (('d', 1), ('g', -1)):
         part('epauliere_%s_%s' % (a, side), lambda k: plate(k.at((0, 0, 0), m), g, a))
         part('pointes_bras_%s_%s' % (a, side), lambda k: [spike(k.at((0, 0, 0), m), V(p) * g, V(q) * g, r * g) for p, q, r in
              [((.36, -.14, .1), (.78, -.22, .42), .09), ((.36, .16, .08), (.76, .28, .36), .09)] + ([((.2, 0, .2), (.26, 0, .66), .1)] if a != 'grand' else [((.42, 0, -.04), (.86, 0, .0), .09)])])
-        part('pointes_poing_%s_%s' % (a, side), lambda k: [spike(k.at((0, 0, 0), m), V((.28 - .165 + i * .11, -.97, -.54)) * g, V((.28 - .165 + i * .11, -1.24, -.52)) * g, .045 * g) for i in range(4)])
+        part('pointes_avant_%s_%s' % (a, side), lambda k: [spike(k.at((0, 0, 0), m), V((.45, .1 - i * .15, -.62)) * g, V((.72 - i * .04, .12 - i * .15, -.6)) * g, .055 * g) for i in range(3)])
 
 # ---- weapons (origin at the port)
 BLADE = (0, -.62, .32)

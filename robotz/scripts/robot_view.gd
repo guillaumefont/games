@@ -120,7 +120,7 @@ func _make_top(b: Dictionary) -> void:
 		var arm := piece("bras_" + b.bras[i] + side, torso, Parts.shoulder(b, i), p.paint)
 		_arms[i] = piece("avant_" + b.bras[i] + side, arm, Vector3.ZERO, p.paint)
 		p.nodes.append(arm)
-	# the same order as in the fight: the weapons, then the fists
+	# the same order as in the fight
 	for place: String in Parts.weapon_places(b):
 		var w := Parts.at(b, place)
 		if w == "":
@@ -137,9 +137,6 @@ func _make_top(b: Dictionary) -> void:
 			var on: Node3D = _arms[i].get_parent() if b.bras[i] == "grand" and n[2] == "0" else _arms[i]
 			_weapon(w, on, Parts.arm_port(b, i, int(n[2])))
 		weapons[-1].place = place
-	for i in 2:
-		if b.bras[i] != "":
-			weapons.append({"node": _arms[i], "type": "poing_" + b.bras[i], "kick": 0.0})
 
 
 func _make_bottom(b: Dictionary) -> void:
@@ -171,7 +168,7 @@ func _make_bottom(b: Dictionary) -> void:
 				_legs.append({"node": leg, "pivot": pivot, "a": a, "rest": leg.position, "part": p})
 
 
-## Decorations hang on the part they belong to, so they move, punch and fly off with it.
+## Decorations hang on the part they belong to, so they move and fly off with it.
 func _decorate(b: Dictionary, d: String) -> void:
 	var p := _part("deco_" + d)
 	var add := func(id: String, on: Node3D, at := Vector3.ZERO) -> void:
@@ -197,7 +194,7 @@ func _decorate(b: Dictionary, d: String) -> void:
 				# further out when a plate covers the shoulder
 				var out_ := Vector3(-0.2 if i == 0 else 0.2, 0.12, 0) if "epaulieres" in b.deco else Vector3.ZERO
 				add.call("pointes_bras_" + id, _arms[i].get_parent(), out_)
-				add.call("pointes_poing_" + id, _arms[i])
+				add.call("pointes_avant_" + id, _arms[i])
 			if head and b.armes.tete == "":
 				add.call("pointes_tete", head, Vector3(0, 0.93 if b.tete == "casque" else 0.62, 0))
 			for i in _legs.size():
@@ -263,11 +260,6 @@ func follow(r: Sim.Robot, sim: Sim, dt: float) -> void:
 	for i in weapons.size():
 		var w: Dictionary = weapons[i]
 		var s := r.weapons[i]
-		if Parts.is_fist(w.type):
-			# out in a flash, back slowly
-			w.kick = maxf(0.0, w.kick - dt * 3.2)
-			w.node.position.z = 0.95 * w.kick * w.kick
-			continue
 		var on: bool = s.firing and not r.beaten
 		var aim := Basis.IDENTITY
 		if s.foe >= 0 and r.fire and not r.beaten:

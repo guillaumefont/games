@@ -17,9 +17,9 @@ const PORTS := {
 	"torse_grand_3": Vector3(1.120, 2.440, -0.500),
 	"epaule_grand": Vector3(1.440, 1.180, -0.000),
 	"cou_grand": Vector3(0.000, 1.780, -0.000),
-	"bras_moyen_0": Vector3(0.350, -0.505, 0.175),
+	"bras_moyen_0": Vector3(0.350, -0.880, 0.700),
 	"bras_grand_0": Vector3(0.408, 0.513, -0.000),
-	"bras_grand_1": Vector3(0.476, -0.694, 0.238),
+	"bras_grand_1": Vector3(0.476, -1.204, 0.952),
 	"support_tete_casque": Vector3(0.000, 1.070, -0.050),
 	"support_tete_antenne": Vector3(0.000, 0.710, -0.050),
 }
