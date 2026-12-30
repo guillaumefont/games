@@ -256,6 +256,10 @@ checks that they lie level and off every run.
 - `plan.ROADS` names the places a road goes by; `bake.road` finds the way with its hairpins (grade, side slope, runs and lips all cost), cuts the bench
   and marks where it crosses a run (1) or goes in a tunnel under it (2). `paint.py` paints the tarmac (alpha 1 in `paint.bin`), `scripts/roads.gd` has the
   cars, which stop for whoever comes near a crossing, the barriers and the tunnel mouths.
+- The village and Les Praz (2026-12-30: "too far away from the bottom of the slopes", "a few roads ... just something to reach the houses"):
+  `tools/mountain/village.py` joins two valley roads through each (`plan.THROUGH`), lays `plan.STREETS` (`info.streets`) and puts houses along both
+  sides (`info.houses`, `plan.TOWNS`), none where a run comes in, on the way from it to a lift, or round a lift's foot. `python3 tools/mountain/village.py
+  <game> <out.json>` tries a layout on what is baked, without baking. `Mountain` makes the houses solid, `Resort._village` draws them.
 
 After `tools/rider_mesh.py` run `tools/rider_lods.gd`: the lighter riders for further off, `assets/rider_lods.bin`.
 

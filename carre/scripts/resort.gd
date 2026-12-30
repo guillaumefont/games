@@ -81,8 +81,7 @@ func setup(m: Mountain) -> void:
 	for l in m.info.lifts:
 		_lift(l, chair)
 	_lips()
-	_village(mountain.info.village, 5, 44, mountain.info.village[1] - 22.0, true)
-	_village(mountain.info.hamlet, 9, 24, mountain.info.hamlet[1] + 26.0, false)
+	_village()
 	_hamlet()
 	_queues()
 
@@ -913,48 +912,35 @@ func _lips() -> void:
 	add_child(fi)
 
 
-# --- the village
-
-func _village(v: Array, dice: int, most: int, edge: float, church: bool) -> void:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = dice
-	var mid := Vector2(v[0], v[1])
-	var taken: Array[Vector2] = []
+## The village and Les Praz: houses along their streets, which `village.py` finds. A mesh for every few of them, so that only those
+## in sight are drawn.
+func _village() -> void:
 	var woods := [Color("7a4a2b"), Color("8d5a35"), Color("5f3b26"), Color("9a6a42")]
-	for i in 900:
-		var a := rng.randf_range(0.0, TAU)
-		var p: Vector2 = mid + Vector2(cos(a) * 1.35, sin(a)) * v[2] * sqrt(rng.randf()) + Vector2(0, -25)
-		var clear := absf(p.x - mid.x) > 26.0                       # the street up to the lifts
-		clear = clear and p.y < edge and mountain.ground(p.x, p.y).b < 0.1
-		for l in lifts:
-			clear = clear and Vector2(l.bottom.x, l.bottom.z).distance_to(p) > 34.0
-		for q in taken:
-			clear = clear and q.distance_to(p) > 21.0
-		if not clear or taken.size() >= most:
-			continue
-		taken.append(p)
-		var big := rng.randf_range(0.85, 1.35)
-		var turn := snappedf(rng.randf_range(-0.6, 0.6), 0.15) + (PI if rng.randf() < 0.5 else 0.0)
-		var at := mountain.on(p.x, p.y) - Vector3(0, 1.2, 0)
-		house(st, Transform3D(Basis(Vector3.UP, turn), at), Vector3(8.5, 5.6, 10.0) * big, woods[i % 4], Color("e9e2d4"))
-	if not church:
+	var walls := [Color("e9e2d4"), Color("ddd0ba"), Color("d9d5cc"), Color("e6d3b1")]
+	var blocks := {}
+	for q: Array in mountain.info.get("houses", []):
+		blocks.get_or_add(Vector2i((Vector2(q[0], q[1]) / 90.0).floor()), []).append(q)
+	var i := 0
+	for at: Vector2i in blocks:
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for q: Array in blocks[at]:
+			i += 1
+			var t := Transform3D(Basis(Vector3.UP, q[2]), mountain.on(q[0], q[1]) - Vector3(0, 0.9, 0))
+			if q[6] == 2:
+				_church(st, t)
+			else:
+				house(st, t, Vector3(q[3], q[4] + 0.6, q[5]), woods[(i * 7) % 4], walls[(i * 5 + i / 4) % 4])
 		_houses(st)
-		return
-	# the church at the end of the street
-	var c := mountain.on(mid.x + 4.0, mid.y - 95.0) - Vector3(0, 1.0, 0)
-	house(st, Transform3D(Basis.IDENTITY, c), Vector3(9, 7, 17), Color("ddd5c6"), Color("ddd5c6"))
-	var b := Transform3D(Basis.IDENTITY, c + Vector3(0, 0, 10.5))
-	box(st, b * Vector3(0, 8.0, 0), Vector3(4.6, 18.0, 4.6), Color("ddd5c6"))
+
+
+static func _church(st: SurfaceTool, t: Transform3D) -> void:
+	house(st, t * Transform3D(Basis.IDENTITY, Vector3(0, 0, -3.0)), Vector3(9, 7, 17), Color("ddd5c6"), Color("ddd5c6"))
+	var b := t * Transform3D(Basis.IDENTITY, Vector3(0, 0, 8.5))
+	box(st, Vector3(0, 8.0, 0), Vector3(4.6, 18.0, 4.6), Color("ddd5c6"), b)
 	for k in 4:
 		var q := [Vector3(-2.9, 17, -2.9), Vector3(2.9, 17, -2.9), Vector3(2.9, 17, 2.9), Vector3(-2.9, 17, 2.9)]
 		_tri(st, b * q[k], b * Vector3(0, 30, 0), b * q[(k + 1) % 4], Color("4a5a66"))
-	var mi := MeshInstance3D.new()
-	mi.mesh = st.commit()
-	mi.material_override = _painted()
-	mi.add_to_group("built")
-	add_child(mi)
 
 
 static func _tri(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, color: Color) -> void:
@@ -1018,8 +1004,14 @@ static func house(st: SurfaceTool, t: Transform3D, s: Vector3, wood: Color, ston
 				else:
 					quad(st, t * b, t * a, t * (a + under), t * (b + under), color.darkened(0.12))
 			out.clear()
+	var floors := maxi(1, int((s.y - base) / 2.7))              # each with its balcony and its windows
+	var rows := maxi(1, int(s.x / 4.6))
+	var high := (s.y - base) / floors
 	for z: float in [-1.0, 1.0]:
-		box(st, Vector3(0, base + 0.1, z * (d + 0.7)), Vector3(s.x * 0.9, 0.14, 1.1), wood.darkened(0.25), t)
-		box(st, Vector3(0, base + 1.0, z * (d + 1.2)), Vector3(s.x * 0.9, 0.12, 0.08), wood.darkened(0.25), t)
-		for x: float in [-0.28, 0.0, 0.28]:
-			box(st, Vector3(x * s.x, base + (s.y - base) * 0.55, z * (d + 0.17)), Vector3(1.1, 1.3, 0.08), Color(1.0, 0.80, 0.48), t)
+		for f in floors:
+			var y := base + f * high
+			box(st, Vector3(0, y + 0.1, z * (d + 0.7)), Vector3(s.x * 0.9, 0.14, 1.1), wood.darkened(0.25), t)
+			box(st, Vector3(0, y + 1.0, z * (d + 1.2)), Vector3(s.x * 0.9, 0.12, 0.08), wood.darkened(0.25), t)
+			for k in rows + 1:
+				box(st, Vector3((float(k) / rows - 0.5) * 0.56 * s.x * (1.0 if rows < 3 else 1.3), y + high * 0.55, z * (d + 0.17)), Vector3(1.1, 1.3, 0.08), Color(1.0, 0.80, 0.48), t)
+

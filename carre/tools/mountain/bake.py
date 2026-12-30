@@ -13,6 +13,7 @@ from PIL import Image, ImageDraw
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import plan as P
+import village as V
 
 ROOT = os.path.join(HERE, "..", "..")
 OUT = os.environ.get("BAKE_OUT", os.path.join(ROOT, "assets", "mountain"))
@@ -1590,7 +1591,16 @@ def main():
 		groomed = np.maximum(groomed, smooth(3.6, 2.2, dist))
 	top, groomed = over(top, groomed, info, drawn, X, Z)
 	top, off_road = road(top, groomed, info, lake, X, Z)
+	here = lambda x, z: sample(top, np.asarray(x, float), np.asarray(z, float), P.X0, P.Z0, P.CELL)
+	for l in V.streets(info, here):              # the streets of the village: level across
+		dist, at, total, side = along(l[:, :2], X, Z, 20)
+		put = np.interp(at, np.concatenate([[0], np.cumsum(np.hypot(*np.diff(l[:, :2], axis=0).T))]), l[:, 2])
+		k = smooth(ROAD + 6.0, ROAD + 1.0, dist) * (dist < 19) * smooth(0.5, 0.1, groomed)
+		top = top * (1 - k) + put * k
+		off_road = np.minimum(off_road, dist)
 	top, stops = halts(top, off_road, info, drawn, meets, X, Z)
+	free = nd.distance_transform_edt(groomed < 0.2) * P.CELL
+	V.houses(info, here, lambda x, z, r: sample(free, [x], [z], P.X0, P.Z0, P.CELL)[0] < r + 5 or any(np.hypot(x - a, z - b) < r + c + 4 for a, b, c in stops))
 	# what stands beside the runs
 	print("built")
 	built = groomed
@@ -1612,6 +1622,8 @@ def main():
 	# none where another run comes through the hamlet
 	info["chalets"] = [c for c in info["chalets"] if not any(min(np.hypot(q[0] - c[0], q[1] - c[1]) for q in p["line"]) < p["half"] + 3.6 * c[3] + 3.5
 		for p in info["pistes"] if p["kind"] != "hamlet")]
+	for x, z, _, w_, _, d__, _ in info["houses"]:
+		room = np.minimum(room, np.maximum(np.hypot(X - x, Z - z) - np.hypot(w_, d__) * 0.5 - 3, 0))
 	for x, z, *_ in info["chalets"]:
 		room = np.minimum(room, np.maximum(np.hypot(X - x, Z - z) - 9, 0))
 	room = np.minimum(room, np.maximum((np.hypot((X - hx) / 1.5, Z - hz_) - hr) * 0.5, 0))
@@ -1795,6 +1807,8 @@ def main():
 	for x, z, r in stops:
 		huts_clear *= smooth(r, r + 8, np.hypot(X - x, Z - z))
 		wood *= smooth(r + 1, r + 7, np.hypot(X - x, Z - z))
+	for x, z, _, w_, _, d__, _ in info["houses"]:
+		wood *= smooth(np.hypot(w_, d__) * 0.5 + 1.5, np.hypot(w_, d__) * 0.5 + 6, np.hypot(X - x, Z - z))
 	for x, z, *_ in info["chalets"]:
 		wood *= smooth(8, 14, np.hypot(X - x, Z - z))
 	for x, z in clumps:                          # only the clump's own trees between the two ways

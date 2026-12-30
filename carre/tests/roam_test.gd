@@ -249,6 +249,32 @@ func _hill() -> void:
 				off = maxf(off, absf(q[2] - m.height(q[0], q[1])))
 		check(steep < 0.27 and off < 4.0, "%s: %d%% at the steepest, %.1f m off the ground at most" % [r.name, roundi(steep * 100.0), off])
 	check(across >= 5, "roads cross runs %d times" % across)
+	# the village lies at the foot of the runs, and a road reaches every house of it
+	var ways: Array = m.info.roads.map(func(r: Dictionary) -> Array: return r.line) + m.info.streets
+	var far_off := 0.0
+	var on_run := 0
+	for q: Array in m.info.houses:
+		var best := INF
+		for l: Array in ways:
+			for p: Array in l:
+				best = minf(best, Vector2(p[0] - q[0], p[1] - q[1]).length())
+		far_off = maxf(far_off, best - maxf(q[3], q[5]) * 0.5)
+		on_run += 1 if m.ground(q[0], q[1]).b > 0.05 or m.stands(q[0], q[1], 0.5) == Vector3.INF else 0
+	check(m.info.houses.size() > 80 and far_off < 14.0 and on_run == 0, "%d houses, each at most %.0f m from a road" % [m.info.houses.size(), far_off])
+	var loose := 0
+	for l: Array in m.info.streets:
+		var joined := false
+		for o: Array in ways:
+			if not is_same(o, l):
+				joined = joined or o.any(func(p: Array) -> bool: return minf(Vector2(p[0] - l[0][0], p[1] - l[0][1]).length(), Vector2(p[0] - l[-1][0], p[1] - l[-1][1]).length()) < 6.0)
+		loose += 0 if joined else 1
+	check(loose == 0, "every street of it leads off another")
+	for at: String in ["Le Ruisseau", "La Passerelle", "Les Lacets", "Les Tables", "Le Passage", "Les Granges"]:
+		var end: Array = m.info.pistes.filter(func(p: Dictionary) -> bool: return p.name == at)[0].line[-1]
+		var near := INF
+		for q: Array in m.info.houses:
+			near = minf(near, Vector2(q[0] - end[0], q[1] - end[1]).length())
+		check(near > 20.0 and near < 135.0, "the first house is %.0f m from the end of %s" % [near, at])
 	# where people stop: right beside a run, never on one, on ground that lies level
 	var small: Array = m.info.huts.filter(func(h: Dictionary) -> bool: return h.get("small", false))
 	var tables: Array = m.info.get("tables", [])

@@ -69,6 +69,12 @@ func setup(m: Mountain) -> void:
 			i = j + 1
 		_parked(k, 0)
 		_parked(k, pts.size() - 1)
+	var n := 0
+	for l: Array in m.info.get("streets", []):   # and some left along the streets of the village
+		for i in range(6, l.size() - 4, 7):
+			n += 1
+			var d := Vector2(l[i + 1][0] - l[i - 1][0], l[i + 1][1] - l[i - 1][1]).normalized() * (1.0 if n % 3 else -1.0)
+			_leave(Vector2(l[i][0], l[i][1]) + Vector2(-d.y, d.x) * (HALF + 0.2), d, n)
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)           # stakes along both sides, for whoever ploughs it: by the block, only those nearby
 	Resort.box(st, Vector3(0, 0.8, 0), Vector3(0.09, 2.2, 0.09), Color("e8702a"))
 	Resort.box(st, Vector3(0, 1.6, 0), Vector3(0.10, 0.3, 0.10), Color.WHITE)
@@ -269,9 +275,15 @@ func _parked(k: int, i: int) -> void:
 		if mountain.normal(q.x, q.z).y < 0.93 or mountain.stands(q.x, q.z, 3.0) != Vector3.INF or mountain.ground(q.x, q.z).b > 0.3:
 			continue
 		var f := side.cross(Vector3.UP)
-		var mi := _add(_car(n * 3 + k + 1), mountain.on(q.x, q.z), 700.0, true)
-		mi.basis = Basis(Vector3.UP, atan2(f.x, f.z))
-		mountain.block(q.x, q.z, 1001.6)
+		_leave(Vector2(q.x, q.z), Vector2(f.x, f.z), n * 3 + k + 1)
+
+
+func _leave(q: Vector2, f: Vector2, n: int) -> void:
+	if mountain.stands(q.x, q.y, 2.0) != Vector3.INF:
+		return
+	var mi := _add(_car(n), mountain.on(q.x, q.y), 700.0, true)
+	mi.basis = Basis(Vector3.UP, atan2(f.x, f.y))
+	mountain.block(q.x, q.y, 1001.6)
 
 
 # --- what drives: +z is ahead

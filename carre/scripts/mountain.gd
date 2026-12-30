@@ -67,6 +67,11 @@ func _init() -> void:
 	firs = FileAccess.get_file_as_bytes(DIR + "things.bin").to_float32_array()
 	for i in range(0, firs.size(), 3):
 		_put(firs[i], firs[i + 1], 0.16 + firs[i + 2] * 0.014)
+	for q: Array in info.get("houses", []):      # the village: a square one as one round thing, a long one as three
+		var r: float = minf(q[3], q[5]) * 0.5
+		for k: float in ([-1.0, 0.0, 1.0] if q[5] > q[3] * 1.6 else [0.0]):
+			var on_: float = k * (q[5] * 0.5 - r)
+			_put(q[0] + sin(q[2]) * on_, q[1] + cos(q[2]) * on_, 1000.0 + r)
 	var hung: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(DIR + "nets.json"))      # see tools/nets.gd
 	info.nets = hung.bends + hung.edges
 	for kind: Array in [[hung.bends, 2.2], [hung.edges, 5.0]]:       # who misses a bend is down; along an edge a brush with it is not a fall

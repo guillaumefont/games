@@ -64,7 +64,7 @@ def paint():
 		inside[over] = mine[over]
 		turn[over] = GAP
 	# the roads, where no run lies: their own "colour", and how far inside the edge; no dots
-	for r in m.get("roads", []):
+	for r in m.get("roads", []) + [{"line": l} for l in m.get("streets", [])]:
 		l = np.array([q[:2] for q in r["line"] if True], float)
 		for (a, b), k in zip(zip(l[:-1], l[1:]), r["line"]):
 			if k[3] == 2:

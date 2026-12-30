@@ -358,6 +358,22 @@ ROADS = [
 	("Route de la Bergerie", [(1835, -1935), (1305, -1478), (1660, -1440), (2230, -1240)]),
 	("Route de la Forêt", [(-545, -905), (-900, -1180), (-1010, -900)]),
 ]
+# the village and Les Praz, for `village.py`: two valley roads joined through each (the end of the first, by way of, the nearer end of the
+# second, that one cut short by so many m), and the streets off them. The village lies inside the ring of run ends and lifts, with snow left all round it.
+THROUGH = [
+	("Route du Village", "Route de la Forêt", [(-291, -1003), (-298, -960), (-322, -908), (-372, -886), (-440, -888), (-500, -888), (-536, -898)], 24),
+	("Route des Praz", "Route de la Bergerie", [(1856, -1941)], 54),
+]
+STREETS = [
+	[(-322, -908), (-312, -850), (-324, -790), (-317, -714)],                                             # up to the snow
+	[(-372, -886), (-392, -830), (-406, -770), (-380, -726), (-317, -714), (-254, -722), (-226, -764), (-222, -822), (-250, -868), (-322, -908)],
+	[(-400, -800), (-324, -806), (-223, -800)],
+	[(-250, -868), (-196, -874), (-142, -884), (-104, -908)],                                             # out to the park's lift
+	[(1906, -1928), (1938, -1962), (2000, -1972), (2062, -1950), (2092, -1908), (2088, -1862)],
+	[(2000, -1972), (1996, -1921), (1990, -1880)],
+]
+TOWNS = [((-312, -752, 235, 270, 0.42), 78), ((1995, -1915, 170, 105, 0.14), 30)]      # x, z, how far each way, how many big ones; how many houses
+CHURCH = [(-338, -864, 0.12)]
 
 # what else there is to stop at, right beside the runs (Guillaume, 2026-12-29: "restaurants in the side of the slopes, picnic tables
 # with skiers on it"); `bake.halts` finds the places: small restaurants, and how many places with picnic tables
