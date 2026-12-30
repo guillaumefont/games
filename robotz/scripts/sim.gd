@@ -114,9 +114,6 @@ func _robot(b: Dictionary, pos: Vector2, facing: float) -> Robot:
 	for place in Parts.weapon_places(b):
 		if Parts.at(b, place) != "":
 			_weapon(r, Parts.at(b, place), Parts.port(b, place) + Vector3(0, 0.3, 0))
-	for i in 2:
-		if b.bras[i] != "":
-			_weapon(r, "poing_" + b.bras[i], Parts.shoulder(b, i) + Vector3(0, -0.6, 0.6))
 	return r
 
 
@@ -271,7 +268,7 @@ func _shoot(i: int) -> void:
 	for wi in r.weapons.size():
 		var w := r.weapons[wi]
 		var spec: Dictionary = Parts.spec(w.type)
-		w.cd = maxf(0.0, w.cd - DT * (1.0 if Parts.is_fist(w.type) else r.rate))
+		w.cd = maxf(0.0, w.cd - DT * r.rate)
 		w.firing = false
 		w.foe = -1
 		var fire := r.fire and bool(r.chosen >> wi & 1)
@@ -291,16 +288,9 @@ func _shoot(i: int) -> void:
 		match spec.genre:
 			"contact":
 				# the hammer waits for something to hit, the saw just turns
-				if not in_reach and (w.type == "pilon" or Parts.is_fist(w.type) and r.chosen == -1):
+				if not in_reach and w.type == "pilon":
 					continue
 				w.cd += spec.rythme
-				if Parts.is_fist(w.type):
-					# one fist after the other
-					for o in r.weapons:
-						if o != w and Parts.is_fist(o.type):
-							o.cd = maxf(o.cd, float(spec.rythme) * 0.5)
-					if not in_reach:
-						events.append({"t": "poing", "robot": i, "w": wi})
 				if in_reach:
 					if spec.has("pousse"):
 						events.append({"t": "frappe", "robot": i, "arme": w.type, "w": wi, "pos": e.heart()})

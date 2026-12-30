@@ -438,7 +438,7 @@ func _choices(set_: Dictionary, prefix: String) -> void:
 		if d.has("charge"):
 			facts = "Solidité %d   Porte %d" % [roundi(float(d.pv) * d.nombre * Parts.LIFE), int(d.charge)]
 		elif prefix == "bras_":
-			facts = "Poing %d   Solidité %d   Poids %s" % [int(Parts.POINGS["poing_" + k].degats), roundi(d.pv * Parts.LIFE), _num(d.poids)]
+			facts = "Solidité %d   Poids %s" % [roundi(d.pv * Parts.LIFE), _num(d.poids)]
 		var info: String = d.info
 		if prefix == "corps_":
 			info += ". Sur " + ", ".join(d.bas.map(func(x): return x))
@@ -670,6 +670,8 @@ func _drop() -> void:
 				_swap_arms(place)
 			else:
 				Parts.put(build, _from, old)
+				if Parts.at(build, _from) != old:
+					note = "Ce qui ne tient plus est revenu en réserve."
 		elif Stock.parts_of(build).size() < had + 1:
 			note = "Ce qui ne tient plus est revenu en réserve."
 		said.emit("pose")

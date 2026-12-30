@@ -10,15 +10,18 @@ suggestions. The look is the "Mécha blindé" style: white, dark blue and orange
 - Three bodies, bare: each part is put on by the player (2026-12-29). Small: 2 small arms and 2 weapons on the torso, on 6
   insect legs or 4 wheels. Medium: 2 medium arms and 3 weapons. Big: 2 big arms and 4 weapons, on 4 wheels or 2 mechanical
   legs. No attachment points underneath.
-- Three arms, each with a fist it keeps: small holds no weapon, medium 1, big 2. The bigger, the harder it punches. A small
-  button with a fist punches, never by itself. A head never shoots unless a weapon is put on it (2026-12-29).
+- Three arms: small holds 1 saw or hammer and no other weapon, medium 1 of any kind, big 2. No fists: the saw and the hammer ("piston" in his words) replace them, do
+  not add a "fists" weapon (2026-12-30). A head never shoots
+  unless a weapon is put on it (2026-12-29).
 - The workshop is a canvas on the left and the parts on the right: a part or a weapon is built, then dragged onto the robot
   exactly where the player wants it. Never mount a weapon for him (2026-12-29).
 - Nothing is free: the first materials are just enough for a first simple robot (2026-12-29).
 - Weapons unlock little by little. The submachine gun replaced the bolt gun (2026-12-29).
 - No weapon on the legs. A weapon can hit any height, down to the ground, wherever it is mounted.
 - The robot moves all the time with a joystick on the left; a second joystick on the right aims (2026-12-29).
-- Nothing fires by itself: a "tirer" button for all the weapons, and one button for each weapon (2026-12-29).
+- Firing is automatic: every weapon fires while the aim joystick is held. No button in a fight, only the two joysticks
+  (2026-12-30, replaces the "tirer", weapon and fist buttons). `Sim.Robot.chosen` can still pick some of the weapons.
+- The bodies are angular and aggressive, not round (2026-12-30).
 - Five robots a team, a very large arena, no time limit (2026-12-29).
 - One life for the whole robot, in a bar over it. No part is lost during a fight (2026-12-29).
 - Shots have their real colour: grey bullets, grey rockets, nothing yellow (2026-12-29).
@@ -28,7 +31,7 @@ suggestions. The look is the "Mécha blindé" style: white, dark blue and orange
   (2026-12-29): `Parts.DECOS`, no effect in a fight. Add no other before he says yes to its image.
 
 Claude's choices, told to him, that he may change: the 2, 3 and 4 weapons are on the torso, on top of those of the arms and
-the head; TIRER does not punch; each new team beaten unlocks the weapon of its leader (`Parts.ORDRE`); the medium body takes
+the head; each new team beaten unlocks the weapon of its leader (`Parts.ORDRE`); the medium body takes
 any bottom; a big body also takes smaller arms; a spare part can be taken apart and gives all its materials back, so nobody
 gets stuck; the computer plays the team mates; decorations are built with a few materials (iron or copper), one of each kind, and
 four opponents wear some.
@@ -42,7 +45,10 @@ four opponents wear some.
 - `scripts/arena.gd` shows a `Sim` (camera, shots, debris); `scripts/robot_view.gd` assembles one robot. They never decide.
 - A place on the robot has a name ("bras_0", "torse_1", "main_0_1", see `Parts.at` and `Parts.put`), used by the build, the
   view, the workshop and the tests.
-- `scripts/workshop.gd` (building screen, dragging), `scripts/hud.gd` (joystick, button, health), `scripts/game.gd` (flow, save).
+- `scripts/workshop.gd` (building screen, dragging), `scripts/hud.gd` (joysticks, health), `scripts/game.gd` (flow, save).
+- No MultiMesh and no particle node in the arena: on Guillaume's phone a flat green covered the whole fight (2026-12-30). Never
+  reproduced on a computer, instanced drawing is only the suspect. `scripts/jet.gd` draws flames and sparks with plain meshes.
+  The pause menu shows the phone's graphics chip, so that a screenshot of it tells which one it is.
 - `scripts/boot.gd`: self-update, same as Zinc. It must not use any game class.
 - `models/parts.glb` and `scripts/part_data.gd` are written by `tools/models/export.py` (needs `pip install bpy`).
   The drawings of the weapons are in `tools/models/weapons.py`.

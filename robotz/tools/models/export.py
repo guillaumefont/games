@@ -76,35 +76,68 @@ part('garde_boue', lambda k: s.wheel(k, (0, 0, 0)), lambda i, _: not 3 <= i <= 9
 part('roue', lambda k: s.wheel(k, (0, 0, 0)), lambda i, _: 3 <= i <= 9)
 part('patte', lambda k: s.insect(k, -90), None, pol(RB + .08, -90, -.18))
 
-# ---- bodies: a bare armoured ball. Two shoulder sockets, and 2, 3 or 4 sockets for weapons, glowing when empty
+# ---- bodies: a bare armoured hull. Two shoulder sockets, and 2, 3 or 4 sockets for weapons, glowing when empty
 #          half width, half depth, height, scale of the details
 BODY = dict(petit=(.86, .82, 1.22, .86), moyen=(1.04, .98, 1.45, 1.0), grand=(1.36, 1.2, 1.75, 1.25))
 
 
+# seen from above: a pointed prow with straight sides, wide shoulders, a cut back
+PROW = [(0, -1.15), (1, -.2), (.94, .5), (.5, 1), (-.5, 1), (-.94, .5), (-1, -.2)]
+# the hull from the waist to the neck: height, half width, half depth, how far it leans forward
+HULL = [(.1, .42, .52, .02), (.36, .78, .82, -.03), (.62, 1.08, 1.04, -.08), (.74, 1.06, 1.02, -.08), (1, .56, .54, .06)]
+
+
+def hull(t, x):
+    """A point on the front of the hull: t up, x from the middle (0) to the shoulder (1 or -1)."""
+    for a, b in zip(HULL, HULL[1:]):
+        if t <= b[0]:
+            f = (t - a[0]) / (b[0] - a[0]); w_, d, o = (a[i] + (b[i] - a[i]) * f for i in (1, 2, 3))
+            return V((x * w_, o + d * (-1.15 + .95 * abs(x)), t))
+
+
 def body(name, k):
+    """Narrow at the waist, wide and sharp at the chest, leaning forward. Guillaume, 2026-12-30: not a ball, more aggressive."""
     M, (rx, ry, h, g) = s.M, BODY[name]
+    z = lambda t: .16 * g + (h - .16 * g) * t
+    on = lambda t, x, out=0: (lambda p: V((p.x * rx, p.y * ry - out * g, z(p.z))))(hull(t, x))
     k.cyl((0, 0, 0), (0, 0, .12), RB - .12, M['dark'], n=12)
-    k.loft((0, 0, .1), (0, 0, .42 * g), [(0, .5, .44), (1, .7 * rx, .66 * ry)], cham(.3), M['dark'])
-    k.loft((0, 0, .2 * g), (0, 0, h - .02), [(0, .5 * rx, .5 * ry), (.18, .84 * rx, .84 * ry), (.45, rx, ry), (.7, .97 * rx, .96 * ry), (.88, .78 * rx, .78 * ry), (1, .5 * rx, .5 * ry)], cham(.42), M['main'])
-    k.cyl((0, 0, h - .04), (0, 0, h + .14), .3, M['dark'])
-    k.cyl((0, 0, h - .1), (0, 0, h + .04), .4 * g, M['blue'], n=8)
-    z = .56 * h
+    k.loft((0, .04, .08), (0, .05, z(.4)), [(0, .5 * rx, .5 * ry), (1, .7 * rx, .74 * ry)], cham(.3), M['dark'])
+    ring = lambda t, o: [(x * rx * w_ * o, (off + y * d * o) * ry, z(t)) for (x, y) in PROW for w_, d, off in [[(a[i] + (b[i] - a[i]) * (t - a[0]) / (b[0] - a[0])) for i in (1, 2, 3)] for a, b in zip(HULL, HULL[1:]) if a[0] <= t <= b[0]][:1]]
+
+    def shell(ts, mat, o=1., bevel=.03):
+        n = len(PROW); vs = [v for t in ts for v in ring(t, o)]
+        k.mesh([V(v) for v in vs], [(i * n + j, i * n + (j + 1) % n, (i + 1) * n + (j + 1) % n, (i + 1) * n + j) for i in range(len(ts) - 1) for j in range(n)]
+               + [tuple(range(n)), tuple(range((len(ts) - 1) * n, len(ts) * n))], mat, bevel, False)
+    shell([.1, .36, .63], M['main']); shell([.62, .735], M['dark'], 1.03, .015); shell([.73, 1], M['main'])
+    k.cyl((0, 0, h - .06), (0, 0, h + .14), .3, M['dark']); k.cyl((0, 0, h - .14), (0, 0, h + .05), .42 * g, M['blue'], n=6)
+    # a blade down the prow, with the heart in it
+    k.loft(on(.99, 0, .0), on(.7, 0, .06), [(0, .05 * g, .05), (.6, .14 * g, .09 * g), (1, .11 * g, .08 * g)], w.P, M['red'])
+    k.loft(on(.7, 0, .05), on(.14, 0, .02), [(0, .13 * g, .08 * g), (.35, .16 * g, .1 * g), (1, .03 * g, .04 * g)], w.P, M['blue'])
+    k.loft(on(.6, 0, .13), on(.36, 0, .13), [(0, .02, .03), (.4, .08 * g, .05), (1, .015, .03)], w.P, M['pin'])
     for x in (-1, 1):
-        # chest plates, with the lights of the style
-        k.loft((x * .4 * rx, -.8 * ry, .42 * h), (x * .5 * rx, -.8 * ry, .84 * h), [(0, .2 * g, .1), (.5, .34 * g, .24 * g), (1, .24 * g, .1)], w.P, M['blue'])
-        for i in range(2 if name == 'petit' else 3 if name == 'grand' else 2):
-            k.beam((x * .52 * rx, -.92 * ry, z + (i * .11 - .02) * g), (x * .5 * rx, -1.07 * ry - .02, z + (i * .11 - .03) * g), .17 * g, .034 * g, M['yel'], .14 * g, .02)
+        # eyes: two slits that frown, under a heavy brow
+        a, b = on(.47, x * .2), on(.585, x * .8)
+        k.loft(a, b, [(0, .05 * g, .08 * g), (.5, .07 * g, .13 * g), (1, .04 * g, .05 * g)], SQ, M['hole'])
+        n = V((x * .62, -.75, -.2)).normalized() * .065 * g
+        k.loft(a.lerp(b, .12) + n, a.lerp(b, .86) + n, [(0, .03, .03 * g), (.6, .03, .06 * g), (1, .02, .012)], SQ, M['yel'])
+        # plates on the hood, and a tooth on each corner of the prow
+        k.loft(on(.8, x * .2), on(.8, x * .94), [(0, .05 * g, .08 * g), (.55, .07 * g, .15 * g), (1, .03 * g, .05 * g)], SQ, M['blue'])
+        k.loft(on(.68, x * .62, -.05), on(.63, x * .72, .42), [(0, .12 * g, .09 * g), (.5, .09 * g, .06 * g), (1, .012, .01)], w.P, M['steel'])
+        # blades that rise from the collar
+        k.loft((x * .52 * rx, .1 * ry, z(.78)), (x * .86 * rx, .62 * ry, h + .34 * g), [(0, .16 * g, .3 * g), (.45, .1 * g, .2 * g), (1, .012, .02)], w.P, M['blue'])
+        k.loft((x * .66 * rx, .02 * ry, z(.86)), (x * .87 * rx, .52 * ry, h + .3 * g), [(0, .04 * g, .07 * g), (.5, .05 * g, .06 * g), (1, .01, .012)], w.P, M['red'])
+        # fins under the shoulders, pointing back
+        k.loft((x * .72 * rx, -.1 * ry, z(.34)), (x * 1.02 * rx, 1.12 * ry, z(.42)), [(0, .04, .06 * g), (.3, .06 * g, .17 * g), (1, .01, .02)], w.P, M['blue'])
         c = V((x * rx, 0, SHZ[name]))
-        k.cyl(c - V((x * .12, 0, 0)), c + V((x * .06, 0, 0)), .24 * g, M['plate'], n=6)
+        k.cyl(c - V((x * .2, 0, 0)), c + V((x * .06, 0, 0)), .24 * g, M['plate'], n=6)
         k.tor(c + V((x * .06, 0, 0)), (1, 0, 0), .15 * g, .035, M['pin'], n=6)
-        if name == 'grand': k.loft((x * .55, .95, .7), (x * .7, 1.3, 1.55), [(0, .2, .2), (.5, .26, .24), (1, .1, .1)], w.P, M['blue'])
-    k.cyl((0, -.85 * ry, z), (0, -ry - .05, z), .2 * g, M['dark'], n=6); k.cyl((0, -ry - .03, z), (0, -ry - .08, z), .14 * g, M['pin'], n=6)
-    k.beam((0, -.5 * ry, .3 * g), (0, -.78 * ry, .17 * g), .2 * g, .1 * g, M['red'], .12 * g, .06)
+        # exhausts at the back
+        k.cyl((x * .3 * rx, .8 * ry, z(.62)), (x * .34 * rx, 1.14 * ry, z(.7)), .11 * g, M['dark'], n=6); k.cyl((x * .335 * rx, 1.1 * ry, z(.69)), (x * .342 * rx, 1.16 * ry, z(.705)), .07 * g, M['pin'], n=6)
     for i, (x, y, zz) in enumerate(MOUNTS[name]):
         if i < 2:   # under the chest, one on each side
-            k.beam((x, -.45 * ry, zz - .06), (x, y - .1, zz - .04), .17, .06, M['plate'], .15, .05)
+            k.beam((x, -.35 * ry, zz - .06), (x, y - .1, zz - .04), .17, .06, M['plate'], .15, .05)
         else:       # on a mast behind the shoulder
-            k.beam((x * .72, .62 * ry, h - .55), (x, y + .5, zz - .16), .13, .13, M['dark'], .11, .11); k.beam((x, y + .62, zz - .2), (x, y - .14, zz - .06), .17, .08, M['blue'])
+            k.beam((x * .62, .5 * ry, h - .5), (x, y + .5, zz - .16), .13, .13, M['dark'], .11, .11); k.beam((x, y + .62, zz - .2), (x, y - .14, zz - .06), .17, .08, M['blue'])
         s.port(k, (x, y, zz)); ports['torse_%s_%d' % (name, i)] = V((x, y, zz + .02))
     ports['epaule_' + name] = V((rx + .08, 0, SHZ[name])); ports['cou_' + name] = V((0, 0, h + .03))
 
@@ -116,7 +149,7 @@ for b in BODY: part('corps_' + b, lambda k: body(b, k))
 part('tete_casque', lambda k: s.helm(k))
 part('tete_antenne', lambda k: s.ant(k))
 
-# ---- arms with a fist: origin at the shoulder. The forearm is apart, it shoots forward to punch
+# ---- arms: origin at the shoulder. The forearm ends in a cradle where a weapon takes the place of the hand
 ARM = dict(petit=.95, moyen=1.25, grand=1.7)
 
 
@@ -134,15 +167,14 @@ def upper(k, g, name):
 def fore(k, g, name):
     M = s.M; x = .28 * g; z = -.62 * g
     k.cyl((x - .16 * g, .1 * g, z), (x + .16 * g, .1 * g, z), .14 * g, M['steel'])
-    k.loft((x, .2 * g, z), (x, -.5 * g, z + .02), [(0, .13 * g, .13 * g), (.3, .21 * g, .21 * g), (1, .2 * g, .2 * g)], w.P, M['main'])
-    k.beam((x + .2 * g, .05 * g, z), (x + .2 * g, -.42 * g, z), .025, .09 * g, M['red'])
-    k.cyl((x, -.46 * g, z), (x, -.56 * g, z), .17 * g, M['dark'], n=8)
-    # the fist: a block of armour, four knuckles and a thumb
-    k.box((x, -.72 * g, z), (.48 * g, .36 * g, .46 * g), M['blue'], prof=cham(.2))
-    for i in range(4): k.box((x - .165 * g + i * .11 * g, -.93 * g, z + .06 * g), (.095 * g, .12 * g, .26 * g), M['steel'])
-    k.box((x, -.95 * g, z - .13 * g), (.4 * g, .06 * g, .09 * g), M['dark']); k.box((x - .25 * g, -.8 * g, z + .05 * g), (.09 * g, .3 * g, .13 * g), M['steel'])
-    if name != 'petit':
-        p = (x, -.14 * g, z + .2 * g); s.port(k, p); PORT(k, name, 0 if name == 'moyen' else 1, p)
+    k.loft((x, .24 * g, z), (x, -.34 * g, z + .01), [(0, .13 * g, .13 * g), (.35, .22 * g, .22 * g), (1, .17 * g, .18 * g)], w.P, M['main'])
+    k.beam((x + .2 * g, .08 * g, z), (x + .19 * g, -.28 * g, z), .025, .09 * g, M['red'])
+    k.cyl((x, -.3 * g, z), (x, -.4 * g, z), .16 * g, M['dark'], n=8)
+    # the cradle: a tray with two jaws that close on the weapon
+    k.loft((x, -.34 * g, z - .16 * g), (x, -.84 * g, z - .16 * g), [(0, .15 * g, .07 * g), (.4, .2 * g, .06 * g), (1, .13 * g, .035 * g)], SQ, M['blue'])
+    for m in (-1, 1):
+        k.loft((x + m * .17 * g, -.34 * g, z - .06 * g), (x + m * .19 * g, -.92 * g, z - .07 * g), [(0, .045 * g, .15 * g), (.5, .04 * g, .11 * g), (1, .012, .03 * g)], SQ, M['steel'])
+    p = (x, -.56 * g, z - .1 * g); s.port(k, p); PORT(k, name, 1 if name == 'grand' else 0, p)
 
 
 def PORT(k, name, i, p):
@@ -212,7 +244,7 @@ for side, m in (('d', 1), ('g', -1)):
         part('epauliere_%s_%s' % (a, side), lambda k: plate(k.at((0, 0, 0), m), g, a))
         part('pointes_bras_%s_%s' % (a, side), lambda k: [spike(k.at((0, 0, 0), m), V(p) * g, V(q) * g, r * g) for p, q, r in
              [((.36, -.14, .1), (.78, -.22, .42), .09), ((.36, .16, .08), (.76, .28, .36), .09)] + ([((.2, 0, .2), (.26, 0, .66), .1)] if a != 'grand' else [((.42, 0, -.04), (.86, 0, .0), .09)])])
-        part('pointes_poing_%s_%s' % (a, side), lambda k: [spike(k.at((0, 0, 0), m), V((.28 - .165 + i * .11, -.97, -.54)) * g, V((.28 - .165 + i * .11, -1.24, -.52)) * g, .045 * g) for i in range(4)])
+        part('pointes_avant_%s_%s' % (a, side), lambda k: [spike(k.at((0, 0, 0), m), V((.45, .1 - i * .15, -.62)) * g, V((.72 - i * .04, .12 - i * .15, -.6)) * g, .055 * g) for i in range(3)])
 
 # ---- weapons (origin at the port)
 BLADE = (0, -.62, .32)
