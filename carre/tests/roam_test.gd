@@ -1283,6 +1283,7 @@ func _game() -> void:
 	check(m.inside(ro.rider.pos.x, ro.rider.pos.z, Roam.SAFE), "the edge of the map brings you back to a lift")
 	_others(g)
 	_station(g)
+	_arch_of_light(g)
 	if FileAccess.file_exists(save):
 		DirAccess.copy_absolute(save, Game.SAVE)
 		DirAccess.remove_absolute(save)
@@ -1384,3 +1385,25 @@ func _in_way(o: Groomers.One) -> int:
 	for q in o.path:
 		n += 1 if m.stands(q.x, q.y, 1.8) != Vector3.INF else 0
 	return n
+
+
+## The next gate has an arch of light over it, open where the rider goes through (Guillaume, 2026-12-30).
+func _arch_of_light(g: Game) -> void:
+	var tasks := g.roam.tasks
+	var low := INF
+	var lies := true
+	for c in tasks.all:
+		if c.gates.is_empty():
+			continue
+		tasks.begin(c)
+		for i in c.gates.size():
+			tasks.gate = i
+			tasks._point()
+			var q: Array = c.gates[i]
+			var out := Vector2(-q[3], q[2])
+			lies = lies and tasks._next.visible
+			for v: Vector3 in tasks._next.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+				if absf((Vector2(v.x, v.z) - Vector2(q[0], q[1])).dot(out)) < c.half * 0.8:
+					low = minf(low, v.y - m.height(v.x, v.z))
+		tasks.stop()
+	check(lies and not tasks._next.visible and low > 3.0, "an arch of light over every next gate, never lower than %.1f m where they ride through" % low)

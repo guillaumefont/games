@@ -21,6 +21,7 @@ const MEDALS := [Color("f3bf3a"), Color("c7d0d8"), Color("c98a55")]
 const NAMES := ["Gold", "Silver", "Bronze"]
 const SIDE := [1.05, 1.9]             # m from pole to pole at each side of a gate: on a slalom, on a run
 const GATES_ := [Color("d9252b"), Color("1b57c9")]      # the gates, in turn
+const LIT := [Color("ff2a2a"), Color("1466ff")]      # and the light over the next one
 const COLORS := {"blue": Color("2f6fe0"), "red": Color("e0453a"), "black": Color("1d2026"), "gold": Color("e58a1a"), "white": Color("7b4fd0")}
 ## Gold, silver and bronze: seconds for a run, metres or points for the others. From `tools/roam_balance.gd`.
 const MARKS := {
@@ -441,8 +442,9 @@ func lost() -> bool:
 	return away > LOST_FOR
 
 
-## Marks the gate that comes next: light in its colour rising from the flag on either side, strongest on the snow and gone
-## far above it. Nothing between the two: whatever spans the way through looks like a barrier (Guillaume, 2026-12-28).
+## Marks the gate that comes next with an arch of light in its colour, from the snow outside one flag to the snow outside the
+## other (Guillaume, 2026-12-30: "something easier to see like an arch of light"). High and open: under it there is only
+## the way through, never a sheet of light (2026-12-28: that "seems like a closed path").
 func _point() -> void:
 	_next.visible = gate < on.gates.size()
 	if not _next.visible:
@@ -450,19 +452,42 @@ func _point() -> void:
 	var g: Array = on.gates[gate]
 	var out := Vector2(-g[3], g[2])
 	var slalom := on.half < 7.0
-	var wide: float = SIDE[0] if slalom else SIDE[1]
-	var high := 7.0 if slalom else 10.0
+	var reach := on.half + (SIDE[0] if slalom else SIDE[1]) + 0.7
+	var feet := []
+	for s: float in [-1.0, 1.0]:
+		feet.append(mountain.on(g[0] + out.x * reach * s, g[1] + out.y * reach * s) - Vector3(0, 0.4, 0))
+	var high := 7.5 if slalom else 10.5
+	var hump := 0.0                              # and as far over the ground where that rises between its feet
+	for k in range(1, 20):
+		var p: Vector3 = (feet[0] as Vector3).lerp(feet[1], k / 20.0)
+		hump = maxf(hump, mountain.height(p.x, p.z) - p.y)
+	high += hump
+	const N := 40
+	var place := func(t: float) -> Vector3:      # upright at its feet, round at the top
+		var a := PI * t
+		var mid: Vector3 = (feet[0] as Vector3).lerp(feet[1], 0.5 - 0.5 * cos(a))
+		return mid + Vector3(0, high * pow(sin(a), 0.75), 0)
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for s: float in [-1.0, 1.0]:
-		for k: Array in [[0.0, 0.0], [0.0, 1.0], [1.0, 0.0], [0.0, 1.0], [1.0, 1.0], [1.0, 0.0]]:
-			var x: float = s * (on.half + wide * k[0])
-			st.set_uv(Vector2(k[0], k[1]))
-			st.add_vertex(mountain.on(g[0] + out.x * x, g[1] + out.y * x) + Vector3(0, high * k[1], 0))
+	for i in N:
+		var ends := []
+		for k: float in [i, i + 1.0]:
+			var t := k / N
+			ends.append([place.call(t), (place.call(minf(t + 0.01, 1.0)) - place.call(maxf(t - 0.01, 0.0))).normalized(), t])
+		for c: Array in [[0, -1.0], [1, -1.0], [1, 1.0], [0, -1.0], [1, 1.0], [0, 1.0]]:
+			var e: Array = ends[c[0]]
+			st.set_normal(e[1])
+			st.set_uv(Vector2(c[1], e[2]))
+			st.add_vertex(e[0])
 	_next.mesh = st.commit()
-	(_next.material_override as ShaderMaterial).set_shader_parameter("color", GATES_[gate % 2])
+	_next.custom_aabb = _next.mesh.get_aabb().grow(4.0)
+	var look: ShaderMaterial = _next.material_override
+	look.set_shader_parameter("color", LIT[gate % 2])
+	(look.next_pass as ShaderMaterial).set_shader_parameter("color", LIT[gate % 2])
 
 
+## The arch: a ribbon that always faces the eye, white hot in its middle, its colour round that and a glow outside. Never thinner on
+## the screen than can be seen from far off, and gone as the camera itself comes through.
 static func _glass() -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = Shader.new()
@@ -470,19 +495,37 @@ static func _glass() -> ShaderMaterial:
 shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled;
 uniform vec3 color : source_color;
+uniform float much = 1.0;
 varying float far;
 void vertex() {
-	vec3 at = (MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	far = length(at);
-	// in the same place of the picture but a little further, so that the flag stays crisp before it
-	POSITION = PROJECTION_MATRIX * vec4(at * (1.0 + 0.25 / far), 1.0);
+	// NORMAL is the way along the arch here
+	vec3 at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	vec3 to = CAMERA_POSITION_WORLD - at;
+	far = length(to);
+	float wide = max(1.15, far * 0.021);
+	at += normalize(cross(NORMAL, to)) * UV.x * wide;
+	// in the same place of the picture but a little further, so that the flags stay crisp before it
+	vec3 v = (VIEW_MATRIX * vec4(at, 1.0)).xyz;
+	POSITION = PROJECTION_MATRIX * vec4(v * (1.0 + 0.6 / far), 1.0);
 }
 void fragment() {
-	float up = 1.0 - UV.y;
-	ALBEDO = color;
-	ALPHA = 0.80 * pow(up, 1.6) * (0.92 + 0.08 * sin(TIME * 4.0)) * smoothstep(5.0, 16.0, far);
+	float x = abs(UV.x);
+	float core = 1.0 - smoothstep(0.06, 0.17, x);
+	float tube = 1.0 - smoothstep(0.30, 0.40, x);
+	float glow = pow(1.0 - x, 2.0) * 0.55;
+	// light running up both sides to meet at the top
+	float up = 1.0 - abs(UV.y * 2.0 - 1.0);
+	float run_ = pow(0.5 + 0.5 * sin((up * 2.2 - TIME * 1.1) * 6.2832), 4.0);
+	ALBEDO = mix(color, vec3(1.0), core * (0.30 + 0.70 * run_));
+	ALPHA = max(tube * 0.96, glow) * smoothstep(0.0, 0.06, up) * smoothstep(5.0, 16.0, far) * much;
 }
 """
+	var behind := ShaderMaterial.new()      # and faint through trees and over a brow: where to, before it can be seen
+	behind.shader = Shader.new()
+	behind.shader.code = m.shader.code.replace("depth_draw_never", "depth_draw_never, depth_test_disabled")
+	behind.set_shader_parameter("much", 0.50)
+	behind.render_priority = 1
+	m.next_pass = behind
 	return m
 
 

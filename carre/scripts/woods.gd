@@ -7,8 +7,8 @@ extends Node3D
 
 const BLOCK := 128.0
 const SPLIT := 260.0                  # m to the middle of a block: closer, its quarters are drawn each by itself
-const NEAR := 62.0                    # m over the ground to a quarter: snow and needles each on their own panels
-const MID := 340.0                    # and to a block: plain skirts, then a single one
+const NEAR := 138.0                    # m over the ground to a quarter: snow and needles each on their own panels
+const MID := 500.0                    # and to a block: plain skirts, then a single one
 const TOGETHER := 800.0               # m to the middle of four blocks: from there on they are one
 const STOOD := Mountain.DIR + "stood.bin"
 const FLOATS := 20                    # a tree in a MultiMesh
@@ -19,8 +19,9 @@ const FLOATS := 20                    # a tree in a MultiMesh
 const SHAPES := 3                     # fine: five skirts of eight panels; plain: of four; far: one of four
 const TIERS := 5
 const SIDES := 8
-const MELT := [[24.0, 55.0], [150.0, 318.0]]      # m from the camera, over the ground, where the first two do that
+const MELT := [[78.0, 132.0], [330.0, 490.0]]      # m from the camera, over the ground, where the first two do that
 const WIDER := 1.25
+const FAR_SNOW := [0.30, 0.72]        # how much of a tree is snow from afar, at its foot and at its tip
 
 const LEAF := [Color("2f6450"), Color("9c6238"), Color("7fa0ac")]       # spruce, larch, frosted
 const SNOWY := [0.0, -0.45, 0.55]     # more or less snow than most
@@ -32,27 +33,31 @@ uniform vec3 to_sun;
 uniform vec3 sun_light = vec3(0.7);
 uniform vec3 shade_light = vec3(0.4);
 uniform vec4 mist;
-LIGHT_SUMSvarying vec3 tone;
+LIGHT_SUMSvarying vec3 tone;         // the needles
+varying vec3 tone_snow;
+varying vec3 line;         // how far inside the snow's edge; how much is snow where the skirts are gone; how far gone they are
 void vertex() {
 	// CUSTOM2: this corner's place on the next plainer shape, and which shape this is; UV2: its paint there; the light of both
 	// in one number each
 	vec4 light = fract(CUSTOM0 / 256.0) * 256.0 / 255.0;
 	vec4 other = fract(CUSTOM1 / 256.0) * 256.0 / 255.0;
-	vec2 uv = UV;
+	float dark = UV.x;
+	line = CUSTOM2.w < 1.5 ? vec3(UV.y, UV2.y, 0.0) : vec3(1.0, UV.y, 1.0);
 	bool spare = COLOR.a < 0.0;
 	if (CUSTOM2.w < 1.5) {
 		vec2 off = MODEL_MATRIX[3].xz - CAMERA_POSITION_WORLD.xz;
 		vec2 span = CUSTOM2.w < 0.5 ? vec2(MELT0) : vec2(MELT1);
 		float melt = smoothstep(span.x, span.y, length(off));
 		VERTEX = mix(VERTEX, CUSTOM2.xyz, melt);
-		uv = mix(UV, UV2, melt);
+		dark = mix(UV.x, UV2.x, melt);
+		if (CUSTOM2.w > 0.5) { line.z = melt; } else { line.x = mix(UV.y, UV2.y, melt); }
 		light = mix(light, floor(CUSTOM0 / 256.0) / 255.0, melt);
 		other = mix(other, floor(CUSTOM1 / 256.0) / 255.0, melt);
 		if (CUSTOM2.w > 0.5) { VERTEX *= spare ? vec3(1.0 - melt) : vec3(mix(1.0, WIDER, melt), 1.0, mix(1.0, WIDER, melt)); }
 	}
-	// uv: how dark the needles are here, how much snow lies on them; the instance has their colour and its place's light
-	float snowed = clamp(uv.y + INSTANCE_CUSTOM.a * step(0.01, uv.y), 0.0, 1.0);
-	vec3 k = to_light(mix(INSTANCE_CUSTOM.rgb * uv.x, vec3(0.86, 0.90, 0.96), snowed) * abs(COLOR.a));
+	// the instance has the needles' colour, how much more or less snow than most, and its place's light
+	vec3 k = to_light(INSTANCE_CUSTOM.rgb * dark * abs(COLOR.a));
+	vec3 white = to_light(mix(INSTANCE_CUSTOM.rgb, vec3(0.86, 0.90, 0.96), clamp(0.82 + INSTANCE_CUSTOM.a, 0.0, 1.0)) * abs(COLOR.a));
 	// The light is baked (tools/mountain/trees.py): the sun on this corner by how the tree is turned to it, the sky and
 	// the snow it sees; and for the tree (COLOR), the sun at its foot, the sun at its top, how open the sky is round it.
 	vec2 turn = normalize(vec2(dot(MODEL_MATRIX[0].xz, to_sun.xz) / dot(MODEL_MATRIX[0].xyz, MODEL_MATRIX[0].xyz), dot(MODEL_MATRIX[2].xz, to_sun.xz) / dot(MODEL_MATRIX[2].xyz, MODEL_MATRIX[2].xyz)));
@@ -63,9 +68,11 @@ void vertex() {
 	float sky = other.y * open;
 	vec3 snow = (shade_light * 0.7 + sun_light * 0.42 * COLOR.r) * (other.z * open);
 	vec3 soft = shade_light * sky * 1.8 + snow * 0.65;
-	soft += (shade_light * 0.26 + sun_light * 0.08 * COLOR.g) * k;       // from branch to branch
+	vec3 among = shade_light * 0.26 + sun_light * 0.08 * COLOR.g;       // from branch to branch
+	vec3 sun = sun_light * lit * 1.45;
 	float air = 1.0 - exp(-length((MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz) * mist.a);
-	tone = both(mix(k * soft, mist.rgb, air), k * sun_light * lit * 1.45 * (1.0 - air));
+	tone = both(mix(k * (soft + among * k), mist.rgb, air), k * sun * (1.0 - air));
+	tone_snow = both(mix(white * (soft + among * white), mist.rgb, air), white * sun * (1.0 - air));
 }
 void fragment() {
 #ifdef CLOSE
@@ -73,7 +80,9 @@ void fragment() {
 	float seen = smoothstep(9.0, 16.0, length(VERTEX));
 	if (seen < 0.999 && fract(52.98 * fract(dot(floor(FRAGCOORD.xy), vec2(0.0671, 0.00584)))) >= seen) { discard; }
 #endif
-	ALBEDO = tone;
+	// the snow lies from its edge up to the tip of each skirt: one crisp line, whatever the shape has of corners
+	float w = fwidth(line.x) * 0.7 + 0.004;
+	ALBEDO = mix(tone, tone_snow, mix(smoothstep(-w, w, line.x), line.y, line.z));
 	FOG = vec4(0.0);
 }
 """
@@ -420,7 +429,7 @@ static func _skirt(t: int, tiers: int, sides: int) -> Array[Vector3]:
 
 
 ## A conifer 1 m tall. The finest (0): skirts of eight flat panels meeting at folds, each flaring out past the one above it, the points
-## of its hem low and high in turn, and snow on panels of its own. Plainer (1): only the low points, snow is a gradient. From
+## of its hem low and high in turn. Plainer (1): only the low points. On both the shader draws the snow, its edge as crisp on the one as on the other. From
 ## afar (2): one skirt. In the meta "melts", for every corner, where it goes on the next plainer one: [[corner, how much], ...],
 ## or a place inside it.
 static func _tree(shape: int) -> ArrayMesh:
@@ -435,17 +444,16 @@ static func _tree(shape: int) -> ArrayMesh:
 			st.set_normal(-n if turned else n)
 			st.add_vertex(p[k])
 			melts.append(to[k])
-	var rim := Vector2(0.95, 0.20)
 	if shape == 2:
 		var hem := _cone()
 		for k in 4:
-			face.call([hem[k], hem[(k + 1) % 4], Vector3(0, 1, 0)], [rim, rim, Vector2(1.0, 0.60)], hem[k] + hem[(k + 1) % 4], [null, null, null])
+			face.call([hem[k], hem[(k + 1) % 4], Vector3(0, 1, 0)], [Vector2(0.92, FAR_SNOW[0]), Vector2(0.92, FAR_SNOW[0]), Vector2(1.06, FAR_SNOW[1])], hem[k] + hem[(k + 1) % 4], [null, null, null])
 	if shape == 0:
 		for i in 4:
 			var p := Vector3(cos(TAU * i / 4.0), 0, sin(TAU * i / 4.0)) * 0.022
 			var q := Vector3(cos(TAU * (i + 1) / 4.0), 0, sin(TAU * (i + 1) / 4.0)) * 0.022
 			var in_ := Vector3(0, 0.3, 0)
-			face.call([p + Vector3(0, -0.06, 0), q + Vector3(0, -0.06, 0), Vector3(0, 0.4, 0)], [Vector2(0.55, 0), Vector2(0.55, 0), Vector2(0.55, 0)], p + q, [in_, in_, in_])
+			face.call([p + Vector3(0, -0.06, 0), q + Vector3(0, -0.06, 0), Vector3(0, 0.4, 0)], [Vector2(0.55, -1.0), Vector2(0.55, -1.0), Vector2(0.55, -1.0)], p + q, [in_, in_, in_])
 	# which corner of the plainer one is the first, the second and the tip of panel k of skirt t
 	var on := func(t: int, k: int) -> Array:
 		return _corners(shape + 1, t, k)
@@ -453,27 +461,25 @@ static func _tree(shape: int) -> ArrayMesh:
 		var f := float(t) / (TIERS - 1)
 		var hem := _skirt(t, TIERS, SIDES)
 		var tip: Vector3 = hem.pop_back()
-		var dark := Vector2(0.84 + 0.22 * f, 0.0)
+		var dark := 0.84 + 0.22 * f
+		# the snow's edge follows the hem, further down on one side of each fold: a quarter of the way up at the low points, an eighth at the high
+		var edge := func(j: int) -> Vector2: return Vector2(dark, -0.26 if j % 2 == 0 else -0.12)
+		var top := Vector2(dark, 0.80)
 		for k in range(0, SIDES, 1 if shape == 0 else 2):
+			var next_ := k + (1 if shape == 0 else 2)
 			var a := hem[k]
-			var b := hem[(k + (1 if shape == 0 else 2)) % SIDES]
+			var b := hem[next_ % SIDES]
 			var out := a + b - Vector3(0, a.y + b.y, 0) + Vector3(0, 0.05, 0)
 			if shape == 0:
-				# the snow's edge follows the hem, further down on one side of each fold
-				var c := a.lerp(tip, 0.26 if k % 2 == 0 else 0.12)
-				var d := b.lerp(tip, 0.12 if k % 2 == 0 else 0.26)
-				var white := Vector2(1.0, 0.82)
 				var to: Array = on.call(t, k / 2)
 				# (each on a corner, none between two: light and paint are only the same there. The fold between two panels
 				# goes over to the second)
 				var a_ := [[to[0 if k % 2 == 0 else 1], 1.0]]
 				var b_ := [[to[1], 1.0]]
-				var tip_ := [[to[2], 1.0]]
-				face.call([a, b, d], [dark, dark, dark], out, [a_, b_, b_])
-				face.call([a, d, c], [dark, dark, dark], out, [a_, b_, a_])
-				face.call([c, d, tip], [white, white, white], out, [a_, b_, tip_])
+				face.call([a, b, tip], [edge.call(k), edge.call(next_), top], out, [a_, b_, [[to[2], 1.0]]])
 				var under := Vector3(0, _low(t, TIERS) * 0.88 + tip.y * 0.12, 0)
-				face.call([b, a, under], [Vector2(0.45, 0), Vector2(0.45, 0), Vector2(0.45, 0)], Vector3.DOWN, [b_, a_, a_])
+				var below := Vector2(0.45, -1.0)
+				face.call([b, a, under], [below, below, below], Vector3.DOWN, [b_, a_, a_])
 			else:
 				var to := []
 				if t == 0:
@@ -482,7 +488,7 @@ static func _tree(shape: int) -> ArrayMesh:
 					for q: Vector3 in [a, b]:
 						to.append(Vector3(q.x, 0, q.z).normalized() * 0.07 * (1.0 - q.y) + Vector3(0, q.y, 0))
 					to.append(Vector3(0, tip.y * 0.96, 0))
-				face.call([a, b, tip], [rim, rim, Vector2(1.0, 0.85)], out, to)
+				face.call([a, b, tip], [edge.call(k), edge.call(next_), top], out, to)
 	var mesh := st.commit()
 	mesh.set_meta("melts", melts)
 	return mesh

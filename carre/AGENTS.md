@@ -184,8 +184,8 @@ What Guillaume asked for, mostly on a voice call:
   The movement (`Rider._swing_legs`, drawn by `RiderBody.joints`' `twist` and `work`) follows the thumb through a spring: legs swing the board, the chest
   stays, and nothing jumps (a snap of the board under a frozen body looked "weird" to Guillaume). A resting thumb shuffles: no gliding without moving.
 - Gates are real race gates (Guillaume, 2026-12-28: "realistic ones"; `Challenges._panels`): a short and a tall pole with a triangle of cloth
-  on the slaloms, two tall ones with a banner on the other runs, red and blue in turn. Light rises high from the two flags of the next one
-  (`_point`); anything across the way through was refused: "it seems like a closed path". Not the other game's gates.
+  on the slaloms, two tall ones with a banner on the other runs, red and blue in turn. Over the next one stands an arch of light
+  (`_point`, asked for 2026-12-30), open in the middle: a sheet of light across the way was refused, "it seems like a closed path". Not the other game's gates.
 - The map is the mountain itself with lines drawn over it: `Roam.zoom_map/slide_map` turn and narrow the camera, `RoamHud._place_names`
   finds each name a clear place beside its line whenever the map stops moving.
 - 2026-12-27: Guillaume sent eleven stills of Grand Mountain Adventure (map as a cut-out block, slalom, snowpark, powder, drag lift):
@@ -203,7 +203,8 @@ What Guillaume asked for, mostly on a voice call:
   moved by their shaders.
 - Snow must never burn out (`both` in `Scenery.SUMS` closes up the brightest tones; the snow shader lights slopes 1.35 times steeper than they are): in Grand Mountain Adventure's stills nothing is over 245 and sunlit snow is about 215, so a flat stays a step
   darker than a bank facing the sun and every roll has a violet side. Off the runs the shader draws what the wind carved; it is light
-  only, never bumps to ride. Trees are a trunk and separate folded branches (`Woods._tree`), plain skirts only from 150 m.
+  only, never bumps to ride. Trees are a trunk and skirts (`Woods._tree`); the shader draws the snow on them as one crisp line, the same on the plainer shape, which only starts
+  about 130 m from the camera (it was 55, "We need to fix tree lod"); a bare cone from 490 m. After a change to their corners bake `tree_light.bin` again (`tools/trees.gd`, `tools/mountain/trees.py`).
 - Snow has to read near white in the sun with blue shade (`light()` in `snow.gd`, sun and ambient in `scenery.gd`): change one and look at
   a run, powder, a tree's shaded side and the far valley together. Trees above about -200 m carry snow (`woods.gd`). A built line (`PARK`, `BIG_AIR`) must meet the hill at its own height at both ends.
 - Chairs, bars and people on lifts are placed once; `Resort.GOING` moves them in the shader. A MultiMesh with custom data needs
