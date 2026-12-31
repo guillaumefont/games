@@ -769,7 +769,7 @@ func _hit_seg(b: Ball, s: Table.Seg) -> void:
 					sling_flash[s.id] = 0.12
 					_event("sling", s.id)
 		"drop":
-			if -vn > 15.0:
+			if -vn > 15.0 or n.dot(s.front) < 0.0:
 				s.active = false
 				_event("drop", s.id)
 		"standup":

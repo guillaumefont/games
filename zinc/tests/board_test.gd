@@ -110,6 +110,8 @@ func _init() -> void:
 		_target_rules(spec)
 		if spec.get("banks", []).any(func(k): return k.get("line", false)):
 			_line_test(spec)
+		if spec.get("banks", []).any(func(k): return k.get("gate", false)):
+			_gate_test(spec)
 		if spec.has("disc"):
 			_disc_rules(spec)
 		if spec.has("small_loop"):
@@ -298,6 +300,51 @@ func _far_mouth_test(spec: Dictionary, ri: int) -> void:
 				break
 		check(made, "the ramp counts from its %s mouth" % ("far" if from_far else "first"))
 		check(x > 15.0 and x < 33.0 and absf(x - 24.0) > 3.0, "and its ball rolls to a flipper (x %.1f)" % x)
+
+
+## Targets side by side in front of the scoop (a bank's `gate`): any one down lets the ball through to
+## the scoop, they come back up once it has taken a ball, and a ball behind a standing one gets out.
+func _gate_test(spec: Dictionary) -> void:
+	var ids: Array = Sim.new(9, spec).table.drop_groups.filter(func(g): return g.line)[0].ids
+	var through := 0
+	var back := 0
+	var out := 0
+	for id in ids:
+		for behind in [false, true]:
+			var sim := Sim.new(9, spec)
+			sim.step({"start": true})
+			var sg: Table.Seg = sim.table.segs.filter(func(q): return q.kind == "drop" and q.id == id)[0]
+			var mid := (sg.a + sg.b) * 0.5
+			var b: Sim.Ball = sim.balls[0]
+			b.state = "play"
+			b.layer = 0
+			if behind:
+				b.p = mid - sg.front * 1.8
+				b.v = Vector2.ZERO
+				for i in int(3.0 * Sim.HZ):
+					sim.step()
+				out += 1 if (b.p - mid).dot(sg.front) > 0.0 or b.state != "play" else 0
+				continue
+			b.p = mid + sg.front * 3.0
+			b.v = -sg.front * 200.0
+			for i in 60:
+				sim.step()
+				if sim.drops[id]:
+					break
+			b.p = mid + sg.front * 1.0
+			b.v = -sg.front * 230.0
+			var took := false
+			for i in int(12.0 * Sim.HZ):
+				sim.step()
+				if not took and sim.events.any(func(e): return e[0] == "scoop"):
+					took = true
+					through += 1
+				if took and sim.events.any(func(e): return e[0] == "line_up"):
+					back += 1
+					break
+	check(through == ids.size(), "the gate: each target down opens a way to the scoop (%d of %d)" % [through, ids.size()])
+	check(back == ids.size(), "the gate comes back up once the scoop took the ball (%d)" % back)
+	check(out == ids.size(), "a ball behind the gate gets out (%d)" % out)
 
 
 ## Targets one behind another down a lane (a bank's `line`): knocked down front to back they stay

@@ -1346,7 +1346,7 @@ func _deck() -> void:
 ## A generated board's target backs (wood, pointed behind the faces) and its saucer.
 func _gen_targets() -> void:
 	for t in sim.table.spec.get("banks", []) + sim.table.spec.get("standups", []):
-		if t.get("line", false) or t.get("flush", false):
+		if t.get("line", false) or t.get("flush", false) or t.get("gate", false):
 			continue             # one behind another in a lane, or a block's own face right behind them
 		var c := Board.v2(t.c)
 		var n := Board.v2(t.n).normalized()
