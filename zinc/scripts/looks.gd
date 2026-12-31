@@ -124,6 +124,15 @@ const ALL := {
 		"floor": {"rough": 0.75, "spec": 0.14}, "tops": {"rough": 0.5, "spec": 0.25},
 		"mats": {"wall": {"color": "417d8c", "rough": 0.5, "spec": 0.25}, "cabinet": {"color": "2f6270"}, "wood": {"color": "417d8c"}, "lip": {"color": "fffaf0", "rough": 0.5}, "drain": {"color": "1c363f"}},
 	},
+	"voltige": {
+		"word": "AERO",
+		"target": "fff6e6",
+		"palette": {"cream": "e9ae9f", "paper": "fff6e6", "green": "314670", "green_dark": "27375a", "red": "c8373c", "amber": "ffcf6b", "navy": "1f2c49", "sand": "c98f80"},
+		"label": "27375a", "lane_letters": "27375a", "sign": "27375a",
+		"caps": ["c8373c", "fff6e6"], "rings": ["fff6e6", "c8373c", "fff6e6"],
+		"floor": {"rough": 0.75, "spec": 0.14}, "tops": {"rough": 0.5, "spec": 0.25},
+		"mats": {"wall": {"color": "4a628f", "rough": 0.5, "spec": 0.25}, "cabinet": {"color": "314670"}, "wood": {"color": "4a628f"}, "lip": {"color": "fffaf0", "rough": 0.5}, "drain": {"color": "1f2c49"}},
+	},
 }
 
 ## Parts drawn the same on every board that has a look.
