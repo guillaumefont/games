@@ -537,6 +537,30 @@ def corsaire(spec):
     return a, tops("#a9603f", ink, "#4f1b25", "#a9603f"), ((.92, .8, .78), (1.55, 1.42, 1.3), (.3, .18, .18), (.55, .4, .38))
 
 
+def chevalier(spec):
+    """knights: one helmet from the side, visor down, with a red plume"""
+    a, ink, gold, red, steel, dark = Art(), "#28323c", "#e6b455", "#d94a3f", "#dfe5e8", "#a9b6bf"
+    a.shape(rect(0, 0, W, H), "#56646f")
+    a.body.append('<g transform="translate(24.4,59.6) scale(.88) translate(-23.4,-58.6)">')
+    # the plume sweeps back from the crown
+    a.shape("M26.2,50.8C26.4,45.2 22,42.2 17.4,43.2C11.2,44.6 8,50.6 9,57C9.5,60.6 8.4,63 6.8,64.8C12,65.2 15.2,62 15.6,57.8C15.9,54.4 18.2,52.4 21.4,52Z", red)
+    a.shape("M23.6,49.6C22.4,46.4 19.6,45.4 17,46.4C13,47.9 11.2,52 11.7,56.6C13,52 16.4,49.4 23.6,49.6Z", "#ef7a68")
+    # the collar, then the dome and the back of the neck
+    a.shape("M16.5,66.6C20,68.4 28,68.8 31.8,66.4L34.2,71.4C28.4,74.2 18.8,74 13.6,70.8Z", dark)
+    a.shape("M13.9,70.3C19,73.3 28.4,73.6 34,70.9L34.4,71.8C28.4,74.7 18.8,74.5 13.3,71.2Z", gold)
+    a.shape("M16.4,66.6C17.6,64 17.4,62.4 17.4,59.6C17.4,53 21.4,49.2 26.2,49.2C30.6,49.2 33.4,52.4 33.6,57L31.6,67.2C27,69 20.4,68.8 16.4,66.6Z", steel)
+    a.shape("M16.4,66.6C17.6,64 17.4,62.4 17.4,59.6C17.4,55.6 18.9,52.6 21.2,50.8C20,54 20,62 21.6,68.3C19.7,68 17.9,67.4 16.4,66.6Z", dark)
+    # the visor: a beak with one slit to see through and three to breathe
+    a.shape("M23.2,55.2C27,53.8 31.4,53.8 34.2,55.2C35.8,57.2 37.6,59.4 38.8,61.8C36.8,64.4 34.2,66.6 31.4,68C28.2,67.6 25.4,66.6 23.4,65C22.4,61.6 22.4,58.2 23.2,55.2Z", "#f6f9fa", ink, .45)
+    a.shape("M26.4,58.0C29.6,57.3 33,57.3 35.7,58.1L36.4,59.2C33.2,58.7 29.6,58.8 26.4,59.5Z", ink)
+    for k in range(3): a.shape(f"M{28.6 + 2.3 * k},{61.7 - .05 * k}h.0q.5,-.5 1,0v{2.7 - .5 * k}q-.5,.5 -1,0Z", ink)
+    a.shape(disc(23.6, 59.2, 1.75), gold)
+    a.shape(disc(23.6, 59.2, .75), ink)
+    a.body.append("</g>")
+    marks(a, spec, gold, gold, "#f6f9fa", "#f1f4f5", "#36424c")
+    return a, tops("#8a98a3", ink, "#36424c", "#8a98a3"), ((.82, .88, .95), (1.45, 1.48, 1.52), (.2, .23, .27), (.42, .46, .5))
+
+
 # ---------------------------------------------------------------- files
 
 def studio(path, top, box, horizon, floor, w=256, h=128):
@@ -574,7 +598,7 @@ const {chromium} = require('playwright'), fs = require('fs');
 })();
 """
 
-BOARDS = {f.__name__: f for f in (ensemble, carrefour, eventail, kiosque, relais, velodrome, swing, slalom, toucan, ballon, phare, voltige, aimant, vague, cobra, corsaire)}
+BOARDS = {f.__name__: f for f in (ensemble, carrefour, eventail, kiosque, relais, velodrome, swing, slalom, toucan, ballon, phare, voltige, aimant, vague, cobra, corsaire, chevalier)}
 
 
 def main(ids):
