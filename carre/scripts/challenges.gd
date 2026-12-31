@@ -130,6 +130,12 @@ var nets: Array[PackedVector2Array] = []      # along the outside of slalom turn
 var place := 0                        # in a cross race, 1 .. 4: `Roam` keeps it
 var _splits := []
 var _big: Array[BigGate] = [BigGate.new(), BigGate.new()]      # the gate that comes next, and the one just passed
+var lines := {}                       # of the best run of each timed one: where they were, and the clock (`BestLine`)
+var ribbon := BestLine.new()
+var ghost := true                     # is it to be seen? The lines are kept either way
+var _line := PackedVector4Array()     # of the run under way
+var fresh := false                    # a line not in its file yet
+var _here := Vector3.ZERO
 var _guide: Guide
 var _arch: Node3D
 var _last := Vector3.ZERO
@@ -171,6 +177,7 @@ func setup(m: Mountain) -> void:
 	_lip_flags()
 	for g in _big:
 		add_child(g)
+	add_child(ribbon)
 	_arch = _finish_arch()
 	_arch.visible = false
 	_arch.set_meta("moves", true)
@@ -404,6 +411,8 @@ func begin(c: One) -> void:
 	gaps.clear()
 	_splits.clear()
 	_guide = null
+	_line.clear()
+	ribbon.fly(lines.get(c.name, PackedVector4Array()) if ghost else PackedVector4Array())
 	_point()
 	if c.line.size() > 1:
 		_guide = Guide.new()
@@ -418,6 +427,7 @@ func stop() -> void:
 	_arch.visible = false
 	for g in _big:
 		g.visible = false
+	ribbon.stop()
 
 
 ## Home?
@@ -440,6 +450,10 @@ func step(p: Vector3, dt: float) -> bool:
 			if on.splits.size() == on.gates.size():
 				gaps.append(clock - on.splits[gate - 1])
 			_point()
+	_here = p
+	if _line.is_empty() or clock >= _line[-1].w + BestLine.EVERY:
+		_line.append(Vector4(p.x, p.y, p.z, clock))
+	ribbon.tick(clock, dt, p)
 	if _guide:
 		_guide.follow(p)
 		away = away + dt if _guide.off(p) > LOST else 0.0
@@ -481,6 +495,10 @@ func settle(c: One, result: float) -> Array:
 	if better:
 		c.best = result
 		c.splits = _splits.duplicate()
+	if not c.more() and _line.size() > 3 and (not lines.has(c.name) or result < lines[c.name][-1].w):
+		_line.append(Vector4(_here.x, _here.y, _here.z, maxf(result, _line[-1].w + 0.001)))
+		lines[c.name] = _line.duplicate()
+		fresh = true
 	if medal >= 0 and (c.medal < 0 or medal < c.medal):
 		c.medal = medal
 	return [medal, better]
@@ -511,6 +529,27 @@ func unpack(d: Dictionary) -> void:
 				continue
 			if d[c.name].size() > 2 and d[c.name][2] is Array:
 				c.splits = d[c.name][2]
+
+
+## The lines of the best runs, in a file of their own: only written when there is a new one.
+func save_lines(path: String) -> void:
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	if f:
+		f.store_var({"drawn": DRAWN, "lines": lines})
+		fresh = false
+
+
+func load_lines(path: String) -> void:
+	if not FileAccess.file_exists(path):
+		return
+	var d = FileAccess.open(path, FileAccess.READ).get_var()
+	if not d is Dictionary or not d.get("lines") is Dictionary:
+		return
+	var was := int(d.get("drawn", 0))
+	for c in all:                             # a run drawn anew since: another line
+		if was == DRAWN or was == DRAWN - 1 and ANEW.has(DRAWN) and not c.name in ANEW[DRAWN]:
+			if d.lines.get(c.name) is PackedVector4Array and d.lines[c.name].size() > 3:
+				lines[c.name] = d.lines[c.name]
 
 
 # --- to look at

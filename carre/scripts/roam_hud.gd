@@ -50,6 +50,7 @@ var _pick_note: Label
 var _update: Button
 var _stance: Button
 var _music: Button
+var _ghost: Button
 var _kits: Array[Button] = []        # snowboard or skis: what is lit is on their feet
 var _dark: ColorRect
 var _shout_t := 0.0
@@ -223,10 +224,22 @@ func setup(r: Roam) -> void:
 		roam.game.mute()
 		_buttons())
 	foot.add_child(_music)
+	_ghost = _small("", false)
+	_ghost.pressed.connect(func() -> void:
+		roam.game.haunt()
+		_buttons())
+	foot.add_child(_ghost)
 	_update = _small("", false)
 	_update.pressed.connect(func() -> void: roam.game.updater.tap())
 	roam.game.updater.changed.connect(_buttons)
 	foot.add_child(_update)
+	for b: Button in [_music, _ghost, _update]:      # three in the width of a phone
+		b.custom_minimum_size.x = 160
+		for look: String in ["normal", "hover", "pressed"]:
+			var slim: StyleBox = b.get_theme_stylebox(look).duplicate()
+			slim.content_margin_left = 16
+			slim.content_margin_right = 16
+			b.add_theme_stylebox_override(look, slim)
 	_pace = UI.label("", 22, 600, UI.SOFT)
 	_pace.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
 	_pace.offset_left = 36
@@ -436,6 +449,7 @@ func _buttons() -> void:
 	_stance.text = "GOOFY" if roam.game.goofy else "REGULAR"
 	_stance.visible = roam.game.kit == Rider.BOARD
 	_music.text = "MUSIC ON" if roam.game.music.on else "MUSIC OFF"
+	_ghost.text = "GHOST ON" if roam.tasks.ghost else "GHOST OFF"
 	_update.text = roam.game.updater.label()
 	_update.visible = Updater.available()
 	var k := roam.game.keen

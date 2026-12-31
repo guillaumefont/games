@@ -1337,6 +1337,7 @@ func _game() -> void:
 	_others(g)
 	_station(g)
 	_big_gate(g)
+	_best_line(g)
 	_music(g)
 	if FileAccess.file_exists(save):
 		DirAccess.copy_absolute(save, Game.SAVE)
@@ -1541,6 +1542,80 @@ func _big_gate(g: Game) -> void:
 		tasks.stop()
 	check(there and not tasks._big.any(func(b: BigGate) -> bool: return b.visible), "smoke beside every next gate, clear of the way through, gone once through")
 	check(worst < 12000, "a gate is marked without a hitch (%.1f ms at worst)" % (worst / 1000.0))
+
+
+## The best run flies again as a ribbon, by the clock of the race.
+func _best_line(g: Game) -> void:
+	var tasks := g.roam.tasks
+	var m := g.roam.mountain
+	var c: Challenges.One = tasks.all.filter(func(o: Challenges.One) -> bool: return o.name == "Les Lacets")[0]
+	var held := [c.best, c.medal, c.splits, tasks.lines.duplicate(), tasks.fresh]
+	c.best = 0.0
+	tasks.lines.clear()
+	# down its line at 20 m/s
+	var at := func(t: float, pace: float) -> Vector3:
+		var d := t * pace
+		for k in c.line.size() - 1:
+			var l := c.line[k].distance_to(c.line[k + 1])
+			if d <= l:
+				var q := c.line[k].lerp(c.line[k + 1], d / l)
+				return m.on(q.x, q.y)
+			d -= l
+		return m.on(c.line[-1].x, c.line[-1].y)
+	tasks.begin(c)
+	check(not tasks.ribbon.visible, "no ribbon before there is a best run")
+	var t := 0.0
+	for k in 1200:
+		t += DT
+		tasks.step(at.call(t, 20.0), DT)
+	var clock := tasks.clock
+	tasks.settle(c, clock)
+	tasks.stop()
+	check(tasks.fresh and tasks.lines.has(c.name) and absf(tasks.lines[c.name][-1].w - clock) < 0.01, "the best run is kept with its times")
+	var path := "user://lines_test.dat"
+	tasks.save_lines(path)
+	var size := FileAccess.get_file_as_bytes(path).size()
+	tasks.lines.clear()
+	tasks.load_lines(path)
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	check(tasks.lines.has(c.name) and not tasks.fresh and size < 20000, "and is there again from its file (%d bytes for 20 s)" % size)
+	# the same run again, slower: the ribbon is where the first was
+	tasks.begin(c)
+	var off := 0.0
+	var cost := 0
+	var seen := tasks.ribbon.visible
+	t = 0.0
+	for k in 600:
+		t += DT
+		tasks.step(at.call(t, 20.0), DT)
+		var was := Time.get_ticks_usec()
+		tasks.ribbon.tick(tasks.clock, 0.0, Vector3.ZERO)
+		cost += Time.get_ticks_usec() - was
+		var p: Vector3 = tasks.ribbon.place(t)
+		off = maxf(off, p.distance_to(at.call(t, 20.0)))
+	check(seen and tasks.ribbon.visible and off < 1.5, "the ribbon flies that run at its pace (%.2f m off at most, %.2f ms a step)" % [off, cost / 600000.0])
+	for k in 900:
+		t += DT
+		tasks.ribbon.tick(t, DT, Vector3.ZERO)
+	check(not tasks.ribbon.visible, "and is gone once home")
+	var on := tasks.ghost
+	g.roam.hud._ghost.pressed.emit()
+	tasks.begin(c)
+	var gone := tasks.ghost != on and tasks.ribbon.visible != on
+	g._load()
+	gone = gone and tasks.ghost != on
+	g.roam.hud._ghost.pressed.emit()
+	tasks.begin(c)
+	check(gone and tasks.ghost == on and tasks.ribbon.visible == on, "the ghost is switched off and on from the map, and that is remembered")
+	tasks.step(at.call(DT, 20.0), DT)
+	tasks.settle(c, clock + 5.0)
+	check(absf(tasks.lines[c.name][-1].w - clock) < 0.01, "a slower run does not take its place")
+	tasks.stop()
+	c.best = held[0]
+	c.medal = held[1]
+	c.splits = held[2]
+	tasks.lines = held[3]
+	tasks.fresh = held[4]
 
 
 func _drawn_anew(ro: Roam) -> void:

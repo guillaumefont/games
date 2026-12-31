@@ -10,6 +10,7 @@ const FULL := 0.80            # a full carve from here out
 const STEP := 1.0 / 60.0
 const PULL := 58.0            # how far down the thumb goes for a full press (of the 1440 screen)
 const PULL_DEAD := 14.0
+const LINES := "user://carre_lines.dat"
 const SAVE := "user://carre.json"
 
 var mountain: Mountain
@@ -69,6 +70,7 @@ func _ready() -> void:
 	add_child(roam)
 	roam.setup(self)
 	_load()
+	roam.tasks.load_lines(LINES)
 	sfx.start()
 	roam.put_on(kit)
 	roam.start()
@@ -98,7 +100,7 @@ func _unveil() -> void:
 func _save() -> void:
 	var f := FileAccess.open(SAVE, FileAccess.WRITE)
 	if f:
-		f.store_string(JSON.stringify({"goofy": goofy, "kit": kit, "music": music.on, "ridden": roam.learnt, "pushed": roam.pushed, "flights": roam.flights, "medals": roam.tasks.pack(), "fine": keen.scale, "huts": roam.huts.pack(), "day": roam.day_at,
+		f.store_string(JSON.stringify({"goofy": goofy, "kit": kit, "music": music.on, "ghost": roam.tasks.ghost, "ridden": roam.learnt, "pushed": roam.pushed, "flights": roam.flights, "medals": roam.tasks.pack(), "fine": keen.scale, "huts": roam.huts.pack(), "day": roam.day_at,
 			"marker": [roam.marker.x, roam.marker.z, roam.marker_name] if roam.marker != Vector3.INF else []}))
 
 
@@ -108,6 +110,7 @@ func _load() -> void:
 		if d is Dictionary:
 			goofy = bool(d.get("goofy", false))
 			music.on = bool(d.get("music", true))
+			roam.tasks.ghost = bool(d.get("ghost", true))
 			kit = clampi(int(d.get("kit", 0)), Rider.BOARD, Rider.SKIS)       # (the wing was a third one in builds 1055 to 1057)
 			roam.learnt = int(d.get("ridden", 0))
 			roam.pushed = int(d.get("pushed", 0))
@@ -130,6 +133,13 @@ func switch_stance() -> void:
 
 func mute() -> void:
 	music.on = not music.on
+	_save()
+
+
+## Whether their best run flies along (Guillaume, 2026-12-31: "Add it with an option in the settings").
+func haunt() -> void:
+	roam.tasks.ghost = not roam.tasks.ghost
+	roam.tasks.ribbon.stop()                 # from the next race on
 	_save()
 
 

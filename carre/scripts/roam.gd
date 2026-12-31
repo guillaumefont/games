@@ -537,6 +537,8 @@ func _finished(result: float) -> void:
 	hud.result(c, result, r[0], r[1])
 	game.sfx.beep(true)
 	game._save()
+	if tasks.fresh:
+		tasks.save_lines(Game.LINES)
 
 
 func _failed(why: String) -> void:
