@@ -14,6 +14,7 @@ var cam: Camera3D
 var view: SubViewportContainer
 var vp: SubViewport
 var backglass: Backglass
+var bg: ColorRect                # behind everything, in the board's colour
 var hud: Hud
 var sfx: Sfx
 var ui: Control
@@ -47,8 +48,7 @@ func _ready() -> void:
 	ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var layer := CanvasLayer.new()
 	add_child(layer)
-	var bg := ColorRect.new()
-	bg.color = Stage.CREAM
+	bg = ColorRect.new()
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(bg)
@@ -593,6 +593,7 @@ func _build_stage() -> void:
 	vp.add_child(stage)
 	vp.move_child(stage, 0)
 	stage.setup(sim)
+	bg.color = Stage.CREAM           # setup dressed the board in its colours
 
 
 # ---------------------------------------------------------------- board picker
