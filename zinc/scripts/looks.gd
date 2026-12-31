@@ -69,6 +69,15 @@ const ALL := {
 			"wire": {"color": "e2e2f0", "rough": 0.2, "metal": 0.85}, "ball": {"color": "eef0f6", "rough": 0.16, "metal": 0.7, "spec": 0.7},
 		},
 	},
+	# the cycling track: one racing bike on celeste
+	"velodrome": {
+		"word": "TOUR",
+		"palette": {"cream": "a9d6cd", "paper": "f7f3e6", "green": "5c2436", "green_dark": "74344a", "red": "e2604a", "amber": "ffc95c", "navy": "4a1c2c", "sand": "7fb5ab"},
+		"label": "5c2436", "lane_letters": "5c2436", "sign": "74344a",
+		"caps": ["e2604a", "f7f3e6"], "rings": ["f7f3e6", "e2604a", "f7f3e6"],
+		"floor": {"rough": 0.75, "spec": 0.14}, "tops": {"rough": 0.5, "spec": 0.25},
+		"mats": {"wall": {"color": "8f4a61", "rough": 0.5, "spec": 0.25}, "cabinet": {"color": "74344a"}, "wood": {"color": "8f4a61"}, "lip": {"color": "fffaf0", "rough": 0.5}, "drain": {"color": "4a1c2c"}},
+	},
 }
 
 ## Parts drawn the same on every board that has a look.

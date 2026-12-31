@@ -214,6 +214,34 @@ def relais(spec):
     return a, tops("#565f98", "#eda27f", "#2f3663", "#4a5288"), ((.72, .75, .92), (1.55, 1.5, 1.55), (.20, .21, .34), (.42, .40, .52))
 
 
+def velodrome(spec):
+    """the cycling track: one racing bike, nothing else"""
+    a, ink, red, paper = Art(), "#5c2436", "#e2604a", "#f7f3e6"
+    a.shape(rect(0, 0, W, H), "#a9d6cd")
+    a.shape(disc(24, 60, 17, 14.4), "#bbe0d8")
+    bb, seat, head, fork = (22.6, 65.2), (19.4, 54.6), (30.4, 54.4), (31.2, 57.0)
+    rear, front, r = (15.2, 64.2), (33.4, 64.2), 6.3
+    for cx, cy in (rear, front):
+        a.shape(disc(cx, cy, r), "none", ink, .75)
+        a.shape(disc(cx, cy, r - .75), "none", paper, .5)
+        for k in range(9):
+            t = math.pi * k / 9 + .1
+            a.shape(f"M{cx - (r - .9) * math.cos(t):.2f},{cy - (r - .9) * math.sin(t):.2f}L{cx + (r - .9) * math.cos(t):.2f},{cy + (r - .9) * math.sin(t):.2f}", "none", paper, .09)
+        a.shape(disc(cx, cy, .55), ink)
+    line = lambda *p, c=red, w=.95: a.shape(poly(p, False), "none", c, w)
+    line(rear, bb, w=.6); line(rear, (20.0, 56.6), w=.6)
+    line(fork, (32.1, 60.4), front, c=ink, w=.65)
+    line(bb, seat); line(bb, fork); line((20.0, 56.4), (30.7, 55.6)); line(head, fork, w=1.1)
+    line(seat, (19.0, 53.0), c=ink, w=.55)
+    a.shape("M16.4,52.6Q18.6,51.5 21.6,52.3Q21.8,52.9 20.6,52.95Q18.6,52.9 17.2,53.4Q16.2,53.4 16.4,52.6Z", ink)
+    a.shape("M30.4,54.4L30.1,53.2L33.0,52.8Q35.6,53.0 35.3,55.4Q34.9,57.0 33.0,56.8", "none", ink, .7)
+    a.shape(disc(*bb, 1.75), "none", ink, .5)
+    line((bb[0] - 1.1, bb[1] - 2.5), (bb[0] + 1.1, bb[1] + 2.5), c=ink, w=.45)
+    for s in (-1, 1): line((bb[0] + s * 1.1 - .8, bb[1] + s * 2.7), (bb[0] + s * 1.1 + .8, bb[1] + s * 2.7), c=ink, w=.4)
+    marks(a, spec, red, red, paper, ink, "#94c7bd")
+    return a, tops("#74344a", red, "#8a4259", "#5c2436"), ((.88, .95, .93), (1.45, 1.42, 1.35), (.30, .30, .30), (.58, .55, .52))
+
+
 # ---------------------------------------------------------------- files
 
 def studio(path, top, box, horizon, floor, w=256, h=128):
@@ -251,7 +279,7 @@ const {chromium} = require('playwright'), fs = require('fs');
 })();
 """
 
-BOARDS = {f.__name__: f for f in (ensemble, carrefour, eventail, kiosque, relais)}
+BOARDS = {f.__name__: f for f in (ensemble, carrefour, eventail, kiosque, relais, velodrome)}
 
 
 def main(ids):

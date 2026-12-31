@@ -19,6 +19,9 @@ const FLIP_DOWN_SPEED := 20.0
 const FLIP_E := 0.42
 const FLIP_E_REST := 0.05      # a resting flipper soaks the ball up: it lands and stays
 const BUMPER_KICK := 275.0
+const TURN_MAX := 2.5        # table seconds a ball may take round the small loop
+const LAP_TIME := 6.0        # seconds to shoot the next lap in a row
+const LAPS_MAX := 5
 # a ramp drops the ball onto its inlane and keeps half its speed, like a real ramp exit's drop
 # (Guillaume, 2026-12-09: "5 to 9 and 6 to 9 is still too fast"; ramp returns arrived at 1.4 m/s)
 ## A ball on a ramp only meets that ramp's side walls near where it is along it: a ramp can pass
@@ -86,6 +89,8 @@ class Ball:
 	var auto := 0.0            # >0: auto-plunge after this delay
 	var still := 0.0           # seconds without moving (ball search)
 	var id := 0
+	var turn := -1             # the small loop's end it last went up through (-1: none), and when
+	var turn_t := 0.0
 	var lift_r := -1           # in board 3's lift: the ramp whose switch it came through
 	var lift_t := 0.0
 	var lift_k := -1           # the rail the wheel sent it to
@@ -177,6 +182,8 @@ var warnings := 0
 var tilted := false
 var combo_t := 0.0
 var combo := 0
+var laps := 0                       # laps of the small loop in a row (VÉLODROME), and the time left for the next
+var lap_t := 0.0
 var bonus_t := 0.0
 var bonus_value := 0
 var match_no := -1
@@ -369,6 +376,7 @@ func _new_ball(next: bool) -> void:
 	tilt_meter = 0.0
 	warnings = 0
 	combo = 0
+	lap_t = 0.0
 	stats = {}
 	ball_save = BALL_SAVE
 	ball_save_armed = true
@@ -861,6 +869,14 @@ func _cross(b: Ball, from: Vector2, s: Table.Sensor) -> void:
 				_event("lane", s.id)
 		"loop":
 			_event("loop", s.id)
+		"turn":
+			if up:
+				b.turn = s.id
+				b.turn_t = t
+			else:
+				if b.turn == 1 - s.id and t - b.turn_t < TURN_MAX:
+					_event("loop", s.id)
+				b.turn = -1
 		"skillshot":
 			_event("skillshot", s.id)
 		"cuplane":
@@ -1214,6 +1230,7 @@ func _rules(dt: float) -> void:
 		return
 	if state != "play":
 		return
+	lap_t = maxf(0.0, lap_t - dt)
 	if combo_t > 0.0:
 		combo_t -= dt
 		if combo_t <= 0.0:
@@ -1307,12 +1324,16 @@ func _on(kind: String, id: int, value: float) -> void:
 			_count("spin", n)
 			_order_progress("spin", n)
 		"loop":
-			add_score(SCORES.loop)
+			# laps in a row are worth more and more: the small loop hands the ball to the other flipper,
+			# which can send it straight back round
+			laps = mini(laps + 1, LAPS_MAX) if lap_t > 0.0 else 1
+			lap_t = LAP_TIME
+			add_score(SCORES.loop * laps)
 			_count("loop")
 			_order_progress("orbit", 1)
 			_flow_lock()
 			_combo()
-			say("LE TOUR", _fmt(SCORES.loop), 1.0)
+			say("LE TOUR" if laps == 1 else "LAP %d" % laps, _fmt(SCORES.loop * laps), 1.0)
 		"cuplane":
 			add_score(SCORES.cuplane)
 			_count("cuplane")
