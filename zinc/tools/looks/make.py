@@ -478,6 +478,35 @@ def vague(spec):
     return a, tops("#1f4f5e", red, "#35707f", "#173c49"), ((.94, 1.0, 1.0), (1.4, 1.46, 1.46), (.3, .37, .38), (.5, .63, .64))
 
 
+def cobra(spec):
+    """Egypt: one cobra, head on, its hood open in front of the sun"""
+    a, ink, gold, paper, teal, deep = Art(), "#3a2340", "#f2b63f", "#fbf0da", "#2fa396", "#1d766f"
+    a.shape(rect(0, 0, W, H), "#5b3b62")
+    cx = 24
+    a.shape(disc(cx, 57.4, 14.8), "#f4d58e")
+    # the coils it stands on, back to front
+    for y, rx, ry, c in ((66.9, 7.2, 2.3, deep), (69.2, 9.4, 2.6, teal)): a.shape(disc(cx, y, rx, ry), c)
+    a.shape(f"M{cx + 5.4},70.9C{cx + 10},70.9 {cx + 12.4},69.2 {cx + 13.6},67.2C{cx + 13.4},70.6 {cx + 10.4},72 {cx + 5.4},71.8Z", teal)
+    # hood, belly and the bars across it
+    hood = lambda w, t, b: f"M{cx - b},68.6C{cx - b - .4},64.4 {cx - w},60.6 {cx - w},54.2C{cx - w},{t + 3.4} {cx - w * .55},{t} {cx},{t}S{cx + w},{t + 3.4} {cx + w},54.2C{cx + w},60.6 {cx + b + .4},64.4 {cx + b},68.6Z"
+    a.shape(hood(7.9, 44.6, 2.7), teal)
+    a.shape(hood(6.6, 46.2, 2.1), "#55bdae")
+    a.defs.append(f'<clipPath id="belly"><path d="{hood(4.3, 47.0, 1.7)}"/></clipPath>')
+    belly = 'clip-path="url(#belly)"'
+    a.shape(rect(cx - 5, 46, 10, 23), paper, more=belly)
+    for k in range(6):
+        y = 55.0 + 2.25 * k
+        a.shape(f"M{cx - 5},{y - .5}Q{cx},{y + .9} {cx + 5},{y - .5}V{y + .45}Q{cx},{y + 1.85} {cx - 5},{y + .45}Z", gold, more=belly)
+    # the head
+    a.shape(f"M{cx},44.9C{cx + 2.3},44.9 {cx + 3.3},46.8 {cx + 3.0},49.0C{cx + 2.7},51.2 {cx + 1.5},53.2 {cx},53.2S{cx - 2.7},51.2 {cx - 3.0},49.0C{cx - 3.3},46.8 {cx - 2.3},44.9 {cx},44.9Z", deep)
+    for m in (1, -1):
+        a.shape(f"M{cx + m * .75},50.0L{cx + m * 2.5},48.5Q{cx + m * 2.5},50.3 {cx + m * 1.3},50.7Z", gold)
+        a.shape(disc(cx + m * 1.72, 49.75, .26, .42), ink)
+    a.shape(f"M{cx - .14},53V54.6L{cx - .8},55.6L{cx},55L{cx + .8},55.6L{cx + .14},54.6V53Z", "#d9483b")
+    marks(a, spec, gold, gold, paper, "#f6e8d6", "#462c4c")
+    return a, tops("#7d5a86", teal, "#4a2f50", "#7d5a86"), ((.9, .8, .92), (1.52, 1.42, 1.4), (.26, .19, .28), (.5, .4, .5))
+
+
 # ---------------------------------------------------------------- files
 
 def studio(path, top, box, horizon, floor, w=256, h=128):
@@ -515,7 +544,7 @@ const {chromium} = require('playwright'), fs = require('fs');
 })();
 """
 
-BOARDS = {f.__name__: f for f in (ensemble, carrefour, eventail, kiosque, relais, velodrome, swing, slalom, toucan, ballon, phare, voltige, aimant, vague)}
+BOARDS = {f.__name__: f for f in (ensemble, carrefour, eventail, kiosque, relais, velodrome, swing, slalom, toucan, ballon, phare, voltige, aimant, vague, cobra)}
 
 
 def main(ids):

@@ -151,6 +151,18 @@ const ALL := {
 		"floor": {"rough": 0.75, "spec": 0.14}, "tops": {"rough": 0.5, "spec": 0.25},
 		"mats": {"wall": {"color": "35707f", "rough": 0.5, "spec": 0.25}, "cabinet": {"color": "1f4f5e"}, "wood": {"color": "35707f"}, "lip": {"color": "fffaf0", "rough": 0.5}, "drain": {"color": "12303b"}},
 	},
+	"cobra": {
+		"word": "NILE",
+		"target": "fbf0da",
+		"palette": {"cream": "5b3b62", "paper": "6d4a75", "green": "f6e8d6", "green_dark": "ecd9c4", "red": "f2b63f", "amber": "ffe08a", "navy": "f6e8d6", "sand": "462c4c"},
+		"label": "f6e8d6", "lane_letters": "3a2340", "sign": "ecd9c4",
+		"caps": ["2fa396", "f2b63f"], "rings": ["fbf0da", "fbf0da", "fbf0da"],
+		"floor": {"rough": 0.6, "spec": 0.22}, "tops": {"rough": 0.45, "spec": 0.3},
+		"mats": {
+			"wall": {"color": "835f8d", "rough": 0.45, "spec": 0.35}, "cabinet": {"color": "4a2f50"}, "wood": {"color": "835f8d"}, "lip": {"color": "f6dfae", "rough": 0.4}, "drain": {"color": "2e1c33"},
+			"wire": {"color": "f0d9a0", "rough": 0.25, "metal": 0.8},
+		},
+	},
 }
 
 ## Parts drawn the same on every board that has a look.

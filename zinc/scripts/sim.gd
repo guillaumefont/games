@@ -909,7 +909,8 @@ func _cross(b: Ball, from: Vector2, s: Table.Sensor) -> void:
 				b.ramp_d = 0.0
 				b.ramp_back = false
 				_event("ramp_enter", s.id)
-			elif not up and b.layer == s.id + 1:
+			elif not up and b.layer == s.id + 1 and b.ramp_d < RAMP_WALL_NEAR:
+				# (further along, it's the ramp's own return passing high over its mouth: LE COBRA)
 				b.layer = 0
 				b.z = 0.0
 				if b.ramp_back and b.ramp_d < 3.0:
