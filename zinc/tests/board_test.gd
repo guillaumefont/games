@@ -119,12 +119,44 @@ func _init() -> void:
 				_branch_rules(spec, ri)
 			if spec.ramps[ri].get("far_mouth", false):
 				_far_mouth_test(spec, ri)
+			_own_mouth_test(spec, ri)
 		if spec.has("deck"):
 			# the mezzanine: reached up the stairs, its bottles hit, and left down the stairs
 			for kind in ["deck", "bottle", "deck_drain"]:
 				check(events.get(kind, 0) > 0, "mezzanine: %s (%d)" % [kind, events.get(kind, 0)])
 	print("FAILED %d" % fails if fails > 0 else "ALL PASSED")
 	quit(1 if fails > 0 else 0)
+
+
+## A ramp that passes high over its own mouth (LE COBRA's coil): a ball on its way there stays on it.
+func _own_mouth_test(spec: Dictionary, ri: int) -> void:
+	var sim := Sim.new(4, spec)
+	var r: Table.Ramp = sim.table.ramps[ri]
+	var flat := func(i: int) -> Vector2: return Vector2(r.pts[i].x, r.pts[i].y)
+	var over := -1
+	for i in r.pts.size():
+		if over < 0 and r.cum[i] > 20.0 and flat.call(i).distance_to(flat.call(0)) < 3.0:
+			over = i
+	if over < 0 or r.fed:
+		return
+	var k := over
+	while r.cum[k] > r.cum[over] - 10.0:
+		k -= 1
+	sim.step({"start": true})
+	var b: Sim.Ball = sim.balls[0]
+	b.state = "play"
+	b.layer = r.layer
+	b.ramp_i = k
+	b.ramp_d = r.cum[k]
+	b.p = flat.call(k)
+	b.v = (flat.call(k + 1) - b.p).normalized() * 120.0
+	var got := ""
+	for i in int(6.0 * Sim.HZ):
+		sim.step()
+		for e in sim.events:
+			if got == "" and e[0] in ["ramp", "ramp_fail"] and e[1] == ri:
+				got = e[0]
+	check(got == "ramp", "ramp %d: a ball stays on it where it passes over its own mouth (%s)" % [ri, got])
 
 
 ## Sink a ball in the scoop: the free ball in play.
