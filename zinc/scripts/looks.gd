@@ -189,6 +189,19 @@ const ALL := {
 			"wire": {"color": "e8edf0", "rough": 0.25, "metal": 0.8},
 		},
 	},
+	# a haunted house: a small ghost in front of the moon, on bottle green
+	"manoir": {
+		"word": "BOUH",
+		"target": "fbfaf2",
+		"palette": {"cream": "35524a", "paper": "456459", "green": "eef3ea", "green_dark": "dbe6dc", "red": "f08a3c", "amber": "ffe08a", "navy": "eef3ea", "sand": "1f332d"},
+		"label": "eef3ea", "lane_letters": "1f2f2a", "sign": "dbe6dc",
+		"caps": ["f08a3c", "1f2f2a"], "rings": ["fbfaf2", "fbfaf2", "fbfaf2"],
+		"floor": {"rough": 0.6, "spec": 0.22}, "tops": {"rough": 0.45, "spec": 0.3},
+		"mats": {
+			"wall": {"color": "5d8071", "rough": 0.45, "spec": 0.35}, "cabinet": {"color": "1f332d"}, "wood": {"color": "5d8071"}, "lip": {"color": "f2e6bd", "rough": 0.4}, "drain": {"color": "14211d"},
+			"wire": {"color": "f2e6bd", "rough": 0.25, "metal": 0.8},
+		},
+	},
 }
 
 ## Parts drawn the same on every board that has a look.
