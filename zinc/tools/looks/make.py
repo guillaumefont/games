@@ -115,11 +115,11 @@ def tops(block, sling, corner, corner_edge):
 
 def ensemble(spec):
     """a zen garden: raked sand round two stones"""
-    a, sand, rake = Art(), "#e6d9c1", "#cfbfa2"
+    a, sand, line = Art(), "#e6d9c1", "#cfbfa2"
     a.shape(rect(0, 0, W, H), sand)
-    for i in range(60): a.shape(f"M-1,{i * 1.8 + .6}H{W + 1}", "none", rake, .16, .5)
+    rake(a, line)
     a.shape(blob(24, 61, 15.4, 13.6, 4, .03), sand)
-    for k in range(7): a.shape(blob(24, 61, 15.4 - k * 1.45, 13.6 - k * 1.45, 4, .03), "none", rake, .2, .85)
+    for k in range(7): a.shape(blob(24, 61, 15.4 - k * 1.45, 13.6 - k * 1.45, 4, .03), "none", line, .2, .85)
     a.paper(blob(22, 62.6, 4.2, 3.5, 9, .07), "#4b5250", .6)
     a.shape(blob(21.5, 61.9, 2.9, 2.1, 9, .07), "#5f6865", op=.8)
     a.paper(blob(27.4, 66, 1.5, 1.2, 5, .07), "#6d7672", .4)
@@ -128,66 +128,90 @@ def ensemble(spec):
     return a, tops("#5d6663", "#7f9160", "#8a9a6a", "#75865a"), ((.92, .90, .85), (1.4, 1.35, 1.25), (.32, .30, .27), (.6, .52, .42))
 
 
+def rake(a, line, op=.5):
+    for i in range(60): a.shape(f"M-1,{i * 1.8 + .6}H{W + 1}", "none", line, .16, op)
+
+
 def carrefour(spec):
-    """the deep: an octopus that is only a shadow in the water, with two eyes"""
-    a, dark, eye = Art(), "#0f3f60", "#ffd27a"
-    a.sky([(0, "#2b8f9c"), (.35, "#17637f"), (.7, "#0e4065"), (1, "#0a2a4b")])
-    for s in (1, -1):
-        for pts, w in (([(19, 68), (10, 66), (4.6, 71), (6.4, 77.6), (9.6, 75.6)], 3.0), ([(18, 64), (12, 62), (9.6, 57), (12.6, 54.6)], 2.7),
-                       ([(20, 70), (13.6, 77), (15.4, 86), (20.6, 87)], 3.1)):
-            a.shape(ribbon(pts if s == 1 else mirror(pts), w, .4), dark)
-    a.shape(ribbon([(23, 70), (21.4, 80), (22, 90), (26, 94)], 3.0, .4), dark)
-    a.shape("M16.2,69.5C14.4,65 17.6,63.4 16.8,59.6C14.6,46.6 33.4,46.6 31.2,59.6C30.4,63.4 33.6,65 31.8,69.5C29,74 19,74 16.2,69.5Z", dark)
-    for x in (20, 28):
-        a.shape(disc(x, 63.4, 1.5, 1.3), eye)
-        a.shape(f"M{x - 1.05},63.5q1.05,-.7 2.1,0q-1.05,.7 -2.1,0Z", "#0a2a4b")
-    marks(a, spec, "#ff8a73", "#8fdcd6", "#125574", "#bfeee8", "#0c3655")
-    return a, tops("#1b7389", "#ff7d68", "#0d3a5b", "#2b8f9c"), ((.55, .80, .85), (1.6, 1.75, 1.6), (.10, .18, .24), (.3, .45, .5))
+    """the western: mesas at sundown and one cactus"""
+    a = Art()
+    a.sky([(0, "#f0d3b0"), (1, "#ecc49c")])
+    a.shape(disc(31.5, 55, 6.4), "#fbeace")
+    a.shape("M-1,63V52.6H5.6L7,56.4H9.4L11,63Z M52,63V54.4H45L43.4,58.6H40L38.6,63Z", "#dfa67d")
+    for y, seed, amp, c in ((63, 3, .8, "#dba27a"), (70.6, 8, 1.0, "#d0926a"), (86, 5, 1.3, "#c48259")): a.shape(hill(y, seed, amp), c)
+    green = "#4f7a62"
+    a.shape(disc(20.6, 71.4, 4.4, .7), "#b87a54")
+    a.shape("M20,71.2V54.6", "none", green, 3.3)
+    a.shape("M20,66H15.4Q14.4,66 14.4,65V60.6", "none", green, 2.2)
+    a.shape("M20,63.6H24.8Q25.8,63.6 25.8,62.6V57.6", "none", green, 2.2)
+    for x, y0, y1 in ((19.3, 54.6, 70.4), (20.7, 54.6, 70.4), (14.4, 60.6, 64.4), (25.8, 57.6, 62.2)):
+        a.shape(f"M{x},{y0}V{y1}", "none", "#7da187", .16, .9)
+    a.shape(disc(20, 52.7, .8), "#d9583c")
+    marks(a, spec, "#4f7a62", "#4f7a62", "#f6e6cf", "#6b3f28", "#dcae86")
+    return a, tops("#8f4f36", "#4f7a62", "#b06f4b", "#9c5f3e"), ((.95, .90, .84), (1.45, 1.35, 1.2), (.36, .29, .25), (.65, .48, .36))
 
 
 def eventail(spec):
-    """folded paper: white sheets laid one on the other, and one small red crane"""
-    a = Art()
-    a.shape(rect(0, 0, W, H), "#efe8dc")
-    for i, (rx, ry, c) in enumerate(((30, 54, "#f2ece1"), (24.5, 42, "#f5f0e7"), (19, 30, "#f9f5ee"))): a.shape(blob(24, 56, rx, ry, i + 3, .05), c)
-    red = ("#ec5a48", "#d8473a", "#b9352f", "#8c2430")
-    a.paper(poly([(-3.8, 1.2), (-5.6, -14.5), (.6, .8), (3.9, 1.6), (12.5, -12.5), (6.4, 1.2), (12.6, -3.4), (4.6, 3.2), (0, 4.8), (-5.6, 2.4), (-10.6, -6.6)]), red[1], .5)
-    a.body[-1] = a.body[-1].replace('transform=""', 'transform="translate(24.6,63) scale(.62)"')
-    for pts, c in (([(2, -.5), (12.5, -12.5), (6.4, 1.2)], 2), ([(2, -.5), (12.5, -12.5), (-1.5, -3)], 1),            # far wing
-                   ([(3.4, .8), (12.6, -3.4), (4.6, 3.2)], 1), ([(3.4, .8), (12.6, -3.4), (5, 0)], 0),                 # tail
-                   ([(-3.6, .6), (-10.6, -6.6), (-5.6, 2.4)], 1), ([(-3.6, .6), (-10.6, -6.6), (-2.6, -.4)], 0),
-                   ([(-10.6, -6.6), (-13.8, -4.6), (-9.4, -5.2)], 3),                                                  # neck, head
-                   ([(-5.6, 2.4), (-1, -3), (0, 4.8)], 0), ([(-1, -3), (4.8, 2.9), (0, 4.8)], 1),                      # body
-                   ([(-3.8, 1.2), (-5.6, -14.5), (.6, .8)], 0), ([(.6, .8), (-5.6, -14.5), (3.9, 1.6)], 2)):           # near wing
-        a.shape(poly(pts), red[c], tf="translate(24.6,63) scale(.62)")
-    marks(a, spec, "#e0a79a", "#e0a79a", "#f6f1e8", "#b06a60", "#f2ece1")
-    return a, tops("#fbf8f2", "#ec5a48", "#fbf8f2", "#e9e0d3"), ((.95, .93, .90), (1.4, 1.35, 1.3), (.35, .33, .33), (.6, .55, .5))
+    """cards: a hand held like a fan (an eventail is a fan) on soft green felt"""
+    a, felt, red, ink = Art(), "#6f9c86", "#d1493c", "#2d3b38"
+    a.shape(rect(0, 0, W, H), felt)
+    a.shape(blob(24, 58, 25, 40, 4, .04), "#77a48e")
+    heart = "M0,1.5C-2.5,-.4 -1.9,-2 -.9,-1.9C-.4,-1.85 -.1,-1.5 0,-1.1C.1,-1.5 .4,-1.85 .9,-1.9C1.9,-2 2.5,-.4 0,1.5Z"
+    spade = "M0,-1.8C2.4,.1 1.9,1.4 .95,1.35C.55,1.3 .3,1.1 .15,.8L.55,1.9H-.55L-.15,.8C-.3,1.1 -.55,1.3 -.95,1.35C-1.9,1.4 -2.4,.1 0,-1.8Z"
+    diamond = "M0,-1.9L1.35,0 0,1.9 -1.35,0Z"
+    club = "M-.55,1.9L-.15,.7C-.5,1.3 -1.8,1.3 -1.75,.2C-1.7,-.6 -1,-.8 -.6,-.6C-1.1,-1.2 -.7,-1.9 0,-1.9S1.1,-1.2 .6,-.6C1,-.8 1.7,-.6 1.75,.2C1.8,1.3 .5,1.3 .15,.7L.55,1.9Z"
+    for r, sign, c in ((-38, spade, ink), (-19, diamond, red), (0, club, ink), (19, heart, red)):
+        r += 9.5
+        tf = f"translate(24,75.4) rotate({r})"
+        a.paper("M-4.2,-22.4h8.4q.9,0 .9,.9v11.6q0,.9 -.9,.9h-8.4q-.9,0 -.9,-.9v-11.6q0,-.9 .9,-.9Z", "#fbf7ec", .3)
+        a.body[-1] = a.body[-1].replace('transform=""', f'transform="{tf}"')
+        a.shape(sign, c, tf=tf + " translate(-3.2,-20) scale(.72)")
+    a.shape(heart, red, tf=tf + " translate(0,-15.2) scale(1.5)")     # only the top card shows its middle
+    marks(a, spec, "#f6efdc", "#f6efdc", "#5c8a74", "#f6efdc", "#5f8d77")
+    return a, tops("#3c5f51", "#d1493c", "#4b7563", "#5c8a74"), ((.90, .94, .90), (1.45, 1.42, 1.32), (.28, .34, .31), (.45, .55, .49))
 
 
 def kiosque(spec):
-    """dawn: a violet to peach sky and a pale sun"""
-    a, ink = Art(), "#6a5f95"
-    a.sky([(0, "#8f95c9"), (.3, "#c9a9cf"), (.55, "#f3bdb6"), (.75, "#fbd9bd"), (1, "#fdeed6")])
-    a.shape(disc(24, 60, 9.6), "#fff0dc", op=.9)
-    for x, y, s in ((15.6, 52.4, 1.5), (18.8, 49.8, 1.0)):
-        a.shape(f"M{x - s},{y - .35 * s}q{.6 * s},{-.5 * s} {s},{.4 * s}q{.4 * s},{-.9 * s} {s},{-.4 * s}", "none", ink, .22)
-    marks(a, spec, "#ffffff", "#ffffff", "#a59bcb", "#8a6a90", "#b7a3cc")
-    return a, tops("#7f7fb8", "#ff9a86", "#f6c9b8", "#ffffff"), ((.88, .85, .95), (1.5, 1.45, 1.4), (.35, .32, .45), (.75, .6, .6))
+    """the circus: one seal, one ball, and the ring"""
+    a, navy, red = Art(), "#34506a", "#d5533f"
+    a.shape(rect(0, 0, W, H), "#f3e8d3")
+    a.shape(disc(24, 60, 16.4, 14.6), "#eadbbf")
+    a.shape(disc(24, 60, 15.2, 13.4), "#f7eedd")
+    # the podium, the seal, the ball
+    a.shape("M15.2,72.6L16.6,67.6H31L32.4,72.6Z", red)
+    for x in (19.2, 23.8, 28.4): a.shape(poly([(x - .9, 72.6), (x - .75, 67.6), (x + .75, 67.6), (x + .9, 72.6)]), "#f7eedd")
+    a.shape(rect(15.8, 66.7, 16, 1.3), "#e8b04a")
+    a.shape("M20.4,56.0C20.0,53.6 21.4,51.6 23.6,51.4C25.8,51.2 27.2,52.8 27.0,55C26.8,58.2 30.2,60.2 30.8,64C31.2,65 33,64.6 34.4,63.4C34.6,65.4 33,66.9 30.6,66.8H20.2C17.2,66.8 16.8,64 18.4,61.4C19.6,59.4 20.8,58.2 20.4,56Z", navy)
+    a.shape("M20.6,54.2C19.4,53.8 18.4,52.8 18.6,51.9C19.4,51 21.4,51.2 22.6,51.8Z", navy)
+    a.shape("M20.6,61.4C18.6,62.8 16.4,65 15.2,66.8C17.8,67 20.6,66 22.4,64Z", "#2a4259")
+    a.shape(disc(22.5, 53.6, .42), "#f7eedd")
+    a.shape("M19.6,53.6L17.8,54.4M19.8,54.0L18.4,55.2", "none", navy, .13)
+    ball = "translate(18.3,48.6)"
+    a.shape(disc(0, 0, 3.1), red, tf=ball)
+    a.shape("M0,-3.1C2,-1.4 2,1.4 0,3.1C-2,1.4 -2,-1.4 0,-3.1Z", "#f7eedd", tf=ball)
+    marks(a, spec, red, red, "#f7eedd", "#34506a", "#e6d6b9")
+    return a, tops("#34506a", "#e8b04a", "#d5533f", "#c24533"), ((.95, .92, .87), (1.45, 1.4, 1.3), (.34, .33, .33), (.62, .55, .47))
 
 
 def relais(spec):
-    """misty hills, and one small inn with its light on (a relais is a stop on the road)"""
-    a = Art()
-    a.sky([(0, "#dfe7de"), (.45, "#eef1e8"), (1, "#eef1e8")])
-    for y, seed, amp, c in ((52, 3, 2.2, "#dbe5da"), (62, 8, 2.0, "#c5d5c7"), (71, 5, 1.5, "#adc3b3"), (84, 12, 1.6, "#8fac9c"), (94, 4, 1.4, "#759686")):
-        a.shape(hill(y, seed, amp), c)
-        if y == 62:      # the inn sits between two hills
-            G = "translate(24.5,69.4)"
-            a.shape(rect(-2.6, -4.2, 5.2, 7), "#f8f6ec", tf=G)
-            a.shape(poly([(-3.4, -4.0), (0, -7.2), (3.4, -4.0)]), "#4d7568", tf=G)
-            a.shape(rect(-.75, -2.9, 1.5, 1.7), "#f2b045", tf=G)
-    marks(a, spec, "#e39a3b", "#5f8575", "#eef1e8", "#35564b", "#d3dfd3")
-    return a, tops("#6f9283", "#e9a94e", "#4d7568", "#8fac9c"), ((.86, .92, .88), (1.45, 1.5, 1.4), (.28, .34, .31), (.5, .58, .5))
+    """space: one ringed planet and a small rocket on its way (a relais is a stop on the road)"""
+    a, peach = Art(), "#eda27f"
+    a.sky([(0, "#262c52"), (1, "#3d4474")])
+    r = random.Random(9)
+    for _ in range(46): a.shape(disc(r.uniform(1, 47), r.uniform(4, 100), r.choice((.1, .14, .2))), "#e8e4f4", op=.75)
+    tf = "translate(23.4,61) rotate(-18)"
+    ring = lambda sweep: f"M-13.4,0A13.4,3.7 0 0 {sweep} 13.4,0"
+    a.shape(ring(1), "none", "#f6dcb8", 1.0, tf=tf)
+    a.shape(disc(0, 0, 7.6), peach, tf=tf)
+    a.shape("M-7.4,-1.9Q0,.2 7.4,-1.9L7.6,.4Q0,2.6 -7.6,.4Z M-6.2,-4.4Q0,-2.9 6.2,-4.4L5.4,-5.4Q0,-4.2 -5.4,-5.4Z", "#e08a69", tf=tf)
+    a.shape(ring(0), "none", "#f6dcb8", 1.0, tf=tf)
+    tf = "translate(35.6,50.4) rotate(38)"
+    a.shape("M0,3.2V7.6", "none", "#f6dcb8", .28, .7, tf, 'stroke-dasharray=".7 .8"')
+    a.shape("M-1.0,.9L-2.0,2.8H2.0L1.0,.9Z", peach, tf=tf)
+    a.shape("M0,-3.4C1.6,-1.8 1.6,.6 1.0,2.2H-1.0C-1.6,.6 -1.6,-1.8 0,-3.4Z", "#f4f0fa", tf=tf)
+    a.shape(disc(0, -.7, .55), "#3d4474", tf=tf)
+    marks(a, spec, peach, peach, "#3d4474", "#d9d6ec", "#2b315a")
+    return a, tops("#565f98", "#eda27f", "#2f3663", "#4a5288"), ((.72, .75, .92), (1.55, 1.5, 1.55), (.20, .21, .34), (.42, .40, .52))
 
 
 # ---------------------------------------------------------------- files
