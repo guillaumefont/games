@@ -49,6 +49,7 @@ var _pick_name: Label
 var _pick_note: Label
 var _update: Button
 var _stance: Button
+var _aside := {}                     # how far each badge is off its place on the map, now and where it goes
 var _music: Button
 var _ghost: Button
 var _kits: Array[Button] = []        # snowboard or skis: what is lit is on their feet
@@ -219,6 +220,7 @@ func setup(r: Roam) -> void:
 		roam.game.switch_stance()
 		_buttons())
 	kits.add_child(_stance)
+	_pick.visibility_changed.connect(func() -> void: kits.visible = not _pick.visible)      # it lies where they are
 	_music = _small("", false)
 	_music.pressed.connect(func() -> void:
 		roam.game.mute()
@@ -697,17 +699,53 @@ func _draw_rail() -> void:
 
 # --- the map
 
+## Closer than this the map tells more: names, lifts, restaurants. The whole mountain only has the starts of the challenges (Guillaume,
+## 2026-12-31: "the map, when you see all the slopes, is too heavy. Maybe remove the trace of each slope and just put the start of
+## each challenge").
+const CLOSE := 1.6
+
+
 func _spots() -> Array:
 	var out := []
 	for c in roam.tasks.all:
 		out.append([c, c.start, c.name, Challenges.COLORS[c.color]])
-	for l in roam.resort.lifts:
-		out.append([l, l.bottom.lerp(l.top, 0.62), l.name, UI.INK])
-	for h in roam.huts.all:
-		if h.small and roam.map_zoom < 1.6:
-			continue
-		out.append([h, h.at, h.name, HUT])
+	if roam.map_zoom > CLOSE:
+		for l in roam.resort.lifts:
+			out.append([l, l.bottom.lerp(l.top, 0.62), l.name, UI.INK])
+		for h in roam.huts.all:
+			out.append([h, h.at, h.name, HUT])
 	return out
+
+
+## Where a badge is on the paper: over its place, or a little beside it where starts are close together.
+func _badge(s: Array) -> Vector2:
+	return roam.game.cam.unproject_position(s[1]) + _aside.get(s[2], [Vector2.ZERO, Vector2.ZERO])[0]
+
+
+## Moves badges that lie on each other apart.
+func _part() -> void:
+	var spots := _spots()
+	var at := PackedVector2Array()
+	for s: Array in spots:
+		at.append(roam.game.cam.unproject_position(s[1]))
+	var from := at.duplicate()
+	var room := 54.0 * _icon_size()
+	for turn in 80:
+		var moved := false
+		for i in at.size():
+			for k in range(i + 1, at.size()):
+				var d := at[k] - at[i]
+				var l := d.length()
+				if l < room:
+					var way := d / l if l > 0.5 else Vector2.RIGHT.rotated(i * 2.4)
+					at[i] -= way * (room - l) * 0.5
+					at[k] += way * (room - l) * 0.5
+					moved = true
+		if not moved:
+			break
+	for i in at.size():
+		var was: Vector2 = _aside.get(spots[i][2], [Vector2.ZERO])[0]
+		_aside[spots[i][2]] = [was, at[i] - from[i]]
 
 
 func _on_map(line: Array, step: int) -> PackedVector2Array:
@@ -718,29 +756,47 @@ func _on_map(line: Array, step: int) -> PackedVector2Array:
 	return pts
 
 
+## The badges glide to their places.
+func _settle() -> void:
+	for n: String in _aside:
+		_aside[n][0] = (_aside[n][0] as Vector2).lerp(_aside[n][1], 0.2)
+
+
 func _draw_map() -> void:
 	var cam := roam.game.cam
 	var fat := lerpf(1.0, 1.5, inverse_lerp(1.0, Roam.MAP_ZOOM, roam._zoom_now))
-	for l in roam.resort.lifts:
-		_lift(cam.unproject_position(l.bottom), cam.unproject_position(l.top), is_same(l, _chosen), fat)
-	var runs := []
-	for p: Dictionary in roam.mountain.info.pistes:
-		var pts := _on_map(p.line, 3)
-		runs.append(pts)
-		var chosen: bool = _chosen is Dictionary and _chosen.name == p.name
-		_map.draw_polyline(pts, Challenges.GOLD if chosen else Color.WHITE, (17.0 if chosen else 10.0) * fat, true)
-	for i in runs.size():
-		_map.draw_polyline(runs[i], Resort.COLORS[roam.mountain.info.pistes[i].color], 6.0 * fat, true)
+	if roam.map_zoom > CLOSE:
+		for l in roam.resort.lifts:
+			_lift(cam.unproject_position(l.bottom), cam.unproject_position(l.top), is_same(l, _chosen), fat)
+	if _chosen is Challenges.One and _chosen.line.size() > 1:         # only the one they ask for shows its way down
+		var pts := PackedVector2Array()
+		for q: Vector2 in _chosen.line:
+			pts.append(cam.unproject_position(roam.mountain.on(q.x, q.y)))
+		_map.draw_polyline(pts, Color.WHITE, 12.0 * fat, true)
+		_map.draw_polyline(pts, Challenges.COLORS[_chosen.color], 7.0 * fat, true)
+		_map.draw_circle(pts[-1], 8.0 * fat, Color.WHITE, true, -1.0, true)
+		_map.draw_circle(pts[-1], 5.0 * fat, Challenges.COLORS[_chosen.color], true, -1.0, true)
 	# the names find new places once the map has stopped moving
 	if absf(roam._zoom_now / roam.map_zoom - 1.0) < 0.01 and (_named != roam.map_zoom or _fingers.is_empty() and _named_at != roam.map_off):
 		_named = roam.map_zoom
 		_named_at = roam.map_off
-		_place_names(runs)
+		_part()
+		_place_names()
 	for n: Array in _names:
 		_name(n)
+	_settle()
 	var small := _icon_size()
-	for s in _spots():
-		_map.draw_set_transform(cam.unproject_position(s[1]), 0.0, Vector2.ONE * small)
+	var spots := _spots()
+	for s: Array in spots:
+		var a: Array = _aside.get(s[2], [])
+		if a.size() == 2:
+			if (a[0] as Vector2).length() > 14.0:                      # it stands beside its place: a line to it
+				var foot := cam.unproject_position(s[1])
+				_map.draw_line(foot, foot + a[0], Color.WHITE, 5.0, true)
+				_map.draw_line(foot, foot + a[0], s[3], 2.5, true)
+				_map.draw_circle(foot, 4.5, s[3], true, -1.0, true)
+	for s: Array in spots:
+		_map.draw_set_transform(_badge(s), 0.0, Vector2.ONE * small)
 		_icon(s, Vector2.ZERO)
 	_map.draw_set_transform(Vector2.ZERO)
 	if roam.marker != Vector3.INF:
@@ -751,7 +807,7 @@ func _draw_map() -> void:
 	_map.draw_circle(me, 8.0, UI.ACCENT, true, -1.0, true)
 	_map.draw_rect(Rect2(0, _map.size.y - 116.0, _map.size.x, 116.0), Color(UI.PAPER, 0.9))
 	if roam.marker == Vector3.INF:
-		var say := "Touch a place to put a marker there"
+		var say := "Touch a start to see its run" if roam.map_zoom <= CLOSE else "Touch a place to put a marker there"
 		var from := Vector2(0, _map.size.y - 150.0)
 		_map.draw_string_outline(UI.font(800), from, say, HORIZONTAL_ALIGNMENT_CENTER, _map.size.x, 28, 10, Color.WHITE)
 		_map.draw_string(UI.font(800), from, say, HORIZONTAL_ALIGNMENT_CENTER, _map.size.x, 28, UI.INK)
@@ -768,7 +824,7 @@ func _draw_map() -> void:
 
 ## Smaller while the whole mountain is in sight: there are many.
 func _icon_size() -> float:
-	return lerpf(0.72, 1.0, smoothstep(1.0, 1.8, roam._zoom_now))
+	return lerpf(0.8, 1.0, smoothstep(1.0, 1.8, roam._zoom_now))
 
 
 ## A lift: its cable from foot to top. The badge in the middle is one of the `_spots`.
@@ -830,74 +886,58 @@ func _icon(s: Array, p: Vector2) -> void:
 			_map.draw_colored_polygon(star, white)
 
 
-## Finds each name a place beside its line, clear of the lines, the icons and the other names.
-func _place_names(runs: Array) -> void:
+## Close up each badge has its name beside it, and each lift along its cable, clear of the badges and the other names.
+func _place_names() -> void:
 	const CELL := 14.0
 	var cam := roam.game.cam
 	var font := UI.font(800)
 	var taken := {}
 	_names.clear()
-	for pts: PackedVector2Array in runs:
-		for i in pts.size() - 1:
-			var far := maxi(int(pts[i].distance_to(pts[i + 1]) / 10.0), 1)
-			for k in far:
-				taken[Vector2i(pts[i].lerp(pts[i + 1], float(k) / far) / CELL)] = 1.0
-	for s in _spots():
-		var at := Vector2i(cam.unproject_position(s[1]) / CELL)
-		var wide := 1 if roam.map_zoom < 1.3 else 2
-		for x in range(-wide, wide + 1):
-			for y in range(-wide, wide + 1):
+	if roam.map_zoom <= CLOSE:
+		return
+	for s: Array in _spots():
+		var at := Vector2i((cam.unproject_position(s[1]) + _aside[s[2]][1]) / CELL)
+		for x in range(-2, 3):
+			for y in range(-2, 3):
 				taken[at + Vector2i(x, y)] = 3.0
-	var close := roam.map_zoom > 1.6
-	var size := 19 if roam.map_zoom < 1.3 else (22 if not close else 28)
-	var todo := []
-	# what has no line is named level, beside its icon, where there is room
-	if close:
-		for s in _spots():
-			if s[0] is Resort.Lift or s[0] is Challenges.One and s[0].kind in [Challenges.RUN, Challenges.GATES, Challenges.CROSS, Challenges.FLY] \
-					or s[0] is Huts.Hut and roam.map_zoom < 2.4:
-				continue
-			var small := size - 4
-			var w := font.get_string_size(s[2], HORIZONTAL_ALIGNMENT_LEFT, -1, small).x
-			var p := cam.unproject_position(s[1])
-			var least := 7.0
-			var off := Vector2.INF
-			for o: Vector2 in [Vector2(0, 40), Vector2(w * 0.5 + 32.0, 0), Vector2(-w * 0.5 - 32.0, 0), Vector2(0, -40)]:
-				var bad := 0.0
-				for i in 9:
-					for h: float in [-0.35, 0.35]:
-						bad += taken.get(Vector2i((p + o + Vector2(w * (i / 8.0 - 0.5), h * small)) / CELL), 0.0)
-				if absf(p.x + o.x - _map.size.x * 0.5) > (_map.size.x - w) * 0.5 - 8.0:
-					bad += 6.0
-				if bad < least:
-					least = bad
-					off = o
-			if off == Vector2.INF:
-				continue
-			for i in 13:
-				for h: float in [-0.5, 0.0, 0.5]:
-					taken[Vector2i((p + off + Vector2(w * (i / 12.0 - 0.5), h * small)) / CELL)] = 3.0
-			_names.append([s[2], s[3].darkened(0.25), small, s[1], null, off])
-	for p: Dictionary in roam.mountain.info.pistes:
-		todo.append([p.name, Resort.COLORS[p.color], size, p.line])
-	if close:
-		for l in roam.resort.lifts:
-			var line := []
-			for i in 41:
-				var q: Vector3 = l.bottom.lerp(l.top, i / 40.0)
-				line.append([q.x, q.z])
-			todo.append([l.name, UI.INK, size - 4, line])
-	# the short ones choose first, they have the least room to do it in; what fits nowhere tries again a little smaller
-	todo.sort_custom(func(a: Array, b: Array) -> bool: return a[3].size() < b[3].size())
-	for job: Array in todo:
+	for s: Array in _spots():
+		if s[0] is Resort.Lift or s[0] is Huts.Hut and roam.map_zoom < 2.4:
+			continue
+		var small := 26 if s[0] is Challenges.One else 22
+		var w := font.get_string_size(s[2], HORIZONTAL_ALIGNMENT_LEFT, -1, small).x
+		var p: Vector2 = cam.unproject_position(s[1]) + _aside[s[2]][1]
+		var least := 7.0
+		var off := Vector2.INF
+		for o: Vector2 in [Vector2(0, 42), Vector2(w * 0.5 + 34.0, 0), Vector2(-w * 0.5 - 34.0, 0), Vector2(0, -46)]:
+			var bad := 0.0
+			for i in 9:
+				for h: float in [-0.35, 0.35]:
+					bad += taken.get(Vector2i((p + o + Vector2(w * (i / 8.0 - 0.5), h * small)) / CELL), 0.0)
+			if absf(p.x + o.x - _map.size.x * 0.5) > (_map.size.x - w) * 0.5 - 8.0:
+				bad += 6.0
+			if bad < least:
+				least = bad
+				off = o
+		if off == Vector2.INF:
+			continue
+		for i in 13:
+			for h: float in [-0.5, 0.0, 0.5]:
+				taken[Vector2i((p + off + Vector2(w * (i / 12.0 - 0.5), h * small)) / CELL)] = 3.0
+		_names.append([s[2], s[3].darkened(0.25), small, s[1], null, off + _aside[s[2]][1]])
+	for l in roam.resort.lifts:
+		var line := []
+		for i in 41:
+			var q: Vector3 = l.bottom.lerp(l.top, i / 40.0)
+			line.append([q.x, q.z])
+		var job := [l.name, UI.INK, 24, line]
 		for i in 3:
-			if _place_name(job, taken, close):
+			if _place_name(job, taken):
 				break
 			job[2] -= 2
 
 
 ## Writes one name beside its line, if there is a place for it.
-func _place_name(job: Array, taken: Dictionary, close: bool) -> bool:
+func _place_name(job: Array, taken: Dictionary) -> bool:
 	const CELL := 14.0
 	var font := UI.font(800)
 	var w := font.get_string_size(job[0], HORIZONTAL_ALIGNMENT_LEFT, -1, job[2]).x
@@ -927,7 +967,7 @@ func _place_name(job: Array, taken: Dictionary, close: bool) -> bool:
 			if bad < best:
 				best = bad
 				pick = [a, b, side, at, way]
-	if pick.is_empty() or best > (9.0 if close else 26.0 + maxf(18.0 - job[2], 0.0) * 6.0):
+	if pick.is_empty() or best > 9.0:
 		return false
 	for i in 13:
 		for h: float in [-0.5, 0.0, 0.5]:
@@ -1011,25 +1051,15 @@ func _touch_map(e: InputEvent) -> void:
 ## for the player to find the way, run by run and lift by lift.
 func _tap_map(at: Vector2) -> void:
 	var cam := roam.game.cam
-	var best := 36.0 * _icon_size()
+	var best := 40.0 * _icon_size()
 	var got = null
 	var there := Vector3.INF
 	for s in _spots():
-		var d: float = cam.unproject_position(s[1]).distance_to(at)
+		var d: float = _badge(s).distance_to(at)
 		if d < best:
 			best = d
 			got = s
 			there = roam.resort.foot(s[0]) if s[0] is Resort.Lift else (s[0].terrace if s[0] is Huts.Hut else s[1])
-	if got == null:
-		best = 30.0
-		for p: Dictionary in roam.mountain.info.pistes:
-			var pts := _on_map(p.line, 1)
-			for i in pts.size() - 1:
-				var q := Geometry2D.get_closest_point_to_segment(at, pts[i], pts[i + 1])
-				if q.distance_to(at) < best:
-					best = q.distance_to(at)
-					got = [p, null, p.name]
-					there = roam.mountain.on(p.line[i][0], p.line[i][1])
 	if got == null:
 		if Time.get_ticks_msec() - _tapped < 350:
 			roam.zoom_map(1.9, at, _map.size)
@@ -1045,14 +1075,20 @@ func _tap_map(at: Vector2) -> void:
 	_pick_name.text = roam.marker_name if got else "Off the runs"
 	if got == null:
 		_pick_note.text = "%d m up" % roundi(there.y - roam.mountain.on(-60, -1760).y)
-	elif got[0] is Dictionary:
-		_pick_note.text = "%s run, %s\n%s" % [str(got[0].color).capitalize(), _long(got[0].line), ABOUT[got[0].kind]]
 	elif got[0] is Huts.Hut:
 		_pick_note.text = "Mountain restaurant" + (".  You have been here" if got[0].been else "")
 	elif got[0] is Resort.Lift:
 		_pick_note.text = "Lift, %d m up" % roundi(got[0].top.y - got[0].bottom.y)
 	else:
-		_pick_note.text = got[0].what + (".  Best " + worth(got[0], got[0].best) if got[0].best > 0.0 else "")
+		var c: Challenges.One = got[0]
+		var long := ""
+		if c.line.size() > 1:
+			long = _long(Array(c.line).map(func(q: Vector2) -> Array: return [q.x, q.y])) + "\n"
+		var what := c.what
+		for p: Dictionary in roam.mountain.info.pistes:
+			if p.name == c.name:
+				what = ABOUT[p.kind]
+		_pick_note.text = long + what + (".  Best " + worth(got[0], got[0].best) if got[0].best > 0.0 else "")
 
 
 ## The place on the mountain under a point of the map, INF for none.

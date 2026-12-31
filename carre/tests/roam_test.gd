@@ -1276,31 +1276,44 @@ func _game() -> void:
 	var hud := ro.hud
 	var size: Vector2 = hud._map.size
 	ro.frame(DT)
-	hud._place_names(m.info.pistes.map(func(p: Dictionary) -> PackedVector2Array: return hud._on_map(p.line, 3)))
-	check(hud._names.size() >= m.info.pistes.size() - 2, "the runs named on it, two at most left for closer up (%d)" % hud._names.size())
+	hud._part()
+	hud._place_names()
+	for i in 60:
+		hud._settle()
+	var badges := hud._spots()
+	var nearest := INF
+	var astray := 0.0
+	for i in badges.size():
+		astray = maxf(astray, hud._badge(badges[i]).distance_to(g.cam.unproject_position(badges[i][1])))
+		for k in i:
+			nearest = minf(nearest, hud._badge(badges[i]).distance_to(hud._badge(badges[k])))
+	check(badges.size() == ro.tasks.all.size() and hud._names.is_empty(), "the whole mountain shows the starts of the challenges and nothing else (%d)" % badges.size())
+	check(nearest > 34.0 and astray < 90.0, "none of them on another (%.0f px apart), none far from its place (%.0f px)" % [nearest, astray])
 	var spot := g.cam.unproject_position(ro.resort.lifts[0].top)
 	ro.zoom_map(2.0, spot, size)
 	for i in 60:
 		ro.frame(DT)
 	var there := g.cam.unproject_position(ro.resort.lifts[0].top)
+	hud._named = 0.0
+	hud._part()
+	hud._place_names()
+	check(hud._spots().size() == ro.tasks.all.size() + ro.resort.lifts.size() + ro.huts.all.size() and hud._names.size() > 20, "closer up the lifts, the restaurants and the names (%d)" % hud._names.size())
 	check(ro.map_zoom == 2.0 and there.distance_to(spot) < 40.0, "closer, round the fingers (%.0f px off)" % there.distance_to(spot))
 	ro.slide_map(Vector2(9000, 0), size)
 	ro.zoom_map(0.1, size * 0.5, size)
 	check(ro.map_zoom == 1.0 and ro.map_off.length() < 0.001, "and never off the paper")
 	for i in 60:
 		ro.frame(DT)
-	var amid := Vector2.ZERO
-	for p: Dictionary in m.info.pistes:
-		if p.name == "Le Grand Blanc":
-			for q: Array in p.line:              # a piece of it that is by itself on the paper
-				if _by_itself(g, m.on(q[0], q[1]), p.name) > 36.0:
-					amid = Vector2(q[0], q[1])
+	hud._part()
+	for i in 60:
+		hud._settle()
+	var amid: Vector2 = hud._badge(hud._spots().filter(func(q: Array) -> bool: return q[2] == "Le Grand Blanc")[0])
 	for down: bool in [true, false]:
 		var e := InputEventScreenTouch.new()
 		e.pressed = down
-		e.position = g.cam.unproject_position(m.on(amid.x, amid.y))
+		e.position = amid
 		hud._touch_map(e)
-	check(hud._chosen is Dictionary and hud._chosen.name == "Le Grand Blanc" and hud._pick.visible, "a tap on a line: that run")
+	check(hud._chosen is Challenges.One and hud._chosen.name == "Le Grand Blanc" and hud._pick.visible and "km" in hud._pick_note.text, "a tap on a start: that run")
 	var stood := ro.rider.pos
 	check(ro.marker != Vector3.INF and ro.marker_name == "Le Grand Blanc" and ro.state == Roam.MAP and ro.rider.pos == stood, "it puts a marker there, and nobody is carried off")
 	var bare_ := Vector2.ZERO

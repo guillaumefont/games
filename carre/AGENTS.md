@@ -192,8 +192,9 @@ What Guillaume asked for, mostly on a voice call:
   "Random erratic swirl, transparent like smoke", in white: against snow it lives by its shaded side):
   its tail is where they were at this moment of it, its head 1.6 s further on and higher, to be seen over the next lip. It goes by the race clock, missed gates
   included, so it agrees with the gaps. A switch on the map turns it off. Places are kept every 0.2 s in `user://carre_lines.dat`; when runs are drawn anew their lines go with their times.
-- The map is the mountain itself with lines drawn over it: `Roam.zoom_map/slide_map` turn and narrow the camera, `RoamHud._place_names`
-  finds each name a clear place beside its line whenever the map stops moving.
+- The map is the mountain itself with, as a whole, only the start of each challenge on it (2026-12-31: "the map, when you see all the slopes, is too heavy.
+  Maybe remove the trace of each slope and just put the start of each challenge"). A tap on a start draws that one run. Closer than `RoamHud.CLOSE` come
+  names, lifts and restaurants. `RoamHud._part` moves badges that lie on each other apart; `Roam.zoom_map/slide_map` turn and narrow the camera.
 - 2026-12-27: Guillaume sent eleven stills of Grand Mountain Adventure (map as a cut-out block, slalom, snowpark, powder, drag lift):
   the mood to aim for, not to copy. From them: `cutout.gd` (the map's block), `old_lines.gd` (tracks of others, drawn into `Trail`'s green
   channel as the ground comes into its picture), gate gaps (`Challenges`), `crowd.gd` (people as MultiMeshes),
