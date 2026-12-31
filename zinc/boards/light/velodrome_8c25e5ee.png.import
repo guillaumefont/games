@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://u2agf7a0jm3n"
-path="res://.godot/imported/velodrome_c51c3f68.png-fa52e8bbda99ac4558beec57e3d29d7d.ctex"
+uid="uid://bafu7bfosp3kl"
+path="res://.godot/imported/velodrome_8c25e5ee.png-0e501fb82a0f827045a26e73558dbd73.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://boards/light/velodrome_c51c3f68.png"
-dest_files=["res://.godot/imported/velodrome_c51c3f68.png-fa52e8bbda99ac4558beec57e3d29d7d.ctex"]
+source_file="res://boards/light/velodrome_8c25e5ee.png"
+dest_files=["res://.godot/imported/velodrome_8c25e5ee.png-0e501fb82a0f827045a26e73558dbd73.ctex"]
 
 [params]
 
