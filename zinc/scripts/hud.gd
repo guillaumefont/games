@@ -196,7 +196,7 @@ func _scores(box: Control, highs: Array, mark: int) -> void:
 func show_title(highs: Array) -> void:
 	var box := _card("title")
 	_label(box, "ZINC", 76, Stage.GREEN, heavy)
-	_label(box, "A café pinball table, three balls a game.", 22, Stage.NAVY)
+	_label(box, "A pinball table, three balls a game.", 22, Stage.NAVY)
 	_button(box, "PLAY", true, func(): play_pressed.emit())
 	_button(box, "BOARD: " + board_name, false, func(): board_pressed.emit())
 	_button(box, "MENU", false, func(): menu_pressed.emit())

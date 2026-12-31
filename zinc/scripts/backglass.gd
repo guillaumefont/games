@@ -10,9 +10,6 @@ extends Control
 ## attract loop plays (the name, high score, top scores, a scrolling marquee, touch to play).
 ## It stays inside the compact one-row backglass: nothing here changes its size.
 
-const DISPLAY_BG := Stage.CREAM   # the band the score is painted on
-const DOT := Stage.GREEN          # the paint
-const DOT_HOT := Stage.RED        # a fresh award, big news
 const PIX := 3.0                  # size unit of the sparks and the typing caret
 
 ## Callouts that get the full show (flash, zoom, sparks, shimmer).
@@ -244,7 +241,7 @@ func _draw_score(r: Rect2, status: String) -> void:
 	var k := _ease_out(clampf(_score_age / 0.22, 0, 1))
 	var dy := (1.0 - k) * r.size.y
 	var sc := 1.0 + 0.14 * _punch * _punch
-	var col := DOT.lerp(DOT_HOT, _punch)
+	var col := Stage.GREEN.lerp(Stage.RED, _punch)
 	_line(Sim._fmt(int(_shown)), cx, r.size.y * 0.5 + big * 0.18 + dy, big, heavy, col, sc)
 	_draw_balls(r, dy)
 	if status != "":
@@ -254,7 +251,7 @@ func _draw_score(r: Rect2, status: String) -> void:
 		var t := "+" + Sim._fmt(p[0])
 		var tw := bold.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, small).x
 		var y := r.size.y * 0.34 - a * r.size.y * 0.3
-		var c := Color(DOT_HOT, 1.0 - a * a)
+		var c := Color(Stage.RED, 1.0 - a * a)
 		_screen.draw_string(bold, Vector2(r.end.x - tw - 6, y), t, HORIZONTAL_ALIGNMENT_LEFT, -1, small, c)
 
 
@@ -288,12 +285,12 @@ func _draw_balls(r: Rect2, dy: float) -> void:
 func _marquee_line(t: String, r: Rect2, y: float, fs: int, f: Font) -> void:
 	var tw := f.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 	if tw <= r.size.x - 8:
-		_line(t, r.get_center().x, y, fs, f, DOT)
+		_line(t, r.get_center().x, y, fs, f, Stage.GREEN)
 		return
 	var loop := t + "     "
 	var lw := f.get_string_size(loop, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 	var x := -fmod(_time * 60.0, lw)
-	_screen.draw_string(f, Vector2(x, y), loop + loop, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, DOT)
+	_screen.draw_string(f, Vector2(x, y), loop + loop, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Stage.GREEN)
 
 
 func _draw_msg(r: Rect2) -> void:
@@ -313,7 +310,7 @@ func _draw_msg(r: Rect2) -> void:
 	# way out: everything slides up off the glass
 	var out := clampf((a - (m.dur - LEAVE)) / LEAVE, 0, 1)
 	var oy := -_ease_in(out) * r.size.y
-	var ink := DOT
+	var ink := Stage.GREEN
 	var shift := Vector2.ZERO
 	var sc := 1.0
 	var chars := Callable()
@@ -322,17 +319,17 @@ func _draw_msg(r: Rect2) -> void:
 			# the paint flashes red and green, the title zooms in, confetti flies, then a
 			# shimmer runs over it (no lit panel to invert any more)
 			if a < 0.5 and int(a / 0.1) % 2 == 0:
-				ink = DOT_HOT
+				ink = Stage.RED
 			sc = 1.0 + 0.7 * (1.0 - _ease_out(clampf(a / 0.32, 0, 1)))
 			_sparks(r, a)
 			if a > 0.5:
 				var sweep := fmod(a - 0.5, 1.1) / 0.8
 				chars = func(i: int, n: int) -> Array:
 					var d := absf(float(i) / maxf(1, n - 1) - (sweep * 1.4 - 0.2))
-					return [-maxf(0, 1.0 - d * 5.0) * 3.0, DOT.lerp(DOT_HOT, maxf(0, 1.0 - d * 4.0))]
+					return [-maxf(0, 1.0 - d * 5.0) * 3.0, Stage.GREEN.lerp(Stage.RED, maxf(0, 1.0 - d * 4.0))]
 		"alert":
 			if int(a / 0.18) % 2 == 1 and a < m.dur - 0.4:
-				ink = Color(DOT, 0.25)
+				ink = Color(Stage.GREEN, 0.25)
 			shift.x = sin(a * 60.0) * 4.0 * maxf(0, 1.0 - a * 1.5)
 		_:
 			# slides in from the right, the letters landing one after the other
@@ -341,7 +338,7 @@ func _draw_msg(r: Rect2) -> void:
 			if a < ENTER + 0.3:
 				chars = func(i: int, n: int) -> Array:
 					var li := clampf((a - float(i) * 0.02) / 0.18, 0, 1)
-					return [-(1.0 - _ease_out(li)) * 8.0 * float(li > 0), DOT]
+					return [-(1.0 - _ease_out(li)) * 8.0 * float(li > 0), Stage.GREEN]
 	var y0 := y_t + oy + shift.y
 	if chars.is_valid():
 		_line_chars(t, cx + shift.x, y0, fs, heavy, chars)
@@ -356,7 +353,7 @@ func _draw_msg(r: Rect2) -> void:
 		s.draw_string(bold, Vector2(x, y_s + oy), shown, HORIZONTAL_ALIGNMENT_LEFT, -1, small, ink)
 		if n < sub.length() and n > 0:
 			var cw := bold.get_string_size(shown, HORIZONTAL_ALIGNMENT_LEFT, -1, small).x
-			s.draw_rect(Rect2(x + cw + 1, y_s + oy - small * 0.75, PIX * 2, small * 0.8), DOT_HOT)
+			s.draw_rect(Rect2(x + cw + 1, y_s + oy - small * 0.75, PIX * 2, small * 0.8), Stage.RED)
 
 
 ## Confetti bursting out from the middle, red and green.
@@ -369,7 +366,7 @@ func _sparks(r: Rect2, a: float) -> void:
 		var ang := float(i) / 22.0 * TAU + float(i % 3) * 0.3
 		var sp := 260.0 + float((i * 37) % 5) * 60.0
 		var p := c + Vector2(cos(ang) * sp, sin(ang) * sp * 0.45) * a
-		var col := DOT_HOT if i % 2 == 0 else DOT
+		var col := Stage.RED if i % 2 == 0 else Stage.GREEN
 		_screen.draw_circle(p, PIX * (1.0 + float(i % 3) * 0.4), Color(col, alpha))
 
 
@@ -399,45 +396,47 @@ func _draw_attract(r: Rect2) -> void:
 	var small := _small()
 	match scene:
 		"logo":
-			# the letters drop in, then a cup steams beside them
+			# the letters drop in, then (on a café board) a cup steams beside them
 			var word := "ZINC"
-			_line_chars(word, cx - 26, r.size.y * 0.5 + big * 0.36, big + 6, heavy, func(i: int, _n: int) -> Array:
+			var cup := sim == null or Looks.of(sim.table.spec).is_empty()
+			_line_chars(word, cx - (26 if cup else 0), r.size.y * 0.5 + big * 0.36, big + 6, heavy, func(i: int, _n: int) -> Array:
 				var k := clampf((t - 0.1 - i * 0.12) / 0.35, 0, 1)
-				return [-(1.0 - _ease_out_bounce(k)) * r.size.y, DOT])
+				return [-(1.0 - _ease_out_bounce(k)) * r.size.y, Stage.GREEN])
 			var ww := heavy.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, big + 6).x
-			_cup(Vector2(cx - 26 + ww * 0.5 + 34, r.size.y * 0.62), clampf((t - 0.7) / 0.3, 0, 1))
+			if cup:
+				_cup(Vector2(cx - 26 + ww * 0.5 + 34, r.size.y * 0.62), clampf((t - 0.7) / 0.3, 0, 1))
 		"high":
 			var k := _ease_out(clampf((t - 0.25) / 0.9, 0, 1))
-			_line("HIGH SCORE", cx, r.size.y * 0.3, small, bold, DOT)
-			_line(Sim._fmt(int(high * k)), cx, r.size.y * 0.5 + big * 0.42, big, heavy, DOT_HOT if k >= 1.0 and fmod(t, 0.3) < 0.15 else DOT)
+			_line("HIGH SCORE", cx, r.size.y * 0.3, small, bold, Stage.GREEN)
+			_line(Sim._fmt(int(high * k)), cx, r.size.y * 0.5 + big * 0.42, big, heavy, Stage.RED if k >= 1.0 and fmod(t, 0.3) < 0.15 else Stage.GREEN)
 		"top":
 			# the top scores roll by one under the other
 			var i := mini(int(t / 0.9), mini(highs.size(), 5) - 1)
 			var f := clampf((t - i * 0.9) / 0.2, 0, 1)
 			var y := r.size.y * 0.5 + big * 0.42
-			_line("TOP SCORES", cx, r.size.y * 0.3, small, bold, DOT)
+			_line("TOP SCORES", cx, r.size.y * 0.3, small, bold, Stage.GREEN)
 			for j in [i - 1, i]:
 				if j < 0:
 					continue
 				var yy: float = y + (j - i + 1.0 - _ease_out(f)) * r.size.y
-				_line("%d.  %s" % [j + 1, Sim._fmt(int(highs[j]))], cx, yy, big - 6, heavy, DOT)
+				_line("%d.  %s" % [j + 1, Sim._fmt(int(highs[j]))], cx, yy, big - 6, heavy, Stage.GREEN)
 		"marquee":
 			var x := r.size.x - t * MARQUEE_SPEED
-			_screen.draw_string(heavy, Vector2(x, r.size.y * 0.5 + big * 0.36), _marquee(), HORIZONTAL_ALIGNMENT_LEFT, -1, big, DOT)
+			_screen.draw_string(heavy, Vector2(x, r.size.y * 0.5 + big * 0.36), _marquee(), HORIZONTAL_ALIGNMENT_LEFT, -1, big, Stage.GREEN)
 		"touch":
 			var on := fmod(t, 0.7) < 0.5
-			_line("TOUCH TO PLAY", cx, r.size.y * 0.5 + big * 0.3, big - 4, heavy, DOT if on else Color(DOT, 0.3))
+			_line("TOUCH TO PLAY", cx, r.size.y * 0.5 + big * 0.3, big - 4, heavy, Stage.GREEN if on else Color(Stage.GREEN, 0.3))
 			var tw := heavy.get_string_size("TOUCH TO PLAY", HORIZONTAL_ALIGNMENT_LEFT, -1, big - 4).x
 			for side in [-1, 1]:
 				for c in 2:
 					var ph := fmod(t * 2.0 + c * 0.5, 1.0)
 					var px: float = cx + side * (tw * 0.5 + 34 - ph * 18)
-					_chevron(Vector2(px, r.size.y * 0.5), -side, Color(DOT, 1.0 - ph))
+					_chevron(Vector2(px, r.size.y * 0.5), -side, Color(Stage.GREEN, 1.0 - ph))
 	# the scan bar wipes the new scene in
 	if t < 0.3:
 		var wx := _ease_out(t / 0.3) * (r.size.x + 12)
-		_screen.draw_rect(Rect2(wx, 0, r.size.x, r.size.y), DISPLAY_BG)
-		_screen.draw_rect(Rect2(wx - PIX * 3, 0, PIX * 3, r.size.y), DOT_HOT)
+		_screen.draw_rect(Rect2(wx, 0, r.size.x, r.size.y), Stage.CREAM)
+		_screen.draw_rect(Rect2(wx - PIX * 3, 0, PIX * 3, r.size.y), Stage.RED)
 
 
 ## A café cup in amber, steam waving above it once it has appeared.
@@ -445,7 +444,7 @@ func _cup(p: Vector2, k: float) -> void:
 	if k <= 0.0:
 		return
 	var s := _screen
-	var c := Color(DOT, k)
+	var c := Color(Stage.GREEN, k)
 	var w := 30.0
 	s.draw_rect(Rect2(p.x - w * 0.5, p.y - 14, w, 16), c)
 	s.draw_circle(Vector2(p.x, p.y + 2), w * 0.5, c, true)
@@ -458,7 +457,7 @@ func _cup(p: Vector2, k: float) -> void:
 			var yy := p.y - 20 - j * 3.0
 			var xx := p.x - 9 + i * 9 + sin(_time * 5.0 + j * 0.7 + i) * 3.0
 			pts.append(Vector2(xx, yy))
-		s.draw_polyline(pts, Color(DOT, k * 0.7), 2.0)
+		s.draw_polyline(pts, Color(Stage.GREEN, k * 0.7), 2.0)
 
 
 func _chevron(p: Vector2, dir: int, c: Color) -> void:
@@ -527,7 +526,7 @@ func _status_line() -> String:
 	if sim.multiball:
 		return "HAPPY HOUR  JACKPOT " + Sim._fmt(sim.jackpot)
 	if sim.ball_on_plunger() != null and sim.skill_lane >= 0:
-		return "SKILL SHOT IS LIT" if sim.skill_sensor else "SKILL SHOT: LANE " + Table.LANE_NAMES[sim.skill_lane]
+		return "SKILL SHOT IS LIT" if sim.skill_sensor else "SKILL SHOT: LANE " + Looks.word(sim.table.spec)[sim.skill_lane]
 	if sim.lock_lit:
 		return "LOCK IS LIT AT THE TILL"
 	if sim.extra_ball_lit:

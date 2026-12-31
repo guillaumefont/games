@@ -18,6 +18,10 @@ func _init() -> void:
 	for spec in Boards.GENERATED:
 		print(spec.name)
 		# Guillaume, 2026-12-28: "Baked lighting on all boards is a must"
+		# Guillaume, 2026-12-31: "find a quiet theme for each of the boards"
+		check(Looks.ALL.has(spec.id) and Looks.word(spec).length() == 4, "the board has its look (scripts/looks.gd)")
+		for n in ["floor.png", "tops.png", "env.hdr"]:
+			check(ResourceLoader.exists("%s%s_%s" % [Looks.DIR, spec.id, n]), "its %s is drawn (tools/looks/make.py %s, then --import)" % [n, spec.id])
 		check(ResourceLoader.exists(Stage.light_path(spec)), "the light map is baked for this version of the board (tools/bake_light.gd -- %s, then --import)" % spec.id)
 		var t := Table.new(spec)
 		check(not t.has_upper, "no upper flipper")

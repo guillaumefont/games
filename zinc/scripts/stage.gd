@@ -4,19 +4,23 @@ extends Node3D
 ## Sim (x, y) in cm = 3D (x, height, -y): 1 unit is 1 cm, the player stands at +Z.
 ## Clean look like Guillaume's other games: flat soft colours, white light, crisp shapes.
 
-const CREAM := Color("f4eddc")
-const PAPER := Color("fbf7ee")
-const GREEN := Color("3d7a63")
-const GREEN_DARK := Color("2c5d4b")
-const RED := Color("d0583f")
-const AMBER := Color("f0b44a")
+static var CREAM: Color = CAFE.cream
+static var PAPER: Color = CAFE.paper
+static var GREEN: Color = CAFE.green
+static var GREEN_DARK: Color = CAFE.green_dark
+static var RED: Color = CAFE.red
+static var AMBER: Color = CAFE.amber
 const ZINC := Color("bcc2c8")
 const WOOD := Color("a87650")
-const NAVY := Color("33415a")
+static var NAVY: Color = CAFE.navy
 const COFFEE := Color("6b4430")
 const CROISSANT := Color("e4a65b")
 const WHITE := Color("fffdf8")
-const SAND := Color("e4d6b9")
+const LIP := Color("dfe3e6")      # the ramps' edges
+const WIRE := Color("eef1f3")     # wireform rods
+const VINYL := Color("26221f")    # the record
+const GROOVE := Color("4a433d")
+static var SAND: Color = CAFE.sand
 
 var sim: Sim
 var gen := false                 # a generated board (Board), not Le Zinc: no Le Zinc toys or art
@@ -66,9 +70,100 @@ func v3(p: Vector2, h: float = 0.0) -> Vector3:
 	return Vector3(p.x, h, -p.y)
 
 
+# ---------------------------------------------------------------- the board's look
+# Looks.ALL dresses each board: palette, materials by part, floor.png (the playfield's art) and
+# tops.png (the printed blocks, slings and bottom corners), both mapped on the whole board, and
+# env.hdr (what the metal and varnish mirror). The palette is static: the menus, the score display
+# and the background follow the board on show.
+
+const CAFE := {
+	"cream": Color("f4eddc"), "paper": Color("fbf7ee"), "green": Color("3d7a63"), "green_dark": Color("2c5d4b"),
+	"red": Color("d0583f"), "amber": Color("f0b44a"), "navy": Color("33415a"), "sand": Color("e4d6b9"),
+}
+const TOP_TONE := Color(0.84, 0.84, 0.84)   # top faces take the full sun: keep the art's own tones
+
+var look := {}
+var _tops: StandardMaterial3D
+
+
+## Takes the look of the board `spec` (the café's own colours when it has none).
+func _dress(spec: Dictionary) -> void:
+	look = Looks.of(spec)
+	var c := CAFE.duplicate()
+	for k in look.get("palette", {}):
+		c[k] = Color(look.palette[k])
+	CREAM = c.cream
+	PAPER = c.paper
+	GREEN = c.green
+	GREEN_DARK = c.green_dark
+	RED = c.red
+	AMBER = c.amber
+	NAVY = c.navy
+	SAND = c.sand
+
+
+func _look_file(name: String) -> Texture2D:
+	return load("%s%s_%s" % [Looks.DIR, sim.table.spec.id, name])
+
+
+func _look_colour(key: String, usual: Color) -> Color:
+	return Color(look[key]) if look.has(key) else usual
+
+
+## The look's material for a part ("wall", "lip"...), or the usual one.
+func part(name: String, usual: Material) -> Material:
+	if look.is_empty():
+		return usual
+	var d: Dictionary = look.mats.get(name, Looks.SHARED.get(name, {}))
+	if d.is_empty():
+		return usual
+	if _mats.has(name):
+		return _mats[name]
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(Color(d.color), d.get("alpha", 1.0))
+	m.roughness = d.get("rough", 0.35)
+	m.metallic = d.get("metal", 0.0)
+	m.metallic_specular = d.get("spec", 0.5)
+	if m.albedo_color.a < 1.0:
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_mats[name] = m
+	return m
+
+
+## The part of the table a colour stands for, so a look can give it its own material.
+func _part_of(c: Color) -> String:
+	match c:
+		GREEN: return "wall"
+		GREEN_DARK: return "cabinet"
+		WOOD: return "wood"
+		ZINC: return "zinc"
+		NAVY: return "drain"
+		LIP: return "lip"
+		WIRE: return "wire"
+		VINYL: return "disc"
+		GROOVE: return "groove"
+	return ""
+
+
+## The material of the printed plastics (one picture over the whole board), or the usual one.
+func tops(usual: Material) -> Material:
+	if look.is_empty():
+		return usual
+	if _tops == null:
+		_tops = StandardMaterial3D.new()
+		_tops.albedo_texture = _look_file("tops.png")
+		_tops.albedo_color = TOP_TONE
+		_tops.roughness = look.tops.rough
+		_tops.metallic_specular = look.tops.spec
+		_tops.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	return _tops
+
+
 func setup(s: Sim) -> void:
 	sim = s
 	gen = not sim.table.spec.is_empty()
+	_dress(sim.table.spec)
 	font = load("res://fonts/Inter-Variable.ttf")
 	_light()
 	_cabinet()
@@ -96,6 +191,7 @@ func setup(s: Sim) -> void:
 	_ball_mat.albedo_color = Color("c3c8cf")
 	_ball_mat.metallic = 0.9
 	_ball_mat.roughness = 0.14
+	_ball_mat = part("ball", _ball_mat)
 	_shadow_mesh = QuadMesh.new()
 	_shadow_mesh.size = Vector2(Table.BALL_R * 3.4, Table.BALL_R * 3.4)
 	_shadow_mesh.orientation = PlaneMesh.FACE_Y
@@ -126,6 +222,9 @@ func radial(inner: Color, outer: Color) -> GradientTexture2D:
 
 
 func mat(c: Color, rough: float = 0.85, metal: float = 0.0) -> StandardMaterial3D:
+	var own := part(_part_of(c), null)
+	if own != null:
+		return own
 	var key := "%s %.2f %.2f" % [c.to_html(), rough, metal]
 	if _mats.has(key):
 		return _mats[key]
@@ -238,6 +337,7 @@ func prism(poly: PackedVector2Array, y0: float, y1: float, m: Material, parent: 
 		# counter-clockwise in table coords is clockwise seen from above in 3D (z = -y)
 		for k in [0, 2, 1]:
 			var p := poly[tri[i + k]]
+			st.set_uv(Vector2(p.x / Table.W, 1.0 - p.y / Table.L))
 			st.add_vertex(Vector3(p.x, y1, -p.y))
 	for i in poly.size():
 		var a := poly[i]
@@ -250,6 +350,7 @@ func prism(poly: PackedVector2Array, y0: float, y1: float, m: Material, parent: 
 		var B0 := Vector3(b.x, y0, -b.y)
 		var B1 := Vector3(b.x, y1, -b.y)
 		for v in [A0, A1, B1, A0, B1, B0]:
+			st.set_uv(Vector2(v.x / Table.W, 1.0 + v.z / Table.L))
 			st.add_vertex(v)
 	return add_mesh(_built(st), m, Vector3.ZERO, parent)
 
@@ -322,6 +423,10 @@ func _light() -> void:
 	sm.ground_bottom_color = Color("8d949c")
 	sm.ground_horizon_color = Color("d6dadf")
 	sky.sky_material = sm
+	if not look.is_empty():
+		var pano := PanoramaSkyMaterial.new()
+		pano.panorama = _look_file("env.hdr")
+		sky.sky_material = pano
 	env.sky = sky
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
@@ -454,6 +559,8 @@ func _mergeable(n: Node3D, t: Transform3D) -> bool:
 	if not (mi.mesh is PrimitiveMesh or mi.mesh.has_meta("arrays")):
 		return false
 	var m := mi.material_override as BaseMaterial3D
+	if m != null and m.albedo_texture != null:
+		return false    # printed plastics keep their texture coordinates
 	# clear parts stay apart: they are sorted back to front
 	if m == null or m.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
 		return false
@@ -687,26 +794,32 @@ func _cut_wall(a: Vector2, b: Vector2, w: float, h: float, m: Material) -> void:
 
 
 func _playfield() -> void:
-	var vp := SubViewport.new()
-	var px := 14.0
-	vp.size = Vector2i(int(Table.W * px), int(Table.L * px))
-	vp.transparent_bg = false
-	vp.render_target_update_mode = SubViewport.UPDATE_ONCE
-	vp.disable_3d = true
-	var art := PlayfieldArt.new()
-	art.px = px
-	art.spec = sim.table.spec
-	art.font = font
-	vp.add_child(art)
-	add_child(vp)
 	var m := StandardMaterial3D.new()
 	playfield_mat = m
-	m.albedo_texture = vp.get_texture()
-	m.albedo_texture_force_srgb = true    # the 2D viewport holds sRGB colours
-	m.albedo_color = Color(0.84, 0.84, 0.84)   # top faces take the full sun: keep the art's own tones
-	m.roughness = 0.75
-	m.metallic_specular = 0.3
-	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	m.albedo_color = TOP_TONE
+	if look.is_empty():
+		var vp := SubViewport.new()
+		var px := 14.0
+		vp.size = Vector2i(int(Table.W * px), int(Table.L * px))
+		vp.transparent_bg = false
+		vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+		vp.disable_3d = true
+		var art := PlayfieldArt.new()
+		art.px = px
+		art.spec = sim.table.spec
+		art.font = font
+		vp.add_child(art)
+		add_child(vp)
+		m.albedo_texture = vp.get_texture()
+		m.albedo_texture_force_srgb = true    # the 2D viewport holds sRGB colours
+		m.roughness = 0.75
+		m.metallic_specular = 0.3
+		m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	else:
+		m.albedo_texture = _look_file("floor.png")
+		m.roughness = look.floor.rough
+		m.metallic_specular = look.floor.spec
+		m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	# the board, cut to the cabinet's outline, the art mapped on it
 	var outline := sim.table.shape()
 	outline[0] = Vector2(0, -9)
@@ -766,7 +879,7 @@ func _walls() -> void:
 	knob.position = Vector3(0, 1.35, 13.0)
 	plunger.position = v3(Vector2(Table.LANE_X, Table.PLUNGER_Y))
 	# a sign up the shooter lane
-	label("ZINC", Vector2(Table.LANE_X, 40.0), 2.2, GREEN, PI / 2, 0.06, 800)
+	label("ZINC", Vector2(Table.LANE_X, 40.0), 2.2, _look_colour("sign", GREEN), PI / 2, 0.06, 800)
 	if gen and sim.table.spec.get("mouth_plastics", true):
 		# a generated board's ramp mouths: a green plastic over the back of each
 		for r in sim.table.spec.get("ramps", []):
@@ -896,7 +1009,7 @@ func _blocks() -> void:
 			g.cull_mode = BaseMaterial3D.CULL_DISABLED
 			prism(poly, 0.0, hgt, g)
 			continue
-		prism(soft(poly, 0.4), 0.0, hgt, mat(col, 0.8))
+		prism(soft(poly, 0.4), 0.0, hgt, mat(col, 0.8) if bank or fill else tops(mat(col, 0.8)))
 	_switch_wheel()
 	_record()
 
@@ -936,8 +1049,8 @@ func _record() -> void:
 	record = Node3D.new()
 	add_child(record)
 	record.position = v3(sim.table.disc, 0.05)
-	cyl(r, r, 0.03, Vector3.ZERO, mat(Color("26221f"), 0.35), 64, record)
-	var groove := mat(Color("4a433d"), 0.4)
+	cyl(r, r, 0.03, Vector3.ZERO, mat(VINYL, 0.35), 64, record)
+	var groove := mat(GROOVE, 0.4)
 	for k in 5:
 		var ring := TorusMesh.new()
 		ring.outer_radius = r * (0.9 - 0.11 * k)
@@ -1017,6 +1130,8 @@ func _slings() -> void:
 		var pm := own_mat(RED)
 		pm.roughness = 0.4
 		pm.metallic_specular = 0.6
+		if not look.is_empty():
+			pm = tops(pm).duplicate()
 		sling_mats.append(pm)
 		var big := Geometry2D.offset_polygon(tri, 1.0, Geometry2D.JOIN_ROUND)[0]
 		prism(big, 3.0, 3.3, pm)
@@ -1031,6 +1146,10 @@ func _slings() -> void:
 func _bumpers() -> void:
 	var R := Table.BUMPER_R
 	var caps := [RED, GREEN, RED]
+	var rings := [WHITE, Color("f3e7d0"), COFFEE]
+	if not look.is_empty():
+		caps = [Color(look.caps[0]), Color(look.caps[1]), Color(look.caps[0])]
+		rings = look.rings.map(func(x): return Color(x))
 	var spots: Array = Table.BUMPERS
 	var radii := []
 	if gen:
@@ -1101,9 +1220,9 @@ func _bumpers() -> void:
 		dn.scale = Vector3(1, 0.22, 1)
 		var top := 2.4 + dome.get_aabb().end.y * 0.22
 		# the cup from above, printed on the cap: white saucer, cup rim, coffee
-		cyl(R * 0.6, R * 0.6, 0.05, Vector3(0, top - 0.04, 0), mat(WHITE, 0.4), 32, root)
-		cyl(R * 0.42, R * 0.42, 0.08, Vector3(0, top - 0.03, 0), mat(Color("f3e7d0"), 0.4), 32, root)
-		cyl(R * 0.32, R * 0.32, 0.1, Vector3(0, top - 0.03, 0), mat(COFFEE, 0.4), 32, root)
+		cyl(R * 0.6, R * 0.6, 0.05, Vector3(0, top - 0.04, 0), mat(rings[0], 0.4), 32, root)
+		cyl(R * 0.42, R * 0.42, 0.08, Vector3(0, top - 0.03, 0), mat(rings[1], 0.4), 32, root)
+		cyl(R * 0.32, R * 0.32, 0.1, Vector3(0, top - 0.03, 0), mat(rings[2], 0.4), 32, root)
 
 
 func _flipper_poly(len: float, r1: float, r2: float) -> PackedVector2Array:
@@ -1296,7 +1415,7 @@ func tube(line: Array, radius: float, m: Material, sides: int = 8) -> void:
 	for i in rings.size() - 1:
 		for k in sides:
 			var k2 := (k + 1) % sides
-			var quad = [rings[i][k], rings[i + 1][k], rings[i + 1][k2], rings[i][k], rings[i + 1][k2], rings[i][k2]]
+			var quad = [rings[i][k], rings[i + 1][k2], rings[i + 1][k], rings[i][k], rings[i][k2], rings[i + 1][k2]]
 			for v in quad:
 				st.set_normal(v[1])
 				st.add_vertex(v[0])
@@ -1336,7 +1455,7 @@ func _plastic_ramp(r: Table.Ramp, i0: int, i1: int) -> void:
 	fm.metallic_specular = 0.6
 	var wm := fm.duplicate()
 	wm.albedo_color = Color(0.8, 0.92, 0.88, 0.42)
-	for pair in [[floor_st, fm], [wall_st, wm]]:
+	for pair in [[floor_st, part("ramp", fm)], [wall_st, part("ramp_side", wm)]]:
 		var mi := MeshInstance3D.new()
 		mi.mesh = pair[0].commit()
 		mi.material_override = pair[1]
@@ -1344,7 +1463,7 @@ func _plastic_ramp(r: Table.Ramp, i0: int, i1: int) -> void:
 		add_child(mi)
 	# rounded zinc lips on the walls; no posts (Guillaume, 2026-12-12: "no support for ramps")
 	for lip in lips:
-		tube(lip, 0.22, mat(Color("dfe3e6"), 0.35, 0.45))
+		tube(lip, 0.22, mat(LIP, 0.35, 0.45))
 
 
 const RING_R := 1.9          # a wire's end ring (Table.Ramp.ring): wide enough for the ball to drop through
@@ -1353,7 +1472,7 @@ const RING_R := 1.9          # a wire's end ring (Table.Ramp.ring): wide enough 
 ## A wireform: two rods under the ball and nothing else (Guillaume, 2026-12-12: "simplify the
 ## design: no support for ramps, only two rods for rails").
 func _wire_ramp(r: Table.Ramp, i0: int, i1: int) -> void:
-	var m := mat(Color("eef1f3"), 0.28, 0.55)
+	var m := mat(WIRE, 0.28, 0.55)
 	var rails := [[], []]
 	var ring := r.ring and i1 == r.pts.size() - 1
 	if ring:
@@ -1471,7 +1590,7 @@ func _kiosk() -> void:
 			prism(tri, 4.2, 4.5, mat(RED if k % 2 == 0 else CREAM, 0.6), espresso)
 		cyl(0.3, r * 0.75, 1.6, v3(c, 4.5), mat(RED, 0.6), 12, espresso)
 		cyl(0.35, 0.35, 0.5, v3(c, 6.1), mat(ZINC, 0.3, 0.7), 10, espresso)
-		label("JOURNAUX", c + Vector2(0, -r - 1.6), 0.7, GREEN_DARK, 0.0, 0.08, 800)
+		label("JOURNAUX", c + Vector2(0, -r - 1.6), 0.7, _look_colour("label", GREEN_DARK), 0.0, 0.08, 800)
 
 
 ## Coins and steam puffs, for la caisse's burst.
@@ -1898,7 +2017,7 @@ func _apron() -> void:
 			poly.append(Table.mirror(p) if right else p)
 		poly.append(Table.mirror(Vector2(sim.table.drain_x, -1.0)) if right else Vector2(sim.table.drain_x, -1.0))
 		poly.append(Table.mirror(Vector2(-0.1, -1.0)) if right else Vector2(-0.1, -1.0))
-		prism(poly, 0.0, 2.2, mat(Color("ddd2ba"), 0.8))
+		prism(poly, 0.0, 2.2, tops(mat(Color("ddd2ba"), 0.8)))
 		var line := []
 		var gate: Array = sim.table.kick_gate
 		for p in sim.table.corner:
@@ -1965,11 +2084,11 @@ func _inserts() -> void:
 	for i in 4:
 		var cx: float = (Table.LANE_GUIDES[i] + Table.LANE_GUIDES[i + 1]) * 0.5
 		insert("lane%d" % i, circle_poly(Vector2(cx, 110.4), 1.3, 20), AMBER)
-		label(Table.LANE_NAMES[i], Vector2(cx, 110.4), 1.7, GREEN_DARK, 0.0, 0.08, 800)
+		label(Table.LANE_NAMES[i], Vector2(cx, 110.4), 1.7, _look_colour("label", GREEN_DARK), 0.0, 0.08, 800)
 	for i in 4:
 		var p := Vector2(18.75 + i * 3.5, 51.6)
 		insert("mult%d" % i, circle_poly(p, 1.25, 20), AMBER)
-		label("%dX" % (i + 2), p, 0.95, GREEN_DARK, 0.0, 0.08, 800)
+		label("%dX" % (i + 2), p, 0.95, _look_colour("label", GREEN_DARK), 0.0, 0.08, 800)
 	var names := ["EXPRESS", "CROISSANT", "CRÈME", "ADDITION"]
 	for i in 4:
 		var p := Vector2(16.5 + i * 5.0, 27.0)
@@ -1987,7 +2106,7 @@ func _inserts() -> void:
 	for i in 3:
 		insert("lock%d" % i, circle_poly(Vector2(35.2 - i * 1.6, 77.8 - i * 2.4), 0.8, 16), GREEN)
 	insert("extra", circle_poly(Vector2(36.0, 86.2), 1.0, 16), AMBER)
-	label("EB", Vector2(36.0, 86.2), 0.75, GREEN_DARK, 0.0, 0.08, 800)
+	label("EB", Vector2(36.0, 86.2), 0.75, _look_colour("label", GREEN_DARK), 0.0, 0.08, 800)
 	insert("drops", arrow(Vector2(40.6, 67.2), -PI / 2, 2.0), AMBER)
 	for i in 3:
 		var sx: float = (Table.STANDUPS[i][0].x + Table.STANDUPS[i][1].x) * 0.5
@@ -2005,7 +2124,7 @@ func _gen_inserts() -> void:
 		for i in g.size() - 1:
 			var cx: float = (g[i] + g[i + 1]) * 0.5
 			insert("lane%d" % i, circle_poly(Vector2(cx, spec.lanes.y0 + 1.4), 1.3, 20), AMBER)
-			label(Table.LANE_NAMES[i + off], Vector2(cx, spec.lanes.y0 + 1.4), 1.7, GREEN_DARK, 0.0, 0.08, 800)
+			label(Looks.word(spec)[i + off], Vector2(cx, spec.lanes.y0 + 1.4), 1.7, _look_colour("lane_letters", GREEN_DARK), 0.0, 0.08, 800)
 	var ramps: Array = spec.get("ramps", [])
 	for i in ramps.size():
 		if ramps[i].get("fed", false):
@@ -2027,7 +2146,7 @@ func _gen_inserts() -> void:
 	for i in 4:
 		var p := Vector2(18.75 + i * 3.5, 31.4)
 		insert("mult%d" % i, circle_poly(p, 1.25, 20), AMBER)
-		label("%dX" % (i + 2), p, 0.95, GREEN_DARK, 0.0, 0.08, 800)
+		label("%dX" % (i + 2), p, 0.95, _look_colour("label", GREEN_DARK), 0.0, 0.08, 800)
 	insert("again", circle_poly(Vector2(24.0, 9.6), 1.6, 24), RED)
 	label("SHOOT\nAGAIN", Vector2(24.0, 9.6), 0.6, WHITE, 0.0, 0.08, 800)
 	insert("kickback", arrow(Vector2(2.2, _kick_y() + 1.0), 0.0, 1.4), AMBER)
@@ -2121,7 +2240,7 @@ func _process(delta: float) -> void:
 		bumper_mats[i].emission_energy_multiplier = 1.6 * f
 		bumper_skirts[i].position.y = -0.7 * f
 	for i in 2:
-		sling_mats[i].albedo_color = RED.lerp(Color("ffd28a"), sim.sling_flash[i] / 0.12)
+		sling_mats[i].albedo_color = (RED if look.is_empty() else TOP_TONE).lerp(Color("ffd28a"), sim.sling_flash[i] / 0.12)
 	# drop targets sink
 	for i in drop_nodes.size():
 		var target := -2.9 if sim.drops[i] else 0.0
@@ -2236,7 +2355,7 @@ class PlayfieldArt extends Node2D:
 			_draw_gen()
 			return
 		var W := Table.W
-		draw_rect(Rect2(Vector2.ZERO, Vector2(W, Table.L) * px), CREAM)
+		draw_rect(Rect2(Vector2.ZERO, Vector2(W, Table.L) * px), Stage.CREAM)
 		# café floor: soft checker tiles at the bottom
 		var tile := 3.0
 		for gx in int(W / tile) + 1:
@@ -2262,25 +2381,25 @@ class PlayfieldArt extends Node2D:
 			poly([Vector2(x0, 114.5), Vector2(x0 + 3.0, 114.5), Vector2(x0 + 3.0, 129.0), Vector2(x0, 129.0)], Color("e9a08f"))
 		for i in 18:
 			var cx := 1.5 + i * 3.0
-			disc(Vector2(cx, 114.5), 1.5, Color("e9a08f") if i % 2 == 0 else CREAM)
+			disc(Vector2(cx, 114.5), 1.5, Color("e9a08f") if i % 2 == 0 else Stage.CREAM)
 		# a marble café table in the middle with the name
 		disc(Vector2(24.0, 40.2), 7.4, Color("d9d3c4"))
-		disc(Vector2(24.0, 40.2), 7.05, PAPER)
-		text("ZINC", Vector2(24.0, 41.6), 3.5, GREEN, 900, 0.4)
-		text("CAFÉ · BAR · FLIPPER", Vector2(24.0, 37.8), 0.72, GREEN_DARK, 700, 0.12)
+		disc(Vector2(24.0, 40.2), 7.05, Stage.PAPER)
+		text("ZINC", Vector2(24.0, 41.6), 3.5, Stage.GREEN, 900, 0.4)
+		text("CAFÉ · BAR · FLIPPER", Vector2(24.0, 37.8), 0.72, Stage.GREEN_DARK, 700, 0.12)
 		# the steel bar top's lane up the middle
 		poly([Vector2(Table.WIRE_X0, Table.WIRE_Y0 - 3.0), Vector2(Table.WIRE_X1, Table.WIRE_Y0 - 3.0), Vector2(Table.WIRE_X1, Table.WIRE_Y1), Vector2(Table.WIRE_X0, Table.WIRE_Y1)], Color("dde2e4"))
-		text("LE ZINC", Vector2((Table.WIRE_X0 + Table.WIRE_X1) * 0.5, Table.WIRE_Y0 - 1.7), 0.75, GREEN_DARK, 800, 0.12)
+		text("LE ZINC", Vector2((Table.WIRE_X0 + Table.WIRE_X1) * 0.5, Table.WIRE_Y0 - 1.7), 0.75, Stage.GREEN_DARK, 800, 0.12)
 		# shot lanes painted in soft colours
 		poly([Vector2(0.0, 36.0), Vector2(Table.ORBIT_X, 36.0), Vector2(Table.ORBIT_X, 96.0), Vector2(0.0, 98.5)], Color("efe1c2"))
 		poly([Vector2(Table.RAMP_X0, 60.5), Vector2(Table.RAMP_X1, 60.5), Vector2(Table.RAMP_X1, 83.0), Vector2(Table.RAMP_X0, 83.0)], Color("cfe3d8"))
 		text("TICKET", Vector2(2.3, 84.0), 0.9, Color("b07a3c"), 800, 0.1)
-		text("LE", Vector2(9.25, 68.1), 0.8, GREEN_DARK, 800, 0.1)
-		text("COMPTOIR", Vector2(9.25, 66.9), 0.8, GREEN_DARK, 800, 0.05)
-		text("LA CAISSE", Vector2(37.2, 89.6), 1.0, RED, 800, 0.1)
+		text("LE", Vector2(9.25, 68.1), 0.8, Stage.GREEN_DARK, 800, 0.1)
+		text("COMPTOIR", Vector2(9.25, 66.9), 0.8, Stage.GREEN_DARK, 800, 0.05)
+		text("LA CAISSE", Vector2(37.2, 89.6), 1.0, Stage.RED, 800, 0.1)
 		text("CROISSANTS", Vector2(38.6, 76.4), 0.9, Color("b07a3c"), 800, 0.1)
-		text("COMMANDES", Vector2(24.0, 30.2), 0.9, RED, 800, 0.2)
-		text("BONUS", Vector2(24.0, 49.6), 0.8, GREEN_DARK, 800, 0.2)
+		text("COMMANDES", Vector2(24.0, 30.2), 0.9, Stage.RED, 800, 0.2)
+		text("BONUS", Vector2(24.0, 49.6), 0.8, Stage.GREEN_DARK, 800, 0.2)
 		text("KICKBACK", Vector2(2.3, 17.9), 0.5, Color("b07a3c"), 800, 0.0)
 		# shooter lane
 		poly([Vector2(Table.PLAY_W, 0), Vector2(W, 0), Vector2(W, 102), Vector2(Table.PLAY_W, 102)], Color("efe6d2"))
@@ -2289,7 +2408,7 @@ class PlayfieldArt extends Node2D:
 	## cups, the awning over the top lanes, the board's name on a café table, painted shot lanes.
 	func _draw_gen() -> void:
 		var W := Table.W
-		draw_rect(Rect2(Vector2.ZERO, Vector2(W, Table.L) * px), CREAM)
+		draw_rect(Rect2(Vector2.ZERO, Vector2(W, Table.L) * px), Stage.CREAM)
 		var tile := 3.0
 		for gx in int(W / tile) + 1:
 			for gy in 12:
@@ -2325,7 +2444,7 @@ class PlayfieldArt extends Node2D:
 			var x0 := i * 3.0
 			poly([Vector2(x0, y_awn), Vector2(x0 + 3.0, y_awn), Vector2(x0 + 3.0, 129.0), Vector2(x0, 129.0)], Color("e9a08f"))
 		for i in 18:
-			disc(Vector2(1.5 + i * 3.0, y_awn), 1.5, Color("e9a08f") if i % 2 == 0 else CREAM)
+			disc(Vector2(1.5 + i * 3.0, y_awn), 1.5, Color("e9a08f") if i % 2 == 0 else Stage.CREAM)
 		# the orbit lanes
 		for o in spec.get("orbits", []):
 			var gx: float = o.guide_x
@@ -2349,7 +2468,7 @@ class PlayfieldArt extends Node2D:
 			var a1 := c + d * 5.0
 			poly([a0 - p * hw, a0 + p * hw, a1 + p * hw, a1 - p * hw], Color("cfe3d8") if i == 0 else Color("dde2e4"))
 			if spec.get("labels", true):
-				text(ramps[i].get("name", names[i % 2]), c - d * 3.2, 0.72, GREEN_DARK, 800, 0.05)
+				text(ramps[i].get("name", names[i % 2]), c - d * 3.2, 0.72, Stage.GREEN_DARK, 800, 0.05)
 		# the shot lines: an arrow painted in front of each shot of the fan (like a 90s table's)
 		for ar in spec.get("arrows", []):
 			var ap := Vector2(ar.p[0], ar.p[1])
@@ -2363,20 +2482,20 @@ class PlayfieldArt extends Node2D:
 			var crated := false
 			for d in spec.get("digital", []):
 				crated = crated or d.kind == "crates"
-			text("LA CAVE" if crated else "LA CAISSE", sp + Vector2(0, 4.4 if crated else 2.8), 0.85, RED, 800, 0.1)
+			text("LA CAVE" if crated else "LA CAISSE", sp + Vector2(0, 4.4 if crated else 2.8), 0.85, Stage.RED, 800, 0.1)
 		# a marble café table with the board's name
 		var name: String = spec.get("name", "")
 		var tc := Vector2(24.0, 40.0)
 		disc(tc, 6.0, Color("d9d3c4"))
-		disc(tc, 5.65, PAPER)
+		disc(tc, 5.65, Stage.PAPER)
 		var words := name.to_upper().split(" ")
 		if words.size() >= 2:
-			text(words[0], tc + Vector2(0, 2.3), 1.0, GREEN_DARK, 800, 0.2)
-			text(" ".join(words.slice(1)), tc + Vector2(0, -0.4), 1.75, GREEN, 900, 0.12)
+			text(words[0], tc + Vector2(0, 2.3), 1.0, Stage.GREEN_DARK, 800, 0.2)
+			text(" ".join(words.slice(1)), tc + Vector2(0, -0.4), 1.75, Stage.GREEN, 900, 0.12)
 		else:
-			text(name.to_upper(), tc, 1.75, GREEN, 900, 0.12)
-		text("CAFÉ · BAR · FLIPPER", tc + Vector2(0, -3.3), 0.52, GREEN_DARK, 700, 0.08)
-		text("BONUS", Vector2(24.0, 29.0), 0.8, GREEN_DARK, 800, 0.2)
+			text(name.to_upper(), tc, 1.75, Stage.GREEN, 900, 0.12)
+		text("CAFÉ · BAR · FLIPPER", tc + Vector2(0, -3.3), 0.52, Stage.GREEN_DARK, 700, 0.08)
+		text("BONUS", Vector2(24.0, 29.0), 0.8, Stage.GREEN_DARK, 800, 0.2)
 		if spec.get("labels", true):
 			text("KICKBACK", Vector2(2.3, 17.9), 0.5, Color("b07a3c"), 800, 0.0)
 		poly([Vector2(Table.PLAY_W, 0), Vector2(W, 0), Vector2(W, 102), Vector2(Table.PLAY_W, 102)], Color("efe6d2"))

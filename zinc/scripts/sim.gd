@@ -1296,10 +1296,10 @@ func _on(kind: String, id: int, value: float) -> void:
 					lanes = [false, false, false, false]
 					if mult < 5:
 						mult += 1
-						say("CAFE", "BONUS X%d" % mult, 2.0)
+						say(Looks.word(table.spec), "BONUS X%d" % mult, 2.0)
 					else:
 						add_score(50000)
-						say("CAFE", _fmt(50000), 2.0)
+						say(Looks.word(table.spec), _fmt(50000), 2.0)
 					_event("cafe", mult)
 		"spinner":
 			var n := int(value)
