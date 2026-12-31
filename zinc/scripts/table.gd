@@ -174,6 +174,7 @@ class Seg:
 	var one_way := Vector2.ZERO   # if set: solid only from the side this normal points to
 	var along := -1.0      # a ramp's side wall: its distance along the ramp (only a ball near it there hits it)
 	var active := true
+	var front := Vector2.ZERO     # a target in a gate: a ball on its other side always knocks it down, so none stays shut in
 
 	func _init(a_: Vector2, b_: Vector2, r_: float, e_: float, kind_: String, id_: int = -1) -> void:
 		a = a_

@@ -1191,6 +1191,13 @@ def _bank(b, k):
         return
     half = int(k.get("count", 3)) * float(k.get("w", 3.2)) / 2
     al = perp(n)
+    if k.get("gate"):
+        # side by side across the way to the scoop, open behind: each one down is a way through
+        b.spec["banks"][-1]["gate"] = True
+        w = float(k.get("w", 3.2)) - 0.5
+        b.must(w >= BALL + 0.2, "Targets in a gate", f"{w:.1f} cm where one is down: a ball must pass")
+        b.solid("target", "drop gate", [sub(c, mul(al, half)), add(c, mul(al, half))], 0.25)
+        return
     a, e = sub(c, mul(al, half)), add(c, mul(al, half))
     apex = sub(c, mul(n, 1.2))
     b.solid("target", "drop bank", [a, apex, e, a], 0.3)

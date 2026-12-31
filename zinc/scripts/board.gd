@@ -170,7 +170,7 @@ static func build(t: Table, spec: Dictionary) -> void:
 		var count := int(bank.count)
 		var w: float = bank.w
 		var ids := range(id, id + count)
-		t.drop_groups.append({"ids": ids, "line": bank.get("line", false)})
+		t.drop_groups.append({"ids": ids, "line": bank.get("line", false) or bank.get("gate", false)})
 		if bank.get("line", false):
 			# one behind another down a lane, the first in front
 			for k in count:
@@ -182,7 +182,11 @@ static func build(t: Table, spec: Dictionary) -> void:
 		for k in count:
 			var a := c + along * (-half + k * w)
 			t.segs.append(Table.Seg.new(a, a + along * w, 0.25, 0.3, "drop", id))
+			if bank.get("gate", false):
+				t.segs[-1].front = n
 			id += 1
+		if bank.get("gate", false):
+			continue             # nothing behind it: the way to the scoop
 		# shallow behind a drop bank: a dropped target must not leave a pocket a ball can sit in
 		# when the bank comes back up (a bot game rattled there for 20 minutes)
 		_backing(t, c, n, half, 1.2)

@@ -202,6 +202,19 @@ const ALL := {
 			"wire": {"color": "f2e6bd", "rough": 0.25, "metal": 0.8},
 		},
 	},
+	# football: one ball on a mown pitch, white woodwork
+	"stade": {
+		"word": "GOAL",
+		"target": "fbfbf6",
+		"palette": {"cream": "5c9a55", "paper": "6daa65", "green": "fbfbf6", "green_dark": "eef4ea", "red": "ffd23f", "amber": "ffe680", "navy": "fbfbf6", "sand": "3a6b3a"},
+		"label": "fbfbf6", "lane_letters": "22312a", "sign": "eef4ea",
+		"caps": ["e4513f", "22312a"], "rings": ["fbfbf6", "fbfbf6", "fbfbf6"],
+		"floor": {"rough": 0.8, "spec": 0.12}, "tops": {"rough": 0.55, "spec": 0.22},
+		"mats": {
+			"wall": {"color": "dfe6da", "rough": 0.4, "spec": 0.4}, "cabinet": {"color": "3a6b3a"}, "wood": {"color": "dfe6da"}, "lip": {"color": "e8eee2", "rough": 0.4}, "drain": {"color": "22312a"},
+			"wire": {"color": "eef2ee", "rough": 0.25, "metal": 0.8},
+		},
+	},
 }
 
 ## Parts drawn the same on every board that has a look.

@@ -579,6 +579,62 @@ def manoir(spec):
     return a, tops("#5d8071", ink, "#1f332d", "#5d8071"), ((.86, .95, .9), (1.45, 1.52, 1.42), (.18, .25, .22), (.38, .48, .43))
 
 
+def football(cx, cy, r, turn):
+    """a football's dark patches and seams, as seen from the front: (patches, seams)"""
+    g = (1 + 5 ** .5) / 2
+    ico = [p for a in (1, -1) for b in (g, -g) for p in ((0, a, b), (a, b, 0), (b, 0, a))]
+    n = math.hypot(1, g)
+    ico = [tuple(c / n for c in p) for p in ico]
+    def rot(p):
+        x, y, z = p
+        for (i, t) in ((0, turn[0]), (1, turn[1]), (2, turn[2])):
+            c, s = math.cos(t), math.sin(t)
+            if i == 0: y, z = y * c - z * s, y * s + z * c
+            elif i == 1: x, z = x * c + z * s, -x * s + z * c
+            else: x, y = x * c - y * s, x * s + y * c
+        return x, y, z
+    ico = [rot(p) for p in ico]
+    near = lambda p, q: p is not q and math.dist(p, q) < 1.1
+    ball = lambda p, q, t: tuple(c / math.hypot(*w) for w in [[a + (b - a) * t for a, b in zip(p, q)]] for c in w)
+    flat = lambda p: (cx + r * p[0], cy + r * p[1])
+    def arc(p, q, k=8):
+        return [ball(p, q, i / k) for i in range(k + 1)]
+    patches, seams = [], []
+    for p in ico:
+        ring = [ball(p, q, 1 / 3) for q in ico if near(p, q)]
+        u = ring[0]
+        ex = [a - b * sum(c * d for c, d in zip(u, p)) for a, b in zip(u, p)]
+        ey = (p[1] * ex[2] - p[2] * ex[1], p[2] * ex[0] - p[0] * ex[2], p[0] * ex[1] - p[1] * ex[0])
+        ring.sort(key=lambda v: math.atan2(sum(a * b for a, b in zip(v, ey)), sum(a * b for a, b in zip(v, ex))))
+        edge = [w for a, b in zip(ring, ring[1:] + ring[:1]) for w in arc(a, b)[:-1]]
+        if any(w[2] > 0 for w in edge):      # the far part of a patch on the rim lies on the rim
+            rim = lambda w: w if w[2] > 0 else (w[0] / math.hypot(w[0], w[1]), w[1] / math.hypot(w[0], w[1]), 0)
+            patches.append(poly([flat(rim(w)) for w in edge]))
+        for q in ico:
+            if near(p, q) and p < q:
+                line = [w for w in arc(ball(p, q, 1 / 3), ball(p, q, 2 / 3)) if w[2] > 0]
+                if len(line) > 1: seams.append(poly([flat(w) for w in line], False))
+    return patches, seams
+
+
+def stade(spec):
+    """football: one ball on a mown pitch"""
+    a, ink, white, yellow = Art(), "#22312a", "#fbfbf6", "#ffd23f"
+    a.shape(rect(0, 0, W, H), "#5c9a55")
+    for k in range(0, 12, 2): a.shape(rect(0, k * 9.2, W, 9.2), "#64a35c")
+    cx, cy, r = 24, 57.6, 10.2
+    a.shape(disc(cx + .9, cy + 1.5, r), "#4a8346")
+    a.shape(disc(cx, cy, r), white)
+    a.defs.append(f'<clipPath id="ball"><path d="{disc(cx, cy, r)}"/></clipPath>')
+    clip = 'clip-path="url(#ball)"'
+    a.shape(f"M{cx - r},{cy - r}h{2 * r}v{2 * r}h{-2 * r}ZM{cx - r * 1.18},{cy - r * .2}a{r},{r} 0 1 0 {2 * r},0a{r},{r} 0 1 0 {-2 * r},0Z", "#dfe6dc", more=clip + ' fill-rule="evenodd"')
+    patches, seams = football(cx, cy, r * .985, (.42, .3, .2))
+    for d in seams: a.shape(d, "none", ink, .3, more=clip)
+    for d in patches: a.shape(d, ink, more=clip)
+    marks(a, spec, yellow, yellow, white, white, "#3a6b3a")
+    return a, tops("#3f7743", ink, "#3a6b3a", "#3f7743"), ((.82, .93, .98), (1.5, 1.55, 1.45), (.22, .32, .2), (.45, .55, .42))
+
+
 # ---------------------------------------------------------------- files
 
 def studio(path, top, box, horizon, floor, w=256, h=128):
@@ -616,7 +672,7 @@ const {chromium} = require('playwright'), fs = require('fs');
 })();
 """
 
-BOARDS = {f.__name__: f for f in (ensemble, carrefour, eventail, kiosque, relais, velodrome, swing, slalom, toucan, ballon, phare, voltige, aimant, vague, cobra, corsaire, chevalier, manoir)}
+BOARDS = {f.__name__: f for f in (ensemble, carrefour, eventail, kiosque, relais, velodrome, swing, slalom, toucan, ballon, phare, voltige, aimant, vague, cobra, corsaire, chevalier, manoir, stade)}
 
 
 def main(ids):
