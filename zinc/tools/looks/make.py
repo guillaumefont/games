@@ -635,6 +635,30 @@ def stade(spec):
     return a, tops("#3f7743", ink, "#3a6b3a", "#3f7743"), ((.82, .93, .98), (1.5, 1.55, 1.45), (.22, .32, .2), (.45, .55, .42))
 
 
+def escargot(spec):
+    """a snail crossing a terracotta tile"""
+    a, ink, cream, shell, leaf = Art(), "#4a2c26", "#fbf1de", "#f0c98f", "#8fbf6a"
+    a.shape(rect(0, 0, W, H), "#cf7a54")
+    put = "translate(1.6 9) scale(.9)"
+    snail = "M36.6,65.6C34.6,64.9 33.2,63.4 32.2,61.5L16.4,59.6C14.9,58.6 15.1,55.6 14.9,53.2C14.7,50.7 13.2,49.5 11.6,49.7C9.7,50 9,51.6 9.3,53.6C9.7,56.6 9.6,59.2 10.6,61.8C11.7,64.6 13.8,65.8 16.6,65.8Z"
+    a.shape("M36.6,66.3H16.6C13,66.3 11,64.8 10,62C18,64.6 28,65 36.6,66.3Z", "#b9633f", tf=put)
+    a.shape(snail, cream, tf=put)
+    for d in ("M10.6,50.3C10.2,48.4 9.2,46.9 8,45.8", "M12.4,49.9C12.6,48 13.2,46.4 14.2,45.1"): a.shape(d, "none", cream, .7, tf=put, more='stroke-linecap="round"')
+    for x, y in ((7.8, 45.5), (14.4, 44.8)): a.shape(disc(x, y, .75), ink, tf=put)
+    a.shape("M9.7,55.2C10.4,55.8 11.2,55.8 11.9,55.3", "none", ink, .3, tf=put, more='stroke-linecap="round"')
+    cx, cy, r = 24.4, 54.6, 8.8
+    a.shape(disc(cx, cy, r), shell, tf=put)
+    pts = []
+    for i in range(141):
+        t = i / 140
+        w = math.radians(100 + 360 * 2.6 * t)
+        k = r * (1 - t) ** .85 * .985
+        pts.append(f"{cx + k * math.cos(w):.2f},{cy + k * math.sin(w):.2f}")
+    a.shape("M" + "L".join(pts), "none", ink, .75, tf=put, more='stroke-linecap="round" stroke-linejoin="round"')
+    marks(a, spec, leaf, leaf, cream, cream, "#8a4a33")
+    return a, tops("#9c5238", ink, "#8a4a33", "#9c5238"), ((.98, .9, .82), (1.55, 1.48, 1.38), (.42, .26, .18), (.62, .46, .36))
+
+
 # ---------------------------------------------------------------- files
 
 def studio(path, top, box, horizon, floor, w=256, h=128):
@@ -672,7 +696,7 @@ const {chromium} = require('playwright'), fs = require('fs');
 })();
 """
 
-BOARDS = {f.__name__: f for f in (ensemble, carrefour, eventail, kiosque, relais, velodrome, swing, slalom, toucan, ballon, phare, voltige, aimant, vague, cobra, corsaire, chevalier, manoir, stade)}
+BOARDS = {f.__name__: f for f in (ensemble, carrefour, eventail, kiosque, relais, velodrome, swing, slalom, toucan, ballon, phare, voltige, aimant, vague, cobra, corsaire, chevalier, manoir, stade, escargot)}
 
 
 def main(ids):
