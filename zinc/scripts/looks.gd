@@ -97,6 +97,15 @@ const ALL := {
 		"floor": {"rough": 0.7, "spec": 0.16}, "tops": {"rough": 0.5, "spec": 0.25},
 		"mats": {"wall": {"color": "54798b", "rough": 0.5, "spec": 0.25}, "cabinet": {"color": "3d6275"}, "wood": {"color": "54798b"}, "lip": {"color": "ffffff", "rough": 0.5}, "drain": {"color": "233642"}},
 	},
+	"toucan": {
+		"word": "PALM",
+		"target": "fdf4e6",
+		"palette": {"cream": "e5c8b4", "paper": "fdf4e6", "green": "2f5d50", "green_dark": "24473d", "red": "e8743b", "amber": "ffd27a", "navy": "1d2c27", "sand": "c4a08a"},
+		"label": "24473d", "lane_letters": "24473d", "sign": "24473d",
+		"caps": ["e8743b", "fdf4e6"], "rings": ["fdf4e6", "e8743b", "fdf4e6"],
+		"floor": {"rough": 0.75, "spec": 0.14}, "tops": {"rough": 0.5, "spec": 0.25},
+		"mats": {"wall": {"color": "437565", "rough": 0.5, "spec": 0.25}, "cabinet": {"color": "2f5d50"}, "wood": {"color": "437565"}, "lip": {"color": "fffaf0", "rough": 0.5}, "drain": {"color": "1d2c27"}},
+	},
 }
 
 ## Parts drawn the same on every board that has a look.
