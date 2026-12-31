@@ -227,6 +227,18 @@ const ALL := {
 			"wire": {"color": "f4ece0", "rough": 0.25, "metal": 0.8},
 		},
 	},
+	"volcan": {
+		"word": "LAVA",
+		"target": "ff7f45",
+		"palette": {"cream": "433c42", "paper": "504850", "green": "f7ead6", "green_dark": "efdfc8", "red": "ff7f45", "amber": "ffd9a0", "navy": "f7ead6", "sand": "2b262b"},
+		"label": "f7ead6", "lane_letters": "3a2a2c", "sign": "efdfc8",
+		"caps": ["ff7f45", "f7ead6"], "rings": ["f7ead6", "f7ead6", "f7ead6"],
+		"floor": {"rough": 0.85, "spec": 0.1}, "tops": {"rough": 0.6, "spec": 0.2},
+		"mats": {
+			"wall": {"color": "e9dac4", "rough": 0.45, "spec": 0.35}, "cabinet": {"color": "2b262b"}, "wood": {"color": "e9dac4"}, "lip": {"color": "efe2ce", "rough": 0.45}, "drain": {"color": "1f1a1f"},
+			"wire": {"color": "e8e2dc", "rough": 0.25, "metal": 0.8},
+		},
+	},
 }
 
 ## Parts drawn the same on every board that has a look.

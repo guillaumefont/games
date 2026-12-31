@@ -659,6 +659,31 @@ def escargot(spec):
     return a, tops("#9c5238", ink, "#8a4a33", "#9c5238"), ((.98, .9, .82), (1.55, 1.48, 1.38), (.42, .26, .18), (.62, .46, .36))
 
 
+def volcan(spec):
+    """a volcano letting off steam"""
+    a, ink, cream, lava, rock = Art(), "#3a2a2c", "#f7ead6", "#ff7f45", "#7a5a58"
+    a.shape(rect(0, 0, W, H), "#433c42")
+    # steam: round puffs that drift to the right
+    for x, y, r in ((24.4, 51, 1.7), (26.2, 49.2, 2.2), (29, 48.6, 1.9), (31.2, 49.5, 1.2)): a.shape(disc(x, y, r), cream)
+    left = "M9.5,69.5C15,67.4 18.6,61.5 20.9,53.4"
+    a.shape(left + "Q24,55 27.1,53.4C29.4,61.5 33,67.4 38.5,69.5Z", rock)
+    a.shape("M27.1,53.4C29.4,61.5 33,67.4 38.5,69.5H29.5C27.6,65 26.2,60 25.4,54Z", "#634846")
+    # lava: over the lip and down in three tongues
+    a.shape("M20.9,53.4Q24,51.6 27.1,53.4C27.5,55 28,56.6 28.6,58.2A1,1 0 0 1 26.8,59C26.3,57.8 25.6,57.7 25.5,59L25.9,64.4A1.25,1.25 0 0 1 23.4,64.6L23,59.6C22.9,58.2 22,58.3 21.7,59.4L21,61.6A.95,.95 0 0 1 19.2,61C19.9,58.6 20.4,56 20.9,53.4Z", lava)
+    a.shape("M21.9,53.5Q24,52.5 26.1,53.5Q24,54.5 21.9,53.5Z", "#ffd9a0")
+    for x, y, r in ((19.6, 50.4, .6), (17.6, 53, .45)): a.shape(disc(x, y, r), lava)
+    marks(a, spec, lava, lava, cream, cream, "#2b262b")
+    # the cone on the board is a volcano too: rock, with lava down the sides of its crater
+    top, (sx, sy) = tops("#2f292f", ink, "#2b262b", "#2f292f"), spec["scoop"]["p"]
+    for b in spec["blocks"]:
+        if all(math.dist(p, (sx, sy)) < 13 for p in b["pts"]):
+            top.shape(poly([(x, H - y) for x, y in b["pts"]]), rock, rock, .8)
+            lip = sorted(b["pts"], key=lambda p: -p[1])[0]
+            near = min((p for p in b["pts"] if p[1] > sy - .8), key=lambda p: abs(p[0] - sx))
+            top.shape(poly([(near[0], H - near[1] + 2.4), (near[0], H - near[1]), (lip[0], H - lip[1] - .6), (lip[0] + (lip[0] - near[0]) * .9, H - lip[1] + .6), (lip[0] + (lip[0] - near[0]) * .2, H - lip[1] + 2.6)]), lava, lava, .5)
+    return a, top, ((.9, .84, .84), (1.55, 1.45, 1.35), (.24, .2, .22), (.5, .42, .42))
+
+
 # ---------------------------------------------------------------- files
 
 def studio(path, top, box, horizon, floor, w=256, h=128):
@@ -696,7 +721,7 @@ const {chromium} = require('playwright'), fs = require('fs');
 })();
 """
 
-BOARDS = {f.__name__: f for f in (ensemble, carrefour, eventail, kiosque, relais, velodrome, swing, slalom, toucan, ballon, phare, voltige, aimant, vague, cobra, corsaire, chevalier, manoir, stade, escargot)}
+BOARDS = {f.__name__: f for f in (ensemble, carrefour, eventail, kiosque, relais, velodrome, swing, slalom, toucan, ballon, phare, voltige, aimant, vague, cobra, corsaire, chevalier, manoir, stade, escargot, volcan)}
 
 
 def main(ids):
