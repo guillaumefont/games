@@ -1005,6 +1005,13 @@ def _ramp(b, rid, r, i):
         spec["narrow"] = [float(v) for v in r["narrow"]]   # ... or between these distances along it (cm)
     if back_tip:
         spec["two_way"] = True      # its far end is an entrance too (Sim: "ramp_back" sensor)
+        if r.get("far_mouth"):
+            # both ends look and work the same (L'AIMANT): walls and posts at the far mouth too
+            spec["far_mouth"] = True
+            od = norm(sub(path[-1], path[-3]))
+            for sd in (1, -1):
+                off_ = mul(perp(od), sd * spec["half"])
+                b.solid("wall", f"ramp {rid} mouth", [add(add(path[-1], mul(od, 3.0)), off_), add(sub(path[-1], mul(od, 5.0)), off_)], 0.4)
     if join:
         spec["draw_to"] = round(total_own / total, 4)     # the shared part is drawn by the other ramp
     spec["mouth_layers"] = "own"     # mouth walls on the floor and its own layer: other ramps pass over
@@ -1369,6 +1376,8 @@ def _crossings(b):
                 for j, p in enumerate(p1):
                     if j < 12:
                         continue   # its own mouth, on the floor
+                    if j > len(p1) - 13 and (b.d.get("ramps") or {}).get(n1[5:], {}).get("back_from"):
+                        continue   # a two-way ramp's far end is a mouth too
                     if j > len(p1) - 18 and name in ("inlane guide", "inlane wall", "sling"):
                         continue   # it sets the ball down inside its inlane
                     if any(dist(p, cp) < 14.0 for x, y, cp in b.chains if n1 in (x, y) and name.startswith(x if y == n1 else y)):

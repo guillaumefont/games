@@ -117,6 +117,8 @@ func _init() -> void:
 		for ri in spec.ramps.size():
 			if spec.ramps[ri].has("branch"):
 				_branch_rules(spec, ri)
+			if spec.ramps[ri].get("far_mouth", false):
+				_far_mouth_test(spec, ri)
 		if spec.has("deck"):
 			# the mezzanine: reached up the stairs, its bottles hit, and left down the stairs
 			for kind in ["deck", "bottle", "deck_drain"]:
@@ -190,6 +192,36 @@ func _lock_rules(spec: Dictionary) -> void:
 	for i in int(8.0 * Sim.HZ):
 		sim2.step()
 	check(sim2.ball_no == 2 and _stored(sim2) == 1, "after a drain the stored ball is still there (ball %d, %d stored)" % [sim2.ball_no, _stored(sim2)])
+
+
+## A ramp shot from both ends (`far_mouth`): up either mouth, the ball comes down the other, counts,
+## and rolls on to a flipper by itself, not between them.
+func _far_mouth_test(spec: Dictionary, ri: int) -> void:
+	var pts: Array = spec.ramps[ri].path
+	for from_far in [false, true]:
+		var sim := Sim.new(4, spec)
+		sim.step({"start": true})
+		var q: Array = pts.duplicate()
+		if from_far:
+			q.reverse()
+		var at := Vector2(q[0][0], q[0][1])
+		var into := (Vector2(q[2][0], q[2][1]) - at).normalized()
+		var b: Sim.Ball = sim.balls[0]
+		b.state = "play"
+		b.layer = 0
+		b.p = at - into * 5.0
+		b.v = into * 185.0
+		var made := false
+		var x := -1.0
+		for i in int(8.0 * Sim.HZ):
+			sim.step()
+			for e in sim.events:
+				made = made or (e[0] == "ramp" and e[1] == ri)
+			if made and b.layer == 0 and b.p.y < 17.5:
+				x = b.p.x
+				break
+		check(made, "the ramp counts from its %s mouth" % ("far" if from_far else "first"))
+		check(x > 15.0 and x < 33.0 and absf(x - 24.0) > 3.0, "and its ball rolls to a flipper (x %.1f)" % x)
 
 
 ## Targets one behind another down a lane (a bank's `line`): knocked down front to back they stay

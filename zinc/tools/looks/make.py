@@ -88,11 +88,16 @@ def marks(a, spec, shot, ring, inner, ink, lane):
     for r in spec.get("ramps", []):
         if r.get("fed") or r["mouth"][0] > 48:
             continue
-        (mx, my), (dx, dy), w = r["mouth"], r["dir"], r["half"] * .45
-        w = min(w, 1.3)
-        for t in (-3.5, -2.0):
-            a.shape(poly([(0, -.72), (w, .4), (w, 1.08), (0, -.04), (-w, 1.08), (-w, .4)]), shot,
-                    tf=f"translate({mx + dx * t:.2f},{H - my - dy * t:.2f}) rotate({math.degrees(math.atan2(dx, dy)):.1f})")
+        w = min(r["half"] * .45, 1.3)
+        ends = [(*r["mouth"], *r["dir"])]
+        if r.get("far_mouth"):      # a ramp shot from both ends
+            (x1, y1), (x0, y0) = r["path"][-1][:2], r["path"][-3][:2]
+            n = math.hypot(x0 - x1, y0 - y1)
+            ends.append((x1, y1, (x0 - x1) / n, (y0 - y1) / n))
+        for mx, my, dx, dy in ends:
+            for t in (-3.5, -2.0):
+                a.shape(poly([(0, -.72), (w, .4), (w, 1.08), (0, -.04), (-w, 1.08), (-w, .4)]), shot,
+                        tf=f"translate({mx + dx * t:.2f},{H - my - dy * t:.2f}) rotate({math.degrees(math.atan2(dx, dy)):.1f})")
     if "lanes" in spec:
         g = spec["lanes"]["guides"]
         for x0, x1 in zip(g, g[1:]):
@@ -427,6 +432,31 @@ def voltige(spec):
     return a, tops("#314670", red, "#4a628f", "#27375a"), ((1.0, .95, .9), (1.46, 1.4, 1.32), (.4, .34, .33), (.68, .58, .54))
 
 
+def aimant(spec):
+    """the magnet: one red horseshoe with its poles towards you, like the ramp above it"""
+    a, ink, red, paper = Art(), "#33393f", "#d6393a", "#fbfaf2"
+    a.shape(rect(0, 0, W, H), "#b9dccb")
+    a.shape(disc(24, 58.6, 15.2), "#d3ebdf")
+    t = math.radians(14)
+    def at(x, y): return 24 + x * math.cos(t) - y * math.sin(t), 57.6 + x * math.sin(t) + y * math.cos(t)
+    def put(pts, c): a.shape(poly([at(x, y) for x, y in pts]), c)
+    def shoe(ro, ri, foot, c):
+        q = np.linspace(math.pi, 2 * math.pi, 60)
+        put([(-ro, foot)] + [(ro * math.cos(g), ro * math.sin(g)) for g in q] + [(ro, foot), (ri, foot)]
+            + [(ri * math.cos(g), ri * math.sin(g)) for g in q[::-1]] + [(-ri, foot)], c)
+    shoe(8.0, 3.7, 8.4, red)
+    for m in (1, -1):
+        put([(m * 3.7, 5.2), (m * 8.0, 5.2), (m * 8.0, 8.4), (m * 3.7, 8.4)], paper)
+        # what it pulls: three short dashes under each pole
+        for x, k in ((3.9, .9), (5.85, 1.5), (7.8, .9)):
+            put([(m * x - .28, 9.6), (m * x + .28, 9.6), (m * x + .28, 9.6 + k), (m * x - .28, 9.6 + k)], ink)
+    # the light along its bow
+    q = np.linspace(math.radians(200), math.radians(262), 24)
+    put([(6.95 * math.cos(g), 6.95 * math.sin(g)) for g in q] + [(6.35 * math.cos(g), 6.35 * math.sin(g)) for g in q[::-1]], "#ee7a74")
+    marks(a, spec, red, red, paper, ink, "#9cc6b2")
+    return a, tops("#454c54", red, "#646d76", "#33393f"), ((.98, 1.0, .98), (1.42, 1.46, 1.42), (.33, .38, .36), (.55, .65, .6))
+
+
 # ---------------------------------------------------------------- files
 
 def studio(path, top, box, horizon, floor, w=256, h=128):
@@ -464,7 +494,7 @@ const {chromium} = require('playwright'), fs = require('fs');
 })();
 """
 
-BOARDS = {f.__name__: f for f in (ensemble, carrefour, eventail, kiosque, relais, velodrome, swing, slalom, toucan, ballon, phare, voltige)}
+BOARDS = {f.__name__: f for f in (ensemble, carrefour, eventail, kiosque, relais, velodrome, swing, slalom, toucan, ballon, phare, voltige, aimant)}
 
 
 def main(ids):

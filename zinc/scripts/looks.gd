@@ -133,6 +133,15 @@ const ALL := {
 		"floor": {"rough": 0.75, "spec": 0.14}, "tops": {"rough": 0.5, "spec": 0.25},
 		"mats": {"wall": {"color": "4a628f", "rough": 0.5, "spec": 0.25}, "cabinet": {"color": "314670"}, "wood": {"color": "4a628f"}, "lip": {"color": "fffaf0", "rough": 0.5}, "drain": {"color": "1f2c49"}},
 	},
+	"aimant": {
+		"word": "POLE",
+		"target": "fbfaf2",
+		"palette": {"cream": "b9dccb", "paper": "fbfaf2", "green": "454c54", "green_dark": "33393f", "red": "d6393a", "amber": "ffcf5c", "navy": "272c31", "sand": "97c0ac"},
+		"label": "33393f", "lane_letters": "33393f", "sign": "33393f",
+		"caps": ["d6393a", "fbfaf2"], "rings": ["fbfaf2", "d6393a", "fbfaf2"],
+		"floor": {"rough": 0.75, "spec": 0.14}, "tops": {"rough": 0.5, "spec": 0.25},
+		"mats": {"wall": {"color": "646d76", "rough": 0.5, "spec": 0.25}, "cabinet": {"color": "454c54"}, "wood": {"color": "646d76"}, "lip": {"color": "fffaf0", "rough": 0.5}, "drain": {"color": "272c31"}},
+	},
 }
 
 ## Parts drawn the same on every board that has a look.
