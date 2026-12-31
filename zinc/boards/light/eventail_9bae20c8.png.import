@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://ci5ja25nktilb"
-path="res://.godot/imported/eventail_d2502432.png-3c5fa5e36bf982a71e4200dd9d9b0f45.ctex"
+uid="uid://c0sy4xdksl4v2"
+path="res://.godot/imported/eventail_9bae20c8.png-b0844ddd32ed74fed136af280f25829a.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://boards/light/eventail_d2502432.png"
-dest_files=["res://.godot/imported/eventail_d2502432.png-3c5fa5e36bf982a71e4200dd9d9b0f45.ctex"]
+source_file="res://boards/light/eventail_9bae20c8.png"
+dest_files=["res://.godot/imported/eventail_9bae20c8.png-b0844ddd32ed74fed136af280f25829a.ctex"]
 
 [params]
 

@@ -1133,6 +1133,9 @@ def _pops(b, pops):
 def _top_lanes(b, ln):
     g = [float(x) for x in ln["guides"]]
     y0, y1 = float(ln["y"][0]), float(ln["y"][1])
+    # Guillaume, 2026-12-31: "when you have cafe switches, that there are four": with two the bonus
+    # came far too easily
+    b.must(len(g) == 5, "Four CAFE lanes", f"{len(g) - 1} top lanes (one per letter of CAFE: 4 lanes, 5 guides)")
     for i in range(len(g) - 1):
         b.must(g[i + 1] - g[i] - 2 * WALL_R >= LANE_MIN, "Top lane width", f"{g[i + 1] - g[i] - 0.7:.1f} cm")
     b.spec["lanes"] = {"guides": g, "y0": y0, "y1": y1}
