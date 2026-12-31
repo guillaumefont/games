@@ -727,7 +727,7 @@ func _hit_seg(b: Ball, s: Table.Seg) -> void:
 	if not s.active:
 		return
 	var ab := s.b - s.a
-	var tt := clampf((b.p - s.a).dot(ab) / ab.length_squared(), 0.0, 1.0)
+	var tt := clampf((b.p - s.a).dot(ab) / maxf(ab.length_squared(), 1e-6), 0.0, 1.0)
 	var q := s.a + ab * tt
 	var d := b.p - q
 	var dist := d.length()
