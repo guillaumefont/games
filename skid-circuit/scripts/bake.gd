@@ -84,7 +84,7 @@ void vertex() {
 	at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	up = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz).y;
 	// Clouds, and the trees' shade on what is low: the ground's, read a step toward the sun, clear of the thing's own
-	// shadow. Only cars and people cast live shadows (View3D._share_sun). The corners are enough for both.
+	// shadow. Nothing casts a live one (View3D._share_sun). The corners are enough for both.
 	lit = cloud_sun(at.xz) * mix(min(baked_sun(at.xz + sunward * 1.2), 1.0), 1.0, smoothstep(2.0, 4.5, at.y));
 }
 void fragment() {

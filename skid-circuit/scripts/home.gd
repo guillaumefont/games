@@ -170,7 +170,7 @@ func _build() -> void:
 	if carbon:
 		var hs := _hero_scale()
 		# in the mock-up the stripe spans 572 px of a 412 screen
-		_stripe.aim(_hero.get_center() + Vector2(0, 30.0 * hs), 150.0 * hs, deg_to_rad(-16.0), 572.0 * k if not wide else _hero.size.x * 1.2, _clip)
+		_stripe.aim(_hero.get_center() + Vector2(0, 30.0 * hs), 150.0 * hs, CarShadow.HOME_ROT, 572.0 * k if not wide else _hero.size.x * 1.2, _clip)
 	for i in rows.size():
 		var r := Row.new()
 		r.home = self
@@ -293,7 +293,7 @@ func _place_car() -> void:
 	var s := _hero_scale()
 	var hc := _hero.get_center()
 	if carbon:
-		_car_at = [hc, deg_to_rad(-16.0), 120.0 * s]
+		_car_at = [hc, CarShadow.HOME_ROT, 120.0 * s]
 	else:
 		_car_at = [hc + Vector2(15.0 * s, -30.0 * s), deg_to_rad(-14.0), 118.0 * s]
 
@@ -352,7 +352,6 @@ class Backdrop:
 class CarArt:
 	extends Control
 	var home: Home
-	const DROP := Vector2(-0.315, 0.495)  # the shadow on the stripe, metres
 	var _t := 0.0  # the way here from the garage, in step with the Stripe
 
 	func _process(dt: float) -> void:
@@ -361,10 +360,10 @@ class CarArt:
 			queue_redraw()
 
 	func now() -> Dictionary:
-		var p := {"model": home.model, "at": home._car_at[0], "rot": home._car_at[1], "px": home._car_at[2] / Garage.SPRITE_M.y, "drop": DROP}
+		var p := {"model": home.model, "at": home._car_at[0], "rot": home._car_at[1], "px": home._car_at[2] / Garage.SPRITE_M.y}
 		if not home.from.is_empty():
 			var u := pow(1.0 - _t, 3.0)
-			for k in ["at", "rot", "px", "drop"]:
+			for k in ["at", "rot", "px"]:
 				p[k] = lerp(p[k], home.from[k], u)
 		return p
 
@@ -372,7 +371,7 @@ class CarArt:
 		if home._car_at.is_empty():
 			return
 		var p := now()
-		Garage.draw_preview(self, p.at, p.px, home.model, home.paint, 0.0, p.rot, p.drop)
+		Garage.draw_preview(self, p.at, p.px, home.model, home.paint, p.rot)
 
 
 ## One mode: a full-width row. Dark: a thin rule, a big outlined number, the title (accent when it is

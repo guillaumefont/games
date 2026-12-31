@@ -1255,7 +1255,7 @@ class CarSprite:
 
 	func _draw() -> void:
 		var braking := car.drifting != 0 or car.throttle < 0.5
-		Garage.draw_car(self, car.model, car.color, car.steer, braking, Vector2(0.45, 0.6).rotated(-rotation), false, false)
+		Garage.draw_car(self, car.model, car.color, braking)
 		if car.is_player:
 			draw_colored_polygon(PackedVector2Array([Vector2(-0.7, -0.38), Vector2(-1.1, 0), Vector2(-0.7, 0.38), Vector2(-0.88, 0)]), Color.WHITE)
 
