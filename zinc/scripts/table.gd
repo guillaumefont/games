@@ -234,6 +234,7 @@ class Ramp:
 	var two_way := false    # its far end is an entrance too (Board: spec ramp two_way)
 	var top_half := -1.0    # narrows from half to this by its highest point, and stays so (-1: no)
 	var top_at := 0.0       # distance of its highest point
+	var narrow := Vector2(-1.0, -1.0)   # where it narrows to top_half (spec `narrow`, cm along it)
 	var fed := false        # starts inside a block, no mouth: only a branch puts a ball on it
 	var branch: Array[int] = []   # its far end hands the ball to these ramps in turn (a switch)
 	var branch_next := 0
@@ -251,7 +252,7 @@ class Ramp:
 		var h := half
 		if top_half > 0.0:
 			# Guillaume, 2026-12-18: ramp 1 keeps its width up the climb and narrows only near the top
-			h = lerpf(half, top_half, smoothstep(top_at * 0.55, top_at, d))
+			h = lerpf(half, top_half, smoothstep(narrow.x, narrow.y, d) if narrow.y > 0.0 else smoothstep(top_at * 0.55, top_at, d))
 		return lerpf(mouth_half, h, smoothstep(0.0, taper, d)) - 0.4 * smoothstep(l - 7.0, l - 2.0, d)
 
 
@@ -524,7 +525,7 @@ static func smooth(path: Array) -> Array[Vector3]:
 	return pts
 
 
-func _add_ramp(path: Array, half: float, mouth_half: float, wire: bool, taper: float = 7.0, two_way: bool = false, top_half: float = -1.0) -> Ramp:
+func _add_ramp(path: Array, half: float, mouth_half: float, wire: bool, taper: float = 7.0, two_way: bool = false, top_half: float = -1.0, narrow: Vector2 = Vector2(-1.0, -1.0)) -> Ramp:
 	var r := Ramp.new()
 	r.taper = taper
 	r.layer = ramps.size() + 1
@@ -543,6 +544,7 @@ func _add_ramp(path: Array, half: float, mouth_half: float, wire: bool, taper: f
 			top_z = r.pts[i].z
 			r.top_at = d
 	r.top_half = top_half
+	r.narrow = narrow
 	ramps.append(r)
 	# its side walls, on its own layer
 	for side in [-1.0, 1.0]:
