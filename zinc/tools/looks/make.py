@@ -684,6 +684,25 @@ def volcan(spec):
     return a, top, ((.9, .84, .84), (1.55, 1.45, 1.35), (.24, .2, .22), (.5, .42, .42))
 
 
+def papillon(spec):
+    """a butterfly with its wings open"""
+    a, ink, cream, yellow, coral = Art(), "#1f2a55", "#fbf4e4", "#ffc53d", "#ff8a5c"
+    a.shape(rect(0, 0, W, H), "#4866c0")
+    up = "M24,56.4C26,51 31,45.6 36.4,45.4C40.2,45.4 40.6,49.4 39,53C37.2,57 31,59.4 24.4,59Z"
+    low = "M24.4,58.6C29,58.8 34,60 35.2,62.8C36.4,66 33.6,69.6 30.4,69C27,68.2 24.8,63.4 24,60.4Z"
+    spot = "M27.4,55.2C29.2,51.8 32.4,48.8 35.4,48.4C37.6,48.4 37.4,50.8 36.4,52.8C35,55.2 31.4,56.6 27.4,55.2Z"
+    for tf in ("translate(3.6 11) scale(.85)", "translate(44.4 11) scale(-.85 .85)"):
+        a.shape(low, coral, tf=tf)
+        a.shape(up, yellow, tf=tf)
+        a.shape(spot, cream, tf=tf)
+        a.shape(disc(31, 64.6, 1.7), cream, tf=tf)
+        a.shape("M24.2,53.4C24.6,51 25.8,49.2 27.6,48.4", "none", ink, .45, tf=tf)
+        a.shape(disc(27.7, 48.3, .5), ink, tf=tf)
+    a.shape("M24,52.6C25.3,52.6 25.6,54 25.2,55.4C25.6,58.6 25,63 24,65.6C23,63 22.4,58.6 22.8,55.4C22.4,54 22.7,52.6 24,52.6Z", ink, tf="translate(3.6 11) scale(.85)")
+    marks(a, spec, yellow, yellow, cream, cream, "#2b3f86")
+    return a, tops("#30478f", ink, "#2b3f86", "#30478f"), ((.86, .9, 1), (1.5, 1.5, 1.48), (.22, .28, .5), (.42, .5, .72))
+
+
 # ---------------------------------------------------------------- files
 
 def studio(path, top, box, horizon, floor, w=256, h=128):
@@ -721,7 +740,7 @@ const {chromium} = require('playwright'), fs = require('fs');
 })();
 """
 
-BOARDS = {f.__name__: f for f in (ensemble, carrefour, eventail, kiosque, relais, velodrome, swing, slalom, toucan, ballon, phare, voltige, aimant, vague, cobra, corsaire, chevalier, manoir, stade, escargot, volcan)}
+BOARDS = {f.__name__: f for f in (ensemble, carrefour, eventail, kiosque, relais, velodrome, swing, slalom, toucan, ballon, phare, voltige, aimant, vague, cobra, corsaire, chevalier, manoir, stade, escargot, volcan, papillon)}
 
 
 def main(ids):
