@@ -561,6 +561,24 @@ def chevalier(spec):
     return a, tops("#8a98a3", ink, "#36424c", "#8a98a3"), ((.82, .88, .95), (1.45, 1.48, 1.52), (.2, .23, .27), (.42, .46, .5))
 
 
+def manoir(spec):
+    """a haunted house: one small ghost in front of the moon"""
+    a, ink, orange, white, moon, shade = Art(), "#1f2f2a", "#f08a3c", "#fbfaf2", "#f2dc9b", "#d5e2da"
+    a.shape(rect(0, 0, W, H), "#35524a")
+    a.shape(disc(29.4, 53.8, 8.9), moon)
+    for x, y, r in ((32.6, 49.6, 1.5), (34.6, 55.4, 1.0), (31.4, 59.4, .8)): a.shape(disc(x, y, r), "#e6cb82")
+    # the body: a sheet with a waving hem trailing to the left, and two stubby arms
+    a.shape("M22.6,47.4C28.4,47.4 31.2,51.6 31.4,57.2C32.6,57.6 34.2,57.2 35.4,56C36.6,55.2 37.4,56.6 36.8,58C35.6,60.4 33.6,61.8 31.5,62.2C31.4,65.2 30.6,67.6 28.8,69.6C27.8,70.8 26.6,70.4 26,69.2C25.2,67.8 24,67.8 23,69.4C21.8,71.4 20.2,71.6 19.2,70.2C18.2,68.8 17,69 15.6,70.4C13.8,72.2 11.4,72.6 9.4,71.6C12.4,70 13.8,66.6 13.9,62.4C11.8,62.4 9.8,61.2 8.8,59.2C8.2,57.8 9.2,56.6 10.4,57.4C11.6,58.2 12.8,58.4 14,58C13.8,51.8 16.8,47.4 22.6,47.4Z", white)
+    a.shape("M14,58C13.8,51.8 16.8,47.4 22.6,47.4C19,49.6 17.4,53.6 17.6,59.4C17.8,65 16.2,69.4 9.4,71.6C12.4,70 13.8,66.6 13.9,62.4C11.8,62.4 9.8,61.2 8.8,59.2C8.2,57.8 9.2,56.6 10.4,57.4C11.6,58.2 12.8,58.4 14,58Z", shade)
+    # the face
+    for x in (22.0, 27.4): a.shape(disc(x, 54.6, 1.15, 1.75), ink)
+    for x in (22.4, 27.8): a.shape(disc(x, 53.9, .38, .5), white)
+    a.shape(disc(24.9, 59.0, 1.25, 1.65), ink)
+    for x in (20.2, 29.3): a.shape(disc(x, 57.6, 1.15, .7), "#f6b98a")
+    marks(a, spec, orange, orange, white, "#eef3ea", "#1f332d")
+    return a, tops("#5d8071", ink, "#1f332d", "#5d8071"), ((.86, .95, .9), (1.45, 1.52, 1.42), (.18, .25, .22), (.38, .48, .43))
+
+
 # ---------------------------------------------------------------- files
 
 def studio(path, top, box, horizon, floor, w=256, h=128):
@@ -598,7 +616,7 @@ const {chromium} = require('playwright'), fs = require('fs');
 })();
 """
 
-BOARDS = {f.__name__: f for f in (ensemble, carrefour, eventail, kiosque, relais, velodrome, swing, slalom, toucan, ballon, phare, voltige, aimant, vague, cobra, corsaire, chevalier)}
+BOARDS = {f.__name__: f for f in (ensemble, carrefour, eventail, kiosque, relais, velodrome, swing, slalom, toucan, ballon, phare, voltige, aimant, vague, cobra, corsaire, chevalier, manoir)}
 
 
 def main(ids):
