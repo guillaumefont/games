@@ -143,7 +143,7 @@ void fragment() {
 	ROUGHNESS = 1.0;
 }
 
-// All of ALBEDO where the sun gets through, none in a live shadow: fragment() has done the rest.
+// All of ALBEDO where the sun gets through, none in a live shadow (circuits with no bake): fragment() has done the rest.
 void light() {
 	DIFFUSE_LIGHT += vec3(ATTENUATION);
 }

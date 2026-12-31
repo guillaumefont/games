@@ -238,8 +238,6 @@ static func accent_for(c: Color) -> Color:
 const SPRITE_M := Vector2(5.0, 2.5)  # metres covered by a car sprite (1200x600 px at 240 px/m)
 const SHADER := preload("res://shaders/car_paint.gdshader")
 
-## The transform the car is drawn under (identity on the track; scaled and turned in a menu).
-static var _base := Transform2D.IDENTITY
 static var _tex := {}
 
 
@@ -248,38 +246,6 @@ static func texture(model: int, mask := false) -> Texture2D:
 	var key := id + ("_mask" if mask else "")
 	if not _tex.has(key):
 		_tex[key] = load("res://cars/%s.png" % key)
-	return _tex[key]
-
-
-## A soft blurred shadow of the car's shape (black, the sprite's alpha blurred), padded by
-## SHADOW_PAD on every side. Made once per model.
-const SHADOW_PAD := 0.25  # of the sprite's size, each side
-static func shadow(model: int) -> Texture2D:
-	var key := "%d_shadow" % model
-	if not _tex.has(key):
-		var img := texture(model).get_image()
-		if img == null or img.is_empty():  # no renderer (headless tests)
-			_tex[key] = PlaceholderTexture2D.new()
-			return _tex[key]
-		if img.is_compressed():
-			img.decompress()
-		img.convert(Image.FORMAT_RGBA8)
-		var w := img.get_width() / 8
-		var h := img.get_height() / 8
-		img.resize(w, h, Image.INTERPOLATE_BILINEAR)
-		var pw := int(w * SHADOW_PAD)
-		var ph := int(h * SHADOW_PAD)
-		var out := Image.create(w + pw * 2, h + ph * 2, false, Image.FORMAT_RGBA8)
-		for y in h:
-			for x in w:
-				out.set_pixel(x + pw, y + ph, Color(0, 0, 0, img.get_pixel(x, y).a))
-		# blur: shrink and grow back twice
-		for k in 2:
-			var ow := out.get_width()
-			var oh := out.get_height()
-			out.resize(maxi(4, ow / 3), maxi(4, oh / 3), Image.INTERPOLATE_BILINEAR)
-			out.resize(ow, oh, Image.INTERPOLATE_CUBIC)
-		_tex[key] = ImageTexture.create_from_image(out)
 	return _tex[key]
 
 
@@ -293,31 +259,21 @@ static func _paint(ci: CanvasItem, model: int, col: Color) -> void:
 		ci.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	m.set_shader_parameter("mask", texture(model, true))
 	m.set_shader_parameter("paint", col)
+	m.set_shader_parameter("shadow_ink", CarShadow.INK)
 	m.set_shader_parameter("stripe_col", View3D.stripe_for(col) if View3D.LIVERY.has(MODELS[model].id) else col)
 
 
-## Draws one car, nose along +x. `shadow_dir`: the shadow's offset in car space.
-## `steer` is kept for callers; the rendered wheels point straight.
-## `clean`: the menu showroom's version (Guillaume, 2026-12-08: the car's "fine dark line" contour
-## did not match the clean page): the sprite without hairline edges, over one soft blurred shadow.
-static func draw_car(ci: CanvasItem, model: int, col: Color, _steer := 0.0, braking := false, shadow_dir := Vector2(0.45, 0.6), ghost := false, clean := false) -> void:
+## Draws one car, nose along +x, over its shadow (CarShadow). `ghost`: the car alone, as faint as `col`.
+static func draw_car(ci: CanvasItem, model: int, col: Color, braking := false, ghost := false) -> void:
 	_paint(ci, model, Color(col, 1.0))
 	var tex := texture(model)
 	var r := Rect2(-SPRITE_M / 2.0, SPRITE_M)
 	if ghost:
 		ci.draw_texture_rect(tex, r, false, Color(1, 1, 1, col.a))
 		return
-	if clean:
-		ci.draw_set_transform_matrix(_base * Transform2D(0.0, shadow_dir))
-		ci.draw_texture_rect(shadow(model), r.grow_individual(SPRITE_M.x * SHADOW_PAD, SPRITE_M.y * SHADOW_PAD, SPRITE_M.x * SHADOW_PAD, SPRITE_M.y * SHADOW_PAD), false, Color(0, 0, 0, 0.42))  # black: the paint shader multiplies by it
-		ci.draw_set_transform_matrix(_base)
-		ci.draw_texture_rect(tex, r, false)
-		return
-	# soft shadow: the car's own outline, black, in three widening layers
-	for k in 3:
-		ci.draw_set_transform_matrix(_base * Transform2D(0.0, Vector2.ONE * (1.0 + k * 0.035), 0.0, shadow_dir))
-		ci.draw_texture_rect(tex, r, false, Color(0, 0, 0, 0.16))
-	ci.draw_set_transform_matrix(_base)
+	var sh := CarShadow.menu_tex(MODELS[model].id)
+	if sh:
+		ci.draw_texture_rect(sh, Rect2(-CarShadow.MENU_M / 2.0, CarShadow.MENU_M), false, Color.BLACK)  # black: the paint shader's sign for a shadow
 	ci.draw_texture_rect(tex, r, false)
 	if braking:
 		for side in [-1.0, 1.0]:
@@ -325,20 +281,17 @@ static func draw_car(ci: CanvasItem, model: int, col: Color, _steer := 0.0, brak
 			ci.draw_circle(Vector2(-2.1, 0.6 * side), 0.16, Color(1, 0.3, 0.3, 0.8))
 
 
-## A car drawn in a menu: nose up, `px` pixels per metre, centred on `at`.
-const DROP := Vector2(0.05, 0.22)  # its shadow, metres: just below on screen
-static func draw_preview(ci: CanvasItem, at: Vector2, px: float, model: int, col: Color, steer := 0.0, rot := -PI / 2.0, drop := DROP) -> void:
-	_base = Transform2D(rot, Vector2.ONE * px, 0.0, at)
-	ci.draw_set_transform_matrix(_base)
-	draw_car(ci, model, col, steer, false, drop.rotated(-rot), false, true)
-	_base = Transform2D.IDENTITY
-	ci.draw_set_transform_matrix(_base)
+## A car drawn in a menu, `px` pixels per metre, centred on `at`, its nose turned `rot` from the right: between
+## the garage's 0 and the main menu's angle, the light stays where it is on the screen and the shadow turns under the car.
+static func draw_preview(ci: CanvasItem, at: Vector2, px: float, model: int, col: Color, rot := 0.0) -> void:
+	ci.draw_set_transform_matrix(Transform2D(rot, Vector2.ONE * px, 0.0, at))
+	draw_car(ci, model, col)
+	(ci.material as ShaderMaterial).set_shader_parameter("home", clampf(rot / CarShadow.HOME_ROT, 0.0, 1.0))
+	ci.draw_set_transform_matrix(Transform2D.IDENTITY)
 
 
 ## A small car in a menu tag: nose right, `px` pixels per metre, centred on `at`, no shadow.
 static func draw_icon(ci: CanvasItem, at: Vector2, px: float, model: int, col: Color) -> void:
-	_base = Transform2D(0.0, Vector2.ONE * px, 0.0, at)
-	ci.draw_set_transform_matrix(_base)
-	draw_car(ci, model, col, 0.0, false, Vector2.ZERO, true)
-	_base = Transform2D.IDENTITY
-	ci.draw_set_transform_matrix(_base)
+	ci.draw_set_transform_matrix(Transform2D(0.0, Vector2.ONE * px, 0.0, at))
+	draw_car(ci, model, col, false, true)
+	ci.draw_set_transform_matrix(Transform2D.IDENTITY)

@@ -149,7 +149,7 @@ physics, drafting, road dirt".
 - **Showroom car** (Guillaume, 2026-12-08: the car's "fine dark line" contour "doesn't match the clean
   aesthetics of the rest of the page", and the car "sits on the top of the screen"): menus draw
   `cars/<id>_show.png` (draw_cars.py's "clean" mode: no hairline edge strokes, a lighter edge roll-off)
-  over one soft blurred shadow (`Garage.shadow`), with a fading light pool and no drawn rim. The race keeps
+  over its shadow (now `CarShadow`, below), with a fading light pool and no drawn rim. The race keeps
   `cars/<id>.png`. The garage / car pick column fills the screen's height; spare room goes above the car and
   above the ratings, so car + name float mid-screen and the controls sit at the bottom.
 - **Car design, from scratch** (Guillaume, 2026-12-13: after a baked-lighting pass, PR 492, "There not good
@@ -580,7 +580,7 @@ supersedes the notes above on `design.py`, `shapes3d.py`, `car_shapes.gd`, `_sho
   (the shade: darker in the woods and at the foot of things, coloured by what is near) and `<theme>_kinds.png` (how open
   each corner of a tree or rock is, in the vertices' alpha). The sun is lower than before (`World.THEMES` `sun`) and
   warm (`Bake.SUNLIGHT`); at night the same shadows are the moon's, faint.
-  - Only cars and people cast live shadows, from the one sun (`View3D._share_sun`); what stands low takes the trees'
+  - Nothing casts a live shadow (cars and people: `CarShadow`, below); what stands low takes the trees'
     shade from the ground's bake (`lit` in `Bake.LAND`). **Never a second light with shadows**: the phones' renderer
     draws the whole scene once more for each, even what it doesn't light. Bridges, jumps and tunnels' floors are lit live, tinted to match (`Bake.sun_tint`).
   - **Changed a circuit, `Scenery`, a theme's colours or its sun? Bake again** (tools/light/bake.py's first lines say
@@ -623,8 +623,7 @@ supersedes the notes above on `design.py`, `shapes3d.py`, `car_shapes.gd`, `_sho
   does (`Bake.set_car`: the circuit's `shade`, `sunlight`, baked sun and sky, clouds), at each point where the sun's ray
   through it meets the ground, so tree shadows drape over the bodywork. Bright colours ease off instead of clipping to
   one flat tone; `VIVID` and `BRIGHT` calm the paint (night too); the shade is 15% lighter than the road's so a car
-  stands out. `View3D._contact_shadow` is the soft dark under a car, which floated in the trees' shade without it: one
-  quad a car. No extra light or shadow pass. Still matt. `tools/probe/car_light.gd` takes pictures.
+  stands out. No extra light or shadow pass. Still matt. `tools/probe/car_light.gd` takes pictures.
   At night (same day, after build 1585: "Don't see the car color change ... At night") a car stood lit as if by day:
   its own glow had the light map at its brightest all over it. The glow is lower (`Night.CAR_GLOW`) and the body is lit
   by the lamps and headlights from above (`NIGHT_LAMPS`) and by a blue moon (`MOON`) with the trees' baked shadows in it.
@@ -634,3 +633,18 @@ supersedes the notes above on `design.py`, `shapes3d.py`, `car_shapes.gd`, `_sho
   the fading flat car). Until `Intro.LEAVE_AT` the 3D car stands level (`Lean.rest`) and wears the flat picture's own
   colours (`menu_look`), and the flat car's shadow goes before the car does (`drop` in `car_paint.gdshader`); by
   `Intro.LIT_AT` the circuit's light has come over it. Changed the menu's car shader or pictures? Match `flat_col`.
+- **The cars' shadows are traced offline** (Guillaume, 2026-12-31: "Improve the car shadow, mainly in menu (should be
+  perfect) but also in game (with a performance tradeoff in mind)"; the menus' was the picture's outline shrunk and blown
+  back up, in steps; the races' came from a coarse live shadow map). `tools/cars/shadows.py` flattens each 3D model along
+  many rays of light and averages them into `cars/shadows/`: sharp at the tyres, softer the higher what casts it, light
+  under a wing, and the dark where the car hides the sky. `scripts/car_shadow.gd` has the light's angle and softness.
+  **Changed a model? Run it again** (`xvfb-run -a python3 tools/cars/shadows.py <id>`, ~4 s a car).
+  - Menus: one light, fixed on the screen (`CarShadow.LIGHT`). A picture holds the shadow at the main menu's angle and at
+    the garage's, and the car's turn between them fades from one to the other. Another angle needs its own picture.
+  - Races: one flat sheet a car (`CarShadow.sheet`), 25 ways round for the sun, two reads. It takes away only the sun
+    that reaches that spot (`left`), so in a tree's shade the two shadows meet without a darker patch; in a jump it stays
+    on the ground (`lay`). Every circuit's `sun` must stay near `CarShadow.THROW` metres a metre. People's are stamped
+    into one picture a group when the circuit is built. Cars no longer shade each other's bodies.
+  - The sun still has `shadow_enabled` with nothing to cast (`_share_sun`): the phones' renderer adds a plain sun before
+    gamma and one with shadows after it, so turning it off darkens every circuit.
+  - `tools/probe/menu_shadow.gd` and `tools/probe/car_shadow.gd` take pictures.

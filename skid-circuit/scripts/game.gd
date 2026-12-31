@@ -1369,7 +1369,7 @@ class Carousel:
 		if size.x <= 0.0:
 			return {}  # not laid out yet
 		var c: CarSlot = _cars[2]
-		return {"model": c.model, "at": c.global_position + c.size / 2.0, "rot": c.rot, "px": c.px, "drop": c.drop}
+		return {"model": c.model, "at": c.global_position + c.size / 2.0, "rot": c.rot, "px": c.px}
 
 	func _glide(start: float) -> void:
 		_glide_from = start
@@ -1390,14 +1390,12 @@ class Carousel:
 				var at := get_global_rect().get_center() + Vector2(d * slot(), 0.0)
 				var u := pow(1.0 - _enter_t, 3.0)  # what is left of the way in
 				c.rot = 0.0
-				c.drop = Garage.DROP
 				if i == 2 and drive_in:
 					at.x -= u * get_viewport_rect().size.x
 				elif i == 2 and not from.is_empty():
 					at = at.lerp(from.at, u)
 					c.rot = from.rot * u
 					c.px = lerpf(big, from.px, u)
-					c.drop = Garage.DROP.lerp(from.drop, u)
 				c.global_position = at - size / 2.0
 				c.modulate.a = 1.0 - smoothstep(0.75, 1.0, absf(d))  # off a phone's screen by then; on a wide one it fades
 			c.visible = absf(d) < 1.0
@@ -1543,13 +1541,12 @@ class CarSlot:
 	var paint := Color.WHITE
 	var px := 40.0
 	var rot := 0.0
-	var drop := Garage.DROP
 
 	func _ready() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	func _draw() -> void:
-		Garage.draw_preview(self, size / 2.0, px, model, paint, 0.0, rot, drop)
+		Garage.draw_preview(self, size / 2.0, px, model, paint, rot)
 
 
 ## A paint swatch: a slanted chip of the colour, ringed when chosen.

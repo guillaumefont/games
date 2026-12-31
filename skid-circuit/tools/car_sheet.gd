@@ -8,7 +8,7 @@ class One:
 	var paint := Color.WHITE
 
 	func _draw() -> void:
-		Garage.draw_preview(self, size / 2.0, size.y / 5.2, model, paint)
+		Garage.draw_preview(self, size / 2.0, size.y / 5.2, model, paint, -PI / 2.0)
 
 var _f := 0
 

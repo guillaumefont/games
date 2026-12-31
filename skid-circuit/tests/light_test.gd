@@ -22,6 +22,12 @@ func _initialize() -> void:
 	var noted = JSON.parse_string(FileAccess.get_file_as_string("res://tools/light/scenes.json"))
 	check(noted is Dictionary, "tools/light/scenes.json says what was baked")
 	scenes = noted if noted is Dictionary else {}
+	for m in Garage.MODELS:
+		if View3D.LIVERY.has(m.id):
+			check(CarShadow.menu_tex(m.id) != null and CarShadow.race_tex(m.id) != null, "%s has its shadows (tools/cars/shadows.py)" % m.id)
+	for th in World.THEMES:
+		if World.THEMES[th].has("sun"):
+			check(absf((World.THEMES[th].sun as Vector2).length() / CarShadow.THROW - 1.0) < 0.06, "%s: the cars' shadows were traced for a sun this low" % th)
 	g = load("res://scenes/main.tscn").instantiate()
 	root.add_child(g)
 

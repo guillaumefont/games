@@ -17,7 +17,6 @@ extends Node3D
 const FLAT_ONLY := 4  # visibility layer bit of the 2D nodes that are 3D here
 const WORLD_LAYER := 2  # World's own visibility layer: off the screen while 3D shows
 const DECK_LAYER := 8  # the raised road's surface: drawn into deck_vp, not on the ground
-const CARS_3D := 4  # the 3D layer of the cars and people, the only things that cast a live shadow where the light is baked
 const DECK_ROOM := 0.9  # the raised road's picture is drawn at this scale, to take in a little more than the screen
 const POST_H := 2.4
 # the sun: where shadows fall on the map per metre of height (World's 2D shadows), and the 3D light
@@ -46,7 +45,7 @@ var bake: Bake  # the circuit's baked light (null: none made for it, the sun doe
 var planted := 0  # Scenery._fingerprint of what stands here
 var _land_mat: Material
 var _built := false
-var _cars: Array = []  # [Sim.Car, Node3D, front wheels: Array[Node3D], Lean]
+var _cars: Array = []  # [Sim.Car, Node3D, front wheels: Array[Node3D], Lean, its shadow]
 var _race: Sim.Race
 var _clock := Vector2.ZERO  # the race's and the intro's time at the last frame
 var _crowd_mat: ShaderMaterial
@@ -119,6 +118,7 @@ func set_race(r: Sim.Race) -> void:
 	_car_race = r
 	for c in _cars:
 		c[1].queue_free()
+		c[4].queue_free()
 	_cars.clear()
 	if r == null:
 		return
@@ -130,11 +130,10 @@ func set_race(r: Sim.Race) -> void:
 				m.set_shader_parameter("night_on", 1.0)
 		for m: ShaderMaterial in node.get_meta("mats"):
 			Bake.set_car(m, world, bake)
-		for mi: MeshInstance3D in node.find_children("*", "MeshInstance3D", true, false):
-			mi.layers |= CARS_3D
-		node.add_child(_contact_shadow(node))
+		var shadow := CarShadow.sheet(Garage.MODELS[c.model].id, node, world, bake)
+		add_child(shadow)
 		add_child(node)
-		_cars.append([c, node, node.get_meta("front"), Lean.new(c, node.find_child("Body", true, false))])
+		_cars.append([c, node, node.get_meta("front"), Lean.new(c, node.find_child("Body", true, false)), shadow])
 	_clock = Vector2(r.time, 0.0)
 	# no real headlight at night: every car's beams are painted in the night's light map, which lights
 	# the ground and the cars it reaches (Guillaume, 2026-12-16: "The lighting from my headlights can
@@ -286,46 +285,13 @@ func _sync_cars(ct: Transform2D, view: Vector2) -> void:
 		# in the air it looms a little toward the camera, so a jump reads from above
 		var lift := c.z - _race.track.height(c.idx, c.x, c.y) if c.air and _race else 0.0
 		node.scale = Vector3.ONE * (1.0 + 0.07 * clampf(lift, 0.0, 4.0))
-		(node.get_node("Contact") as Node3D).visible = lift < 0.15
+		CarShadow.lay(e[4], node, c.h, lift)
 		if world.night:
 			for m: ShaderMaterial in node.get_meta("mats"):
 				m.set_shader_parameter("night_u", nu)
 				m.set_shader_parameter("night_v", nv)
 		for wn: Node3D in e[2]:
 			wn.rotation.y = -c.steer * 0.45
-
-
-## The soft dark under a car, where the sky's light can't get in: in the trees' shade there is no sun to cast its
-## shadow, and without this it floats. One small quad a car, sized to its wheels.
-var _contact_mat: ShaderMaterial
-
-
-func _contact_shadow(car: Node3D) -> MeshInstance3D:
-	if _contact_mat == null:
-		_contact_mat = ShaderMaterial.new()
-		_contact_mat.shader = Shader.new()
-		_contact_mat.shader.code = """
-shader_type spatial;
-render_mode unshaded, depth_draw_never, shadows_disabled;
-void fragment() {
-	vec2 q = max(abs(UV * 2.0 - 1.0) - vec2(0.62, 0.36), vec2(0.0)) / vec2(0.38, 0.64);
-	float a = 1.0 - smoothstep(0.0, 1.0, length(q));
-	ALBEDO = vec3(0.03, 0.02, 0.06);
-	ALPHA = a * 0.6;
-}
-"""
-	var reach := Vector2.ZERO
-	for w: Node3D in car.find_children("Wheel_*", "", true, false):
-		reach = reach.max(Vector2(absf(w.position.x), absf(w.position.z)))
-	var pm := PlaneMesh.new()
-	pm.size = Vector2(reach.x * 2.0 + 2.2, reach.y * 2.0 + 1.5)
-	var mi := MeshInstance3D.new()
-	mi.name = "Contact"
-	mi.mesh = pm
-	mi.material_override = _contact_mat
-	mi.position.y = 0.04
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	return mi
 
 
 ## A car's body on its springs (Guillaume, 2026-12-25: "now that we are full 3d the car could have some
@@ -429,6 +395,9 @@ func _build() -> void:
 	sun.look_at_from_position(Vector3.ZERO, d, Vector3.UP if absf(d.y) < 0.99 else Vector3.FORWARD)
 	add_child(sun)
 	bake = Bake.of(t.def)
+	# the live shadows' picture stays empty over a bake: as small and as cheap to read as it gets
+	RenderingServer.directional_shadow_atlas_set_size(256 if bake else 2048, true)
+	RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_HARD if bake else RenderingServer.SHADOW_QUALITY_SOFT_LOW)
 	_build_ground()
 	if bake and not night:
 		_share_sun(d)
@@ -459,11 +428,12 @@ func _tint_shade(shade: Color, throw: Vector2, compat: bool) -> void:
 	sun.light_energy = most * sqrt(1.0 + throw.length_squared())  # a low sun spreads over more ground
 
 
-## One sun for the ground and what stands on it: every sun with shadows has the phones' renderer draw the whole
-## scene once more, even what that sun doesn't light. The shade is baked (Bake), so only cars and people cast.
+## One sun for the ground and what stands on it, and it casts nothing live: the land's shade is baked (Bake), the cars'
+## and people's too (CarShadow). It still counts as a sun with shadows, of an empty layer: the phones' renderer adds
+## such a sun after gamma and a plain one before, and every colour here is made for the first.
 func _share_sun(d: Vector3) -> void:
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
-	sun.shadow_caster_mask = CARS_3D
+	sun.shadow_caster_mask = 0
 	# the ground takes its colours as they are: undo this sun's own colour, strength and slant there
 	var c := sun.light_color.srgb_to_linear() * sun.light_energy * absf(d.y)
 	var undo := Vector3(1.0 / c.r, 1.0 / c.g, 1.0 / c.b)
@@ -1260,8 +1230,13 @@ void fragment() {
 		var mi := MultiMeshInstance3D.new()
 		mi.multimesh = mm
 		mi.material_override = _crowd_mat
-		mi.layers |= CARS_3D  # they move: their shadows aren't baked either
 		add_child(mi)
+	if bake and not world.night:
+		var standing := PackedVector2Array()
+		for q in people:
+			if q[4] <= 0.5 or stand == null:
+				standing.append(q[0])
+		CarShadow.people(self, standing, world, bake)
 
 
 ## A tier's height in the grandstand: the back row is the highest.
