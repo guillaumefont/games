@@ -297,6 +297,31 @@ def slalom(spec):
     return a, tops("#3d6275", red, "#54798b", "#2f4858"), ((.88, .94, 1.0), (1.45, 1.45, 1.42), (.32, .34, .37), (.62, .66, .70))
 
 
+def toucan(spec):
+    """the jungle: one toucan on a perch, nothing else"""
+    a, ink, orange, paper, leaf = Art(), "#24332f", "#e8743b", "#fdf4e6", "#4f8573"
+    a.shape(rect(0, 0, W, H), "#e5c8b4")
+    a.shape(disc(24, 60.5, 15.8), "#efdacb")
+    def frond(x, y, ang, l, w):        # one pointed leaf
+        t = math.radians(ang); R = lambda u, v: (x + u * math.cos(t) - v * math.sin(t), y + u * math.sin(t) + v * math.cos(t))
+        s = np.linspace(0, 1, 16); b = [w * math.sin(math.pi * k ** .8) for k in s]
+        a.shape(poly([R(l * k, v) for k, v in zip(s, b)] + [R(l * k, -v) for k, v in zip(s[::-1], b[::-1])]), leaf)
+    for ang, l in ((-162, 7.6), (-128, 6.4), (164, 6.6)): frond(15.6, 70.6, ang, l, 1.15)
+    for ang, l in ((-24, 6.8), (12, 6.2)): frond(32.6, 70.4, ang, l, 1.1)
+    a.shape("M20.2,66.0L17.4,72.9Q18.8,74.0 20.5,73.0L23.6,67.6Z", ink)                                                # tail
+    a.shape("M12.6,70.2Q24,69.2 35.6,70.0L35.6,71.3Q24,70.6 12.6,71.6Z", "#8a5a44")                                  # perch
+    a.shape("M20.4,47.2C15.6,48.0 14.8,53.0 15.8,58.0C16.6,64.0 18.6,69.6 23.0,69.8C27.6,69.8 28.6,64.6 28.0,60.0C27.6,57.0 27.0,55.0 26.6,52.4C26.0,48.6 23.6,46.6 20.4,47.2Z", ink)
+    a.shape("M25.9,50.6C27.4,55.4 28.0,59.2 25.6,60.6C22.6,62.0 19.8,59.0 20.0,55.2C20.2,52.0 22.6,50.2 25.9,50.6Z", paper)      # bib
+    a.shape("M24.2,48.4C29.6,45.6 36.6,47.4 38.2,54.6C38.6,56.6 37.8,58.2 36.6,58.4C35.6,55.6 31.4,54.6 25.6,55.0C24.2,53.0 23.8,50.4 24.2,48.4Z", orange)
+    a.shape("M36.2,50.0C37.4,51.4 38.0,53.0 38.2,54.6C38.6,56.6 37.8,58.2 36.6,58.4C36.0,56.8 34.8,55.9 33.4,55.4C34.8,54.0 35.8,52.2 36.2,50.0Z", ink)
+    a.shape("M24.6,51.9C28.6,51.0 32.4,51.4 35.2,53.4", "none", "#c9562a", .28)
+    a.shape(disc(21.9, 51.4, 1.75), orange); a.shape(disc(21.9, 51.4, 1.05), paper); a.shape(disc(22.0, 51.4, .72), ink)
+    a.shape("M17.2,56.4C16.8,61.6 18.2,66.4 21.4,68.0C20.6,63.6 19.6,59.6 17.2,56.4Z", "#3a4d47")                          # wing
+    for x in (22.4, 24.6): a.shape(rect(x, 69.4, 1.1, 1.7), orange)
+    marks(a, spec, orange, orange, paper, ink, "#d3b19b")
+    return a, tops("#2f5d50", orange, "#437565", "#24473d"), ((1.0, .94, .88), (1.48, 1.42, 1.34), (.36, .31, .28), (.66, .54, .47))
+
+
 # ---------------------------------------------------------------- files
 
 def studio(path, top, box, horizon, floor, w=256, h=128):
@@ -334,7 +359,7 @@ const {chromium} = require('playwright'), fs = require('fs');
 })();
 """
 
-BOARDS = {f.__name__: f for f in (ensemble, carrefour, eventail, kiosque, relais, velodrome, swing, slalom)}
+BOARDS = {f.__name__: f for f in (ensemble, carrefour, eventail, kiosque, relais, velodrome, swing, slalom, toucan)}
 
 
 def main(ids):
