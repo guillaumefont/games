@@ -72,6 +72,7 @@ const ALL := {
 	# the cycling track: one racing bike on celeste
 	"velodrome": {
 		"word": "TOUR",
+		"target": "f7f3e6",
 		"palette": {"cream": "a9d6cd", "paper": "f7f3e6", "green": "5c2436", "green_dark": "74344a", "red": "e2604a", "amber": "ffc95c", "navy": "4a1c2c", "sand": "7fb5ab"},
 		"label": "5c2436", "lane_letters": "5c2436", "sign": "74344a",
 		"caps": ["e2604a", "f7f3e6"], "rings": ["f7f3e6", "e2604a", "f7f3e6"],
@@ -80,11 +81,21 @@ const ALL := {
 	},
 	"swing": {
 		"word": "JAZZ",
+		"target": "fbf1da",
 		"palette": {"cream": "ddb268", "paper": "fbf1da", "green": "2b3648", "green_dark": "2b3648", "red": "c4452d", "amber": "ffdf8a", "navy": "1f2836", "sand": "b98d42"},
 		"label": "2b3648", "lane_letters": "2b3648", "sign": "2b3648",
 		"caps": ["c4452d", "fbf1da"], "rings": ["fbf1da", "c4452d", "fbf1da"],
 		"floor": {"rough": 0.75, "spec": 0.14}, "tops": {"rough": 0.5, "spec": 0.25},
 		"mats": {"wall": {"color": "3d4a60", "rough": 0.5, "spec": 0.25}, "cabinet": {"color": "2b3648"}, "wood": {"color": "3d4a60"}, "lip": {"color": "fffaf0", "rough": 0.5}, "drain": {"color": "1f2836"}},
+	},
+	"slalom": {
+		"word": "ALPE",
+		"target": "fbfaf5",
+		"palette": {"cream": "cfdde4", "paper": "fbfaf5", "green": "3d6275", "green_dark": "2f4858", "red": "d8453a", "amber": "ffd98a", "navy": "233642", "sand": "9db5c0"},
+		"label": "2f4858", "lane_letters": "2f4858", "sign": "2f4858",
+		"caps": ["d8453a", "fbfaf5"], "rings": ["fbfaf5", "d8453a", "fbfaf5"],
+		"floor": {"rough": 0.7, "spec": 0.16}, "tops": {"rough": 0.5, "spec": 0.25},
+		"mats": {"wall": {"color": "54798b", "rough": 0.5, "spec": 0.25}, "cabinet": {"color": "3d6275"}, "wood": {"color": "54798b"}, "lip": {"color": "ffffff", "rough": 0.5}, "drain": {"color": "233642"}},
 	},
 }
 

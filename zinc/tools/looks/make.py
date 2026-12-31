@@ -267,6 +267,36 @@ def swing(spec):
     return a, tops("#2b3648", red, "#3d4a60", "#2b3648"), ((1.0, .93, .80), (1.5, 1.42, 1.28), (.36, .31, .24), (.62, .52, .36))
 
 
+def slalom(spec):
+    """the ski slope: one red cable car in front of a mountain, nothing else"""
+    a, ink, red, paper, snow = Art(), "#2f4858", "#d8453a", "#fbfaf5", "#eef3f5"
+    a.shape(rect(0, 0, W, H), "#cfdde4")
+    cx, cy, r = 24, 60.5, 15.6
+    a.shape(disc(cx, cy, r), "#b4cbd6")
+    ring = lambda x: cy + math.sqrt(max(0, r * r - (x - cx) ** 2))       # the disc's lower edge
+    def range_(pts, fill):       # a ridge line, closed along the disc's lower edge
+        x0, x1 = pts[0][0], pts[-1][0]
+        a.shape(poly(list(pts) + [(x, ring(x)) for x in np.linspace(x1, x0, 60)]), fill)
+    edge = lambda y: math.sqrt(r * r - (y - cy) ** 2)
+    range_([(cx - edge(63), 63), (13.2, 58.6), (16.4, 61.2), (25.5, 49.6), (30.2, 55.8), (32.0, 54.6), (cx + edge(62), 62)], "#83a7b7")
+    a.shape(poly([(25.5, 49.6), (21.2, 55.1), (22.9, 54.6), (23.9, 56.6), (25.4, 54.9), (27.0, 57.0), (28.2, 55.0), (29.6, 55.0)]), paper)
+    range_([(cx - edge(69), 69), (17, 66.4), (25, 69.4), (32, 67.0), (cx + edge(68.4), 68.4)], snow)
+    for x, y, h in ((12.7, 70.2, 3.6), (15.0, 71.2, 2.8), (33.6, 70.4, 3.8), (35.7, 69.8, 2.7)):       # firs
+        for k in range(3): a.shape(poly([(x, y - h + k * h * .24), (x - h * (.17 + .07 * k), y - h * .52 + k * h * .26), (x + h * (.17 + .07 * k), y - h * .52 + k * h * .26)]), ink)
+    # the cabin: rounded box, window band, hanger
+    def rr(x, y, w, h, r, n=12):
+        return [(ox + r * math.cos(math.radians(d + 90 * k / n)), oy + r * math.sin(math.radians(d + 90 * k / n)))
+                for ox, oy, d in ((x + w - r, y + r, 270), (x + w - r, y + h - r, 0), (x + r, y + h - r, 90), (x + r, y + r, 180)) for k in range(n + 1)]
+    kx, ky = 21.4, 57.2
+    a.shape(poly([(kx, ky + .4), (kx, ky - 4.4), (kx + 1.5, ky - 6.2)], False), "none", ink, .6)
+    a.shape(poly(rr(kx + .3, ky - 7.0, 2.6, 1.2, .5)), ink)
+    a.shape(poly(rr(kx - 4.6, ky, 9.2, 9.0, 2.6)), red)
+    a.shape(poly(rr(kx - 3.7, ky + 1.7, 3.4, 3.5, .7)), paper); a.shape(poly(rr(kx + .3, ky + 1.7, 3.4, 3.5, .7)), paper)
+    a.shape(poly(rr(kx - 4.6, ky + 6.2, 9.2, .55, .1)), paper)
+    marks(a, spec, red, red, paper, ink, "#bccdd6")
+    return a, tops("#3d6275", red, "#54798b", "#2f4858"), ((.88, .94, 1.0), (1.45, 1.45, 1.42), (.32, .34, .37), (.62, .66, .70))
+
+
 # ---------------------------------------------------------------- files
 
 def studio(path, top, box, horizon, floor, w=256, h=128):
@@ -304,7 +334,7 @@ const {chromium} = require('playwright'), fs = require('fs');
 })();
 """
 
-BOARDS = {f.__name__: f for f in (ensemble, carrefour, eventail, kiosque, relais, velodrome, swing)}
+BOARDS = {f.__name__: f for f in (ensemble, carrefour, eventail, kiosque, relais, velodrome, swing, slalom)}
 
 
 def main(ids):
