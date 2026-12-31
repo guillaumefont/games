@@ -350,6 +350,38 @@ def ballon(spec):
     return a, tops("#4b4680", red, "#625c9c", "#3a3560"), ((.95, .93, 1.0), (1.46, 1.42, 1.42), (.34, .32, .38), (.62, .58, .68))
 
 
+def phare(spec):
+    """the harbour: one lighthouse on its rock"""
+    a, ink, red, paper = Art(), "#24454f", "#d2483a", "#fdf8ea"
+    a.shape(rect(0, 0, W, H), "#efdfa2")
+    a.shape(disc(24, 60.5, 15.8), "#f7ecc4")
+    cx, y0, y1, w0, w1 = 24.0, 50.6, 68.6, 2.35, 3.6       # the tower: gallery to foot, half widths
+    half = lambda y: w0 + (w1 - w0) * ((y - y0) / (y1 - y0)) ** 1.35
+    n = 5
+    for k in range(n):
+        a_, b_ = y0 + (y1 - y0) * k / n, y0 + (y1 - y0) * (k + 1) / n
+        ys = np.linspace(a_, b_, 14)
+        a.shape(poly([(cx - half(y), y) for y in ys] + [(cx + half(y), y) for y in ys[::-1]]), red if k % 2 == 0 else paper)
+    # the gallery, the lantern and its cap
+    a.shape(rect(cx - 3.3, y0 - .8, 6.6, .9), ink)
+    a.shape(rect(cx - 1.75, y0 - 4.4, 3.5, 3.7), "#ffcf5c")
+    for x in (-1.75, -.12, 1.5): a.shape(rect(cx + x, y0 - 4.4, .25, 3.7), ink)
+    a.shape(f"M{cx - 2.4},{y0 - 4.3}Q{cx - 1.9},{y0 - 6.9} {cx},{y0 - 7.1}Q{cx + 1.9},{y0 - 6.9} {cx + 2.4},{y0 - 4.3}Z", red)
+    a.shape(disc(cx, y0 - 7.4, .45), ink)
+    a.shape(f"M{cx - .75},{y1}v-2.2a.75,.75 0 0 1 1.5,0v2.2Z", ink)
+    # the rock, and two waves at its foot
+    a.shape(poly([(cx - 8.2, 72.2), (cx - 6.6, 69.8), (cx - 4.6, 69.3), (cx - 3.9, 68.4), (cx + 4.1, 68.4), (cx + 5.4, 69.7), (cx + 7.3, 70.2), (cx + 8.6, 72.2)]), ink)
+    def wave(y, x0, m, c):
+        d = f"M{x0},{y}" + "".join("q1.1,1.5 2.2,0" for _ in range(m)) + f"v1.0" + "".join("q-1.1,1.5 -2.2,0" for _ in range(m)) + "Z"
+        a.shape(d, c)
+    wave(71.8, cx - 9.9, 9, "#4f93a0")
+    # a gull either side of the lantern
+    for x, y, k in ((13.9, 55.4, 1.0), (33.6, 52.6, .8)):
+        a.shape(f"M{x - 2.1 * k},{y - .5 * k}q{1.2 * k},{-1.2 * k} {2.1 * k},{.5 * k}q{.9 * k},{-1.7 * k} {2.1 * k},{-.5 * k}", "none", ink, .3)
+    marks(a, spec, red, red, paper, ink, "#d9c67f")
+    return a, tops("#2f6270", red, "#417d8c", "#24454f"), ((1.0, .97, .88), (1.46, 1.42, 1.3), (.38, .38, .32), (.66, .64, .54))
+
+
 # ---------------------------------------------------------------- files
 
 def studio(path, top, box, horizon, floor, w=256, h=128):
@@ -387,7 +419,7 @@ const {chromium} = require('playwright'), fs = require('fs');
 })();
 """
 
-BOARDS = {f.__name__: f for f in (ensemble, carrefour, eventail, kiosque, relais, velodrome, swing, slalom, toucan, ballon)}
+BOARDS = {f.__name__: f for f in (ensemble, carrefour, eventail, kiosque, relais, velodrome, swing, slalom, toucan, ballon, phare)}
 
 
 def main(ids):

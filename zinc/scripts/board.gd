@@ -11,7 +11,8 @@ extends RefCounted
 ##   scoop:    {p: [x, y], kick: [vx, vy], light: [x, y] (optional: where its insert sits)}
 ##   lock:     {slots: [[x, y]...], z}  balls sunk in the scoop are stored there, the last one
 ##             releases them all (multiball)
-##   banks:    [{c: [x, y], n: [x, y], count, w}]   drop targets, facing n
+##   banks:    [{c: [x, y], n: [x, y], count, w}]   drop targets, facing n (line: true, gap: one behind another
+##             down a lane, c the first; they stay down until the scoop behind them takes a ball)
 ##   standups: [{c: [x, y], n: [x, y], w}]
 ##   bumpers:  [[x, y]...]
 ##   lanes:    {guides: [x...], y0, y1}
@@ -167,6 +168,15 @@ static func build(t: Table, spec: Dictionary) -> void:
 		var along := n.orthogonal()
 		var count := int(bank.count)
 		var w: float = bank.w
+		var ids := range(id, id + count)
+		t.drop_groups.append({"ids": ids, "line": bank.get("line", false)})
+		if bank.get("line", false):
+			# one behind another down a lane, the first in front
+			for k in count:
+				var m := c - n * float(bank.gap) * k
+				t.segs.append(Table.Seg.new(m - along * w * 0.5, m + along * w * 0.5, 0.25, 0.3, "drop", id))
+				id += 1
+			continue
 		var half := count * w * 0.5
 		for k in count:
 			var a := c + along * (-half + k * w)

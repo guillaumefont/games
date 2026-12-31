@@ -108,6 +108,8 @@ func _init() -> void:
 			if spec.has("toggles"):
 				check(events.get("toggle", 0) > 0, "flaps swing (%d)" % events.get("toggle", 0))
 		_target_rules(spec)
+		if spec.get("banks", []).any(func(k): return k.get("line", false)):
+			_line_test(spec)
 		if spec.has("disc"):
 			_disc_rules(spec)
 		if spec.has("small_loop"):
@@ -125,6 +127,13 @@ func _init() -> void:
 
 ## Sink a ball in the scoop: the free ball in play.
 func _sink(sim: Sim) -> void:
+	# through a guarded lane the ball only gets there once its targets are down
+	for g in sim.table.drop_groups:
+		if g.line:
+			for sg in sim.table.segs:
+				if sg.kind == "drop" and sg.id in g.ids:
+					sg.active = false
+					sim.drops[sg.id] = true
 	for b in sim.balls:
 		if b.state == "play":
 			b.p = sim.table.scoop
@@ -144,15 +153,15 @@ func _stored(sim: Sim) -> int:
 	return n
 
 
-## The ball lock (spec.lock): two balls stored, the third lets all three out; stored balls stay
-## for the next ball after a drain.
+## The ball lock (spec.lock): one ball stored per place but the last, which lets them all out;
+## stored balls stay for the next ball after a drain.
 func _lock_rules(spec: Dictionary) -> void:
+	var places: int = spec.lock.slots.size()
 	var sim := Sim.new(7, spec)
 	sim.step({"start": true})
-	_sink(sim)
-	check(_stored(sim) == 1 and sim.balls_live() == 1, "1st ball stored, a new one served")
-	_sink(sim)
-	check(_stored(sim) == 2 and sim.balls_live() == 1, "2nd ball stored")
+	for k in places - 1:
+		_sink(sim)
+		check(_stored(sim) == k + 1 and sim.balls_live() == 1, "ball %d stored, a new one served" % (k + 1))
 	if spec.lock.get("vertical", false):
 		for i in int(1.0 * Sim.HZ):
 			sim.step()
@@ -169,7 +178,7 @@ func _lock_rules(spec: Dictionary) -> void:
 		for e in sim.events:
 			if e[0] == "eject":
 				out += 1
-	check(sim.multiball and _stored(sim) == 0 and out == 3, "3rd ball: all three come out of the scoop, multiball (%d ejects)" % out)
+	check(sim.multiball and _stored(sim) == 0 and out == places, "ball %d: they all come out of the scoop, multiball (%d ejects)" % [places, out])
 	var sim2 := Sim.new(8, spec)
 	sim2.step({"start": true})
 	sim2.ball_save = 0.0
@@ -181,6 +190,43 @@ func _lock_rules(spec: Dictionary) -> void:
 	for i in int(8.0 * Sim.HZ):
 		sim2.step()
 	check(sim2.ball_no == 2 and _stored(sim2) == 1, "after a drain the stored ball is still there (ball %d, %d stored)" % [sim2.ball_no, _stored(sim2)])
+
+
+## Targets one behind another down a lane (a bank's `line`): knocked down front to back they stay
+## down, from ball to ball too, until the scoop behind them has taken a ball; then they come back up.
+func _line_test(spec: Dictionary) -> void:
+	var sim := Sim.new(9, spec)
+	sim.step({"start": true})
+	var ids: Array = []
+	for g in sim.table.drop_groups:
+		if g.line:
+			ids = g.ids
+	var mid := {}
+	for sg in sim.table.segs:
+		if sg.kind == "drop" and sg.id in ids:
+			mid[sg.id] = (sg.a + sg.b) * 0.5
+	var into: Vector2 = (mid[ids[-1]] - mid[ids[0]]).normalized()
+	var b: Sim.Ball = sim.balls[0]
+	var order := []
+	for k in ids.size():
+		b.p = mid[ids[0]] - into * 2.5
+		b.v = into * 220.0
+		b.layer = 0
+		for i in 30:
+			sim.step()
+			for e in sim.events:
+				if e[0] == "drop" and e[1] in ids:
+					order.append(e[1])
+			if order.size() > k:
+				break
+	check(order == ids, "the guarded lane falls front to back, one hit each %s" % [order])
+	var down := func(): return ids.filter(func(i): return sim.drops[i]).size()
+	sim._new_ball(true)
+	check(down.call() == ids.size(), "it stays open for the next ball")
+	_sink(sim)
+	for i in int(3.0 * Sim.HZ):
+		sim.step()
+	check(down.call() == 0, "once the scoop has taken a ball its targets come back up")
 
 
 ## Every standup counts a square hit on its face (a bank's own body once stood in front of its
