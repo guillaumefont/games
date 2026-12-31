@@ -507,6 +507,36 @@ def cobra(spec):
     return a, tops("#7d5a86", teal, "#4a2f50", "#7d5a86"), ((.9, .8, .92), (1.52, 1.42, 1.4), (.26, .19, .28), (.5, .4, .5))
 
 
+def corsaire(spec):
+    """pirates: one skull under a three-cornered hat, an eye patch, a gold tooth and an earring"""
+    a, ink, gold, bone, shade = Art(), "#2a2130", "#eab64f", "#f7ebd6", "#dcc7ab"
+    a.shape(rect(0, 0, W, H), "#86303b")
+    cx = 24
+    a.body.append(f'<g transform="translate({cx},61) scale(.9) translate({-cx},-59)">')
+    a.shape(disc(cx + 6.4, 65.6, 1.25), "none", gold, .5)
+    # the skull: jaw first, then the cranium over it
+    a.shape(f"M{cx - 4.3},63.5V69.4Q{cx - 4.3},71.9 {cx - 1.9},71.9H{cx + 1.9}Q{cx + 4.3},71.9 {cx + 4.3},69.4V63.5Z", shade)
+    a.shape(f"M{cx - 7.5},58.6C{cx - 7.5},52.5 {cx - 4},49.6 {cx},49.6S{cx + 7.5},52.5 {cx + 7.5},58.6C{cx + 7.5},61.6 {cx + 7.1},63.6 {cx + 5.6},64.9C{cx + 4.6},65.8 {cx + 4.5},66.4 {cx + 4.3},67.6Q{cx},68.9 {cx - 4.3},67.6C{cx - 4.5},66.4 {cx - 4.6},65.8 {cx - 5.6},64.9C{cx - 7.1},63.6 {cx - 7.5},61.6 {cx - 7.5},58.6Z", bone)
+    # eye, patch and its strap, nose
+    a.shape(disc(cx + 3.35, 61.2, 1.75, 1.95), ink)
+    a.shape(f"M{cx - 7.45},60.6L{cx + 5.6},55.2L{cx + 6.3},56L{cx - 7.2},61.8Z", ink)
+    a.shape(f"M{cx - 5.5},59.7Q{cx - 3.4},58.5 {cx - 1.2},58.2Q{cx - .9},63.6 {cx - 3.3},63.8Q{cx - 5.6},63.6 {cx - 5.5},59.7Z", ink)
+    a.shape(f"M{cx},62.7C{cx + .5},63.2 {cx + 1.1},64.3 {cx + .9},65Q{cx + .5},65.4 {cx},64.9Q{cx - .5},65.4 {cx - .9},65C{cx - 1.1},64.3 {cx - .5},63.2 {cx},62.7Z", ink)
+    # teeth: two rows, one of them gold
+    for row, y, h in ((0, 67.0, 1.75), (1, 69.0, 1.5)):
+        for k in range(4):
+            a.shape(f"M{cx - 3.2 + 1.62 * k},{y}h1.45v{h - .45}q0,.45 -.45,.45h-.55q-.45,0 -.45,-.45Z", gold if (row, k) == (0, 2) else "#fffaf0")
+    a.shape(rect(cx - 3.4, 68.72, 6.8, .3), ink)
+    # the hat, its gold braid and a coin on the front
+    a.shape(f"M{cx - 13.6},51.2C{cx - 10.6},57 {cx - 5},58.4 {cx},58.4S{cx + 10.6},57 {cx + 13.6},51.2C{cx + 11},50.9 {cx + 8.6},49.6 {cx + 7.2},47.2C{cx + 5.6},44.3 {cx + 3.2},42.6 {cx},42.6S{cx - 5.6},44.3 {cx - 7.2},47.2C{cx - 8.6},49.6 {cx - 11},50.9 {cx - 13.6},51.2Z", ink)
+    a.shape(f"M{cx - 12.4},52.1C{cx - 9.6},56.2 {cx - 4.8},57.3 {cx},57.3S{cx + 9.6},56.2 {cx + 12.4},52.1", "none", gold, .55)
+    a.shape(disc(cx, 50.4, 2.15), gold)
+    a.shape(disc(cx, 50.4, 1.55), "#f6d27e")
+    a.body.append("</g>")
+    marks(a, spec, gold, gold, bone, bone, "#5d1f2a")
+    return a, tops("#a9603f", ink, "#4f1b25", "#a9603f"), ((.92, .8, .78), (1.55, 1.42, 1.3), (.3, .18, .18), (.55, .4, .38))
+
+
 # ---------------------------------------------------------------- files
 
 def studio(path, top, box, horizon, floor, w=256, h=128):
@@ -544,7 +574,7 @@ const {chromium} = require('playwright'), fs = require('fs');
 })();
 """
 
-BOARDS = {f.__name__: f for f in (ensemble, carrefour, eventail, kiosque, relais, velodrome, swing, slalom, toucan, ballon, phare, voltige, aimant, vague, cobra)}
+BOARDS = {f.__name__: f for f in (ensemble, carrefour, eventail, kiosque, relais, velodrome, swing, slalom, toucan, ballon, phare, voltige, aimant, vague, cobra, corsaire)}
 
 
 def main(ids):
