@@ -370,7 +370,13 @@ func _process(_d: float) -> bool:
 		g._on_action("car", ["drift", "pinering", g.garage_view])
 	check(g.state == "race" and g.drift != null and g.race.cars.size() == 1, "drift: alone on the circuit")
 	var credits0 := Garage.credits()
+	# the same drive every time, thinking on this core: the test runs far faster than the clock, so answers from
+	# another core come late, and about one drive in three went off the road and ended on 0
+	g._auto_rival = Drift.make_rival(3, 7)
+	var was_aside := Drift.aside
+	Drift.aside = false
 	run_until(g, func(): return g.state == "results", 400.0)
+	Drift.aside = was_aside
 	check(g.state == "results" and g.drift.score > 0, "drift: two laps scored %d points (%s)" % [g.drift.score, Garage.MODELS[g.player.model].id])
 	check(Save.drift_best("pinering") == g.drift.score and Garage.credits() >= credits0 + g.drift.score / 10, "drift: best score saved, credits paid")
 	g._on_action("restart", null)
