@@ -115,6 +115,15 @@ const ALL := {
 		"floor": {"rough": 0.75, "spec": 0.14}, "tops": {"rough": 0.5, "spec": 0.25},
 		"mats": {"wall": {"color": "625c9c", "rough": 0.5, "spec": 0.25}, "cabinet": {"color": "4b4680"}, "wood": {"color": "625c9c"}, "lip": {"color": "fffaf5", "rough": 0.5}, "drain": {"color": "2a2648"}},
 	},
+	"phare": {
+		"word": "PORT",
+		"target": "fdf8ea",
+		"palette": {"cream": "efdfa2", "paper": "fdf8ea", "green": "2f6270", "green_dark": "24454f", "red": "d2483a", "amber": "ffcf5c", "navy": "1c363f", "sand": "cdb974"},
+		"label": "24454f", "lane_letters": "24454f", "sign": "24454f",
+		"caps": ["d2483a", "fdf8ea"], "rings": ["fdf8ea", "d2483a", "fdf8ea"],
+		"floor": {"rough": 0.75, "spec": 0.14}, "tops": {"rough": 0.5, "spec": 0.25},
+		"mats": {"wall": {"color": "417d8c", "rough": 0.5, "spec": 0.25}, "cabinet": {"color": "2f6270"}, "wood": {"color": "417d8c"}, "lip": {"color": "fffaf0", "rough": 0.5}, "drain": {"color": "1c363f"}},
+	},
 }
 
 ## Parts drawn the same on every board that has a look.

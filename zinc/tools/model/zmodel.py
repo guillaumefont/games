@@ -1171,6 +1171,17 @@ def _bank(b, k):
     c = cell(k["at"])
     n = norm(cell(k["facing"]))
     b.spec.setdefault("banks", []).append({"c": list(c), "n": list(n), "count": int(k.get("count", 3)), "w": float(k.get("w", 3.2))})
+    if k.get("flush"):
+        b.spec["banks"][-1]["flush"] = True   # a block stands right behind the row: no housing of its own to draw
+    if k.get("line"):
+        # one behind another down a lane: each one knocked down opens the way to the next
+        cnt, w, gap = int(k.get("count", 3)), float(k.get("w", 3.2)), float(k.get("gap", 3.2))
+        b.spec["banks"][-1].update({"line": True, "gap": gap})
+        b.must(gap - 0.6 < BALL - 0.02, "Targets in line", f"{gap - 0.6:.1f} cm between two of them: a ball could sit there when they come back up")
+        s = mul(perp(n), w / 2)
+        q = sub(c, mul(n, gap * (cnt - 1)))
+        b.solid("target", "drop line", [add(c, s), sub(c, s), sub(q, s), add(q, s), add(c, s)], 0.25)
+        return
     half = int(k.get("count", 3)) * float(k.get("w", 3.2)) / 2
     al = perp(n)
     a, e = sub(c, mul(al, half)), add(c, mul(al, half))

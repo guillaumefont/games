@@ -1267,8 +1267,13 @@ func _targets() -> void:
 			if gen:
 				n.rotation.y = (s.b - s.a).angle() - PI / 2.0
 			var l := (s.b - s.a).length()
-			box(Vector3(0.7, 2.8, l), Vector3(0, 1.4, 0), mat(CROISSANT, 0.7), 0.0, n)
-			box(Vector3(0.1, 1.2, l * 0.6), Vector3(-0.38, 1.6, 0), mat(WHITE, 0.7), 0.0, n)
+			if gen:
+				# in the board's own target colours, a hair apart so a row reads as separate targets
+				var tc := _target_colours()
+				box(Vector3(0.6, 2.4, l - 0.35), Vector3(0, 1.2, 0), mat(tc[s.id % tc.size()], 0.7), 0.0, n)
+			else:
+				box(Vector3(0.7, 2.8, l), Vector3(0, 1.4, 0), mat(CROISSANT, 0.7), 0.0, n)
+				box(Vector3(0.1, 1.2, l * 0.6), Vector3(-0.38, 1.6, 0), mat(WHITE, 0.7), 0.0, n)
 		elif s.kind == "standup":
 			var n := Node3D.new()
 			n.position = v3((s.a + s.b) * 0.5)
@@ -1341,6 +1346,8 @@ func _deck() -> void:
 ## A generated board's target backs (wood, pointed behind the faces) and its saucer.
 func _gen_targets() -> void:
 	for t in sim.table.spec.get("banks", []) + sim.table.spec.get("standups", []):
+		if t.get("line", false) or t.get("flush", false):
+			continue             # one behind another in a lane, or a block's own face right behind them
 		var c := Board.v2(t.c)
 		var n := Board.v2(t.n).normalized()
 		var along := n.orthogonal()
@@ -1968,7 +1975,7 @@ func _targets_fly() -> void:
 		_was_lit = sim.standups.duplicate()
 	for i in mini(drop_nodes.size(), sim.drops.size()):
 		if sim.drops[i] and not _was_down[i]:
-			_fly_off(drop_nodes[i].global_position, CROISSANT)
+			_fly_off(drop_nodes[i].global_position, _target_colours()[i % _target_colours().size()] if gen else CROISSANT)
 	for i in mini(standup_nodes.size(), sim.standups.size()):
 		if sim.standups[i] and not _was_lit[i]:
 			_fly_off(standup_nodes[i].global_position, _target_colours()[i % 3])

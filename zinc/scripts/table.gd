@@ -295,6 +295,7 @@ var crate_goal := 3
 var stages: Array = []         # [{name, sub, what, goal}]: the board changes as each goal is met
 var stage_segs: Array = []     # [seg, lo, hi, style, poly]: solid only in stages lo..hi (1-based);
                                # poly: the closed outline the seg belongs to (or empty)
+var drop_groups: Array = []    # [{ids, line}]: the drop targets of each bank (a described board's; line: one behind another down a lane)
 var toggles: Array = []        # [{pivot, len, a, b, segs: [seg A, seg B], on, start}]: diverter flaps
 var square_corner := false     # top right corner squared off (Board "corner": "square")
 var upper := {}                # a flipper on the playfield in some stages: {pivot, right, len, rest, up, lo, hi}

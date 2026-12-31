@@ -145,6 +145,7 @@ var mult := 1
 var lanes := [false, false, false, false]
 var lane_n := 4                  # how many top lanes this board has (ENSEMBLE: 3)
 var drops := [false, false, false]
+var line_used := false       # the scoop behind a guarded lane took a ball: its targets come back up
 var standups := [false, false, false]
 var bottles := []              # the mezzanine's bottles hit this round
 var kickback := true
@@ -358,8 +359,11 @@ func _new_ball(next: bool) -> void:
 		ball_no += 1
 	mult = 1
 	lanes = [false, false, false, false]
-	drops = _blank("drop")
-	_raise_drops()
+	if drops.size() != _blank("drop").size() or not next:
+		drops = _blank("drop")
+		line_used = false
+	# a guarded lane keeps what is already knocked down from ball to ball
+	_raise_drops(range(drops.size()).filter(func(i): return not next or _line_of(i).is_empty()))
 	standups = _blank("standup")
 	if not crates_up:
 		_set_crates(true)       # blown crates stack up again; progress towards a blast carries on
@@ -500,6 +504,7 @@ func step(input: Dictionary = {}) -> void:
 		sling_flash[i] = maxf(0.0, sling_flash[i] - dt)
 	kick_flash = maxf(0.0, kick_flash - dt)
 	kick_flash_r = maxf(0.0, kick_flash_r - dt)
+	_line_rules()
 	_rules(dt)
 
 
@@ -1017,6 +1022,7 @@ func _special(b: Ball, dt: float) -> void:
 			else:
 				b.still = 0.0
 			if table.has_scoop and b.layer == 0 and b.p.distance_to(table.scoop) < Table.SCOOP_R and b.v.length() < Table.SCOOP_MAX_SPEED:
+				line_used = true
 				if not table.lock_slots.is_empty() and not multiball:
 					_lock_ball(b)
 					return
@@ -1181,10 +1187,49 @@ func _blank(kind: String) -> Array:
 	return out
 
 
-func _raise_drops() -> void:
+## Puts drop targets back up (all of them, or the ones given).
+func _raise_drops(ids: Array = range(drops.size())) -> void:
 	for s in table.segs:
-		if s.kind == "drop":
+		if s.kind == "drop" and s.id in ids:
 			s.active = true
+			drops[s.id] = false
+
+
+## The targets of the same bank, knocked down together (Le Zinc: all of them).
+func _bank_of(id: int) -> Array:
+	for g in table.drop_groups:
+		if id in g.ids:
+			return g.ids
+	return range(drops.size())
+
+
+func _line_of(id: int) -> Dictionary:
+	for g in table.drop_groups:
+		if g.line and id in g.ids:
+			return g
+	return {}
+
+
+## Targets one behind another down a lane, the scoop at its end (a bank's `line`): once the scoop
+## has taken a ball they come back up, never over a ball and never during multiball.
+func _line_rules() -> void:
+	if not line_used or multiball:
+		return
+	for g in table.drop_groups:
+		if not g.line:
+			continue
+		var front := Vector2.INF
+		for s in table.segs:
+			if s.kind == "drop" and s.id == g.ids[0]:
+				front = (s.a + s.b) * 0.5
+		for b in balls:
+			if b.state == "held" or (b.state == "locked" and b.hold >= 0.0):
+				return
+			if b.state == "play" and b.layer == 0 and b.p.distance_to(Geometry2D.get_closest_point_to_segment(b.p, front, table.scoop)) < 4.0:
+				return
+		_raise_drops(g.ids)
+		_event("line_up", 0)
+	line_used = false
 
 
 func _nudge(dir: Vector2) -> void:
@@ -1401,11 +1446,19 @@ func _on(kind: String, id: int, value: float) -> void:
 			drops[id] = true
 			_order_progress("drop", 1)
 			_crate_progress("drop")
-			if drops.all(func(x): return x):
+			var line := _line_of(id)
+			if not line.is_empty():
+				# the last one of a guarded lane: the scoop behind them is open until it takes a ball
+				if line.ids.all(func(i): return drops[i]):
+					add_score(SCORES.bank)
+					_count("line")
+					say("THE WAY IS OPEN", "LOCK THE BALL" if not multiball else _fmt(SCORES.bank), 2.0)
+					_event("line", 0)
+					_crate_progress("bank")
+			elif _bank_of(id).all(func(i): return drops[i]):
 				add_score(SCORES.bank)
 				_count("bank")
-				drops = _blank("drop")
-				_raise_drops()
+				_raise_drops(_bank_of(id))
 				if not multiball and not lock_lit and table.has_scoop and table.lock_slots.is_empty():
 					lock_lit = true
 					say("CROISSANTS", "LOCK IS LIT", 2.0)
