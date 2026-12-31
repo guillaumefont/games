@@ -484,6 +484,9 @@ def compile_board(desc, lenient=False):
     part("pinches", _pinches)
     part("shots", _shot_lines)
     part("ends", _ends)
+    # a point given twice makes a wall of no length, which would break the ball's maths (sim.gd)
+    b.spec["rails"] = [r[:1] + [q for p, q in zip(r, r[1:]) if dist(p, q) > 1e-6]
+                       for r in b.spec.get("rails", [])]
     return b
 
 

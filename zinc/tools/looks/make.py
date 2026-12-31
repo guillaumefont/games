@@ -322,6 +322,34 @@ def toucan(spec):
     return a, tops("#2f5d50", orange, "#437565", "#24473d"), ((1.0, .94, .88), (1.48, 1.42, 1.34), (.36, .31, .28), (.66, .54, .47))
 
 
+def ballon(spec):
+    """the evening sky: one hot-air balloon, nothing else"""
+    a, ink, red, paper, gold = Art(), "#3a3560", "#d9566a", "#fcf5ea", "#f2b85c"
+    a.shape(rect(0, 0, W, H), "#cbc4e0")
+    a.shape(disc(24, 60.5, 15.8), "#dad4ea")
+    def cloud(x, y, k):
+        for dx, dy, r in ((-2.6, .5, 1.5), (-.6, -.5, 2.2), (2.0, .2, 1.8)): a.shape(disc(x + dx * k, y + dy * k, r * k), paper)
+        a.shape(rect(x - 4.1 * k, y + .4 * k, 7.9 * k, 1.6 * k), paper); a.shape(disc(x - 4.1 * k, y + 1.2 * k, .8 * k), paper); a.shape(disc(x + 3.8 * k, y + 1.2 * k, .8 * k), paper)
+    cloud(33.6, 67.6, .85); cloud(14.4, 54.2, .7)
+    # the envelope: a circle that narrows to the skirt, cut into gores
+    cx, cy, r, yb = 23.6, 57.0, 9.4, 69.4
+    def half(y):
+        if y <= cy + 3.6: return math.sqrt(max(0, r * r - (y - cy) ** 2))
+        y0 = cy + 3.6; h0 = math.sqrt(r * r - 3.6 ** 2); t = (y - y0) / (yb - y0); s0 = -3.6 / h0 * (yb - y0)
+        return (2 * t ** 3 - 3 * t ** 2 + 1) * h0 + (t ** 3 - 2 * t ** 2 + t) * s0 + (-2 * t ** 3 + 3 * t ** 2) * 2.0 + (t ** 3 - t ** 2) * -3.0
+    ys = np.linspace(cy - r, yb, 70)
+    f = [-1, -.8, -.46, 0, .46, .8, 1]
+    for k in range(6):
+        col = (red, paper, red, red, paper, red)[k] if k not in (2, 3) else (gold if k == 2 else gold)
+        a.shape(poly([(cx + f[k] * half(y), y) for y in ys] + [(cx + f[k + 1] * half(y), y) for y in ys[::-1]]), col)
+    a.shape(poly([(cx - 2.0, yb), (cx + 2.0, yb), (cx + 1.6, yb + .9), (cx - 1.6, yb + .9)]), ink)
+    for s in (-1, 1): a.shape(f"M{cx + s * 1.5},{yb + .8}L{cx + s * 1.35},{yb + 2.6}", "none", ink, .22)
+    a.shape(poly([(cx - 1.75, yb + 2.5), (cx + 1.75, yb + 2.5), (cx + 1.4, yb + 5.0), (cx - 1.4, yb + 5.0)]), "#8a5a5c")
+    a.shape(rect(cx - 1.95, yb + 2.3, 3.9, .6), ink)
+    marks(a, spec, red, red, paper, ink, "#b3abcf")
+    return a, tops("#4b4680", red, "#625c9c", "#3a3560"), ((.95, .93, 1.0), (1.46, 1.42, 1.42), (.34, .32, .38), (.62, .58, .68))
+
+
 # ---------------------------------------------------------------- files
 
 def studio(path, top, box, horizon, floor, w=256, h=128):
@@ -359,7 +387,7 @@ const {chromium} = require('playwright'), fs = require('fs');
 })();
 """
 
-BOARDS = {f.__name__: f for f in (ensemble, carrefour, eventail, kiosque, relais, velodrome, swing, slalom, toucan)}
+BOARDS = {f.__name__: f for f in (ensemble, carrefour, eventail, kiosque, relais, velodrome, swing, slalom, toucan, ballon)}
 
 
 def main(ids):

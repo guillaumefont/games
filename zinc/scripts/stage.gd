@@ -1264,6 +1264,8 @@ func _targets() -> void:
 			n.position = v3((s.a + s.b) * 0.5)
 			add_child(n)
 			drop_nodes.append(n)
+			if gen:
+				n.rotation.y = (s.b - s.a).angle() - PI / 2.0
 			var l := (s.b - s.a).length()
 			box(Vector3(0.7, 2.8, l), Vector3(0, 1.4, 0), mat(CROISSANT, 0.7), 0.0, n)
 			box(Vector3(0.1, 1.2, l * 0.6), Vector3(-0.38, 1.6, 0), mat(WHITE, 0.7), 0.0, n)
@@ -1274,7 +1276,7 @@ func _targets() -> void:
 			standup_nodes.append(n)
 			var cols := _target_colours()
 			if gen:
-				n.rotation.y = -(s.b - s.a).angle()
+				n.rotation.y = (s.b - s.a).angle()   # flat on its wall: a leaning target was drawn mirrored
 			box(Vector3((s.b - s.a).length() - 0.3, 2.2, 0.5), Vector3(0, 1.1, 0.0), mat(cols[s.id % cols.size()], 0.7), 0.0, n)
 	if gen:
 		_gen_targets()

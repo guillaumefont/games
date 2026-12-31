@@ -20,6 +20,11 @@ func _init() -> void:
 		# Guillaume, 2026-12-28: "Baked lighting on all boards is a must"
 		# Guillaume, 2026-12-31: "find a quiet theme for each of the boards"
 		check(Looks.ALL.has(spec.id) and Looks.word(spec).length() == 4, "the board has its look (scripts/looks.gd)")
+		var none := 0
+		for r in spec.get("rails", []):
+			for i in r.size() - 1:
+				none += int(r[i][0] == r[i + 1][0] and r[i][1] == r[i + 1][1])
+		check(none == 0, "no wall of zero length (it makes the ball vanish)")
 		for n in ["floor.png", "tops.png", "env.hdr"]:
 			check(ResourceLoader.exists("%s%s_%s" % [Looks.DIR, spec.id, n]), "its %s is drawn (tools/looks/make.py %s, then --import)" % [n, spec.id])
 		check(ResourceLoader.exists(Stage.light_path(spec)), "the light map is baked for this version of the board (tools/bake_light.gd -- %s, then --import)" % spec.id)

@@ -106,6 +106,15 @@ const ALL := {
 		"floor": {"rough": 0.75, "spec": 0.14}, "tops": {"rough": 0.5, "spec": 0.25},
 		"mats": {"wall": {"color": "437565", "rough": 0.5, "spec": 0.25}, "cabinet": {"color": "2f5d50"}, "wood": {"color": "437565"}, "lip": {"color": "fffaf0", "rough": 0.5}, "drain": {"color": "1d2c27"}},
 	},
+	"ballon": {
+		"word": "VENT",
+		"target": "fcf5ea",
+		"palette": {"cream": "cbc4e0", "paper": "fcf5ea", "green": "4b4680", "green_dark": "3a3560", "red": "d9566a", "amber": "f6c673", "navy": "2a2648", "sand": "a69dc6"},
+		"label": "3a3560", "lane_letters": "3a3560", "sign": "3a3560",
+		"caps": ["d9566a", "fcf5ea"], "rings": ["fcf5ea", "d9566a", "fcf5ea"],
+		"floor": {"rough": 0.75, "spec": 0.14}, "tops": {"rough": 0.5, "spec": 0.25},
+		"mats": {"wall": {"color": "625c9c", "rough": 0.5, "spec": 0.25}, "cabinet": {"color": "4b4680"}, "wood": {"color": "625c9c"}, "lip": {"color": "fffaf5", "rough": 0.5}, "drain": {"color": "2a2648"}},
+	},
 }
 
 ## Parts drawn the same on every board that has a look.
