@@ -556,9 +556,12 @@ func _move_ball(b: Ball, h: float) -> void:
 			var c: Table.Circle = table.circles[i]
 			if c.layer == b.layer or c.layer < 0:
 				_hit_circle(b, c)
+	var free := b.p
 	for f in flippers:
 		if f.layer == b.layer:
 			_hit_flipper(b, f)
+	if b.p != free:
+		_keep_out(b, free)
 	for s in table.sensors:
 		if s.layer == b.layer or s.layer < 0:
 			_cross(b, prev, s)
@@ -827,6 +830,22 @@ func _hit_flipper(b: Ball, f: Flipper) -> void:
 	b.v -= (1.0 + e) * vn * n
 	if absf(f.w) > 0.1 and -vn > 40.0:
 		_event("flip_hit", 1 if f.right else 0, -vn)
+
+
+## A fast flipper can press the ball into the wood behind it, or right through its face in one step
+## (LE CORSAIRE's upper flipper left balls inside its block): the wood wins.
+func _keep_out(b: Ball, free: Vector2) -> void:
+	for at: Vector2 in [free, b.p]:
+		var cell: Array = grid.get(Vector2i(floori(at.x / CELL), floori(at.y / CELL)), [])
+		if cell.is_empty():
+			continue
+		for i in cell[0]:
+			var sg: Table.Seg = table.segs[i]
+			if not sg.active or (sg.layer != b.layer and sg.layer >= 0) or sg.along >= 0.0 or sg.one_way != Vector2.ZERO:
+				continue
+			if Geometry2D.segment_intersects_segment(free, b.p, sg.a, sg.b) != null:
+				b.p = free
+			_hit_seg(b, sg)
 
 
 func _ball_ball() -> void:

@@ -124,6 +124,8 @@ func _init() -> void:
 			# the mezzanine: reached up the stairs, its bottles hit, and left down the stairs
 			for kind in ["deck", "bottle", "deck_drain"]:
 				check(events.get(kind, 0) > 0, "mezzanine: %s (%d)" % [kind, events.get(kind, 0)])
+		if spec.get("upper") is Dictionary and spec.upper.has("pivot"):
+			_behind_flipper_test(spec)
 	print("FAILED %d" % fails if fails > 0 else "ALL PASSED")
 	quit(1 if fails > 0 else 0)
 
@@ -157,6 +159,48 @@ func _own_mouth_test(spec: Dictionary, ri: int) -> void:
 			if got == "" and e[0] in ["ramp", "ramp_fail"] and e[1] == ri:
 				got = e[0]
 	check(got == "ramp", "ramp %d: a ball stays on it where it passes over its own mouth (%s)" % [ri, got])
+
+
+## Fast balls thrown at an upper flipper while it moves: none may end up inside the wood behind it.
+func _behind_flipper_test(spec: Dictionary) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 16
+	var polys: Array[PackedVector2Array] = []
+	for bl in spec.get("blocks", []):
+		var poly := PackedVector2Array()
+		for q in bl.pts:
+			poly.append(Vector2(q[0], q[1]))
+		polys.append(poly)
+	var edge := func(p: Vector2) -> float:
+		var best := INF
+		for poly in polys:
+			for i in poly.size():
+				best = minf(best, p.distance_to(Geometry2D.get_closest_point_to_segment(p, poly[i], poly[(i + 1) % poly.size()])))
+		return best
+	var inside := func(p: Vector2) -> bool: return polys.any(func(poly): return Geometry2D.is_point_in_polygon(p, poly))
+	var sim := Sim.new(4, spec)
+	var pivot := Vector2(spec.upper.pivot[0], spec.upper.pivot[1])
+	var key := "right" if spec.upper.right else "left"
+	var thrown := 0
+	var lost := 0
+	for n in 400:
+		var at := pivot + Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(8.0, 16.0)
+		if inside.call(at) or edge.call(at) < 1.6 or at.x < 3.0 or at.x > 45.0:
+			continue
+		sim.start_game()
+		var b: Sim.Ball = sim.balls[0]
+		b.state = "play"
+		b.layer = 0
+		b.p = at
+		b.v = (pivot + Vector2(rng.randf_range(-3.0, 3.0), rng.randf_range(-6.0, 3.0)) - at).normalized() * rng.randf_range(150.0, 400.0)
+		var flip := rng.randi_range(0, 20)
+		thrown += 1
+		for i in int(0.3 * Sim.HZ):
+			sim.step({key: i >= flip and i < flip + 10})
+			if b.state == "play" and b.layer == 0 and inside.call(b.p) and edge.call(b.p) > 0.2:
+				lost += 1
+				break
+	check(thrown > 50 and lost == 0, "upper flipper: no ball goes into the wood behind it (%d of %d)" % [lost, thrown])
 
 
 ## Sink a ball in the scoop: the free ball in play.

@@ -162,7 +162,20 @@ const ALL := {
 			"wall": {"color": "835f8d", "rough": 0.45, "spec": 0.35}, "cabinet": {"color": "4a2f50"}, "wood": {"color": "835f8d"}, "lip": {"color": "f6dfae", "rough": 0.4}, "drain": {"color": "2e1c33"},
 			"wire": {"color": "f0d9a0", "rough": 0.25, "metal": 0.8},
 		},
+	},	# pirates: a skull under a three-cornered hat, on wine red
+	"corsaire": {
+		"word": "GOLD",
+		"target": "f7ebd6",
+		"palette": {"cream": "86303b", "paper": "9b404b", "green": "f7ebd6", "green_dark": "f0dcc0", "red": "eab64f", "amber": "ffe08a", "navy": "f7ebd6", "sand": "5d1f2a"},
+		"label": "f7ebd6", "lane_letters": "2a2130", "sign": "f0dcc0",
+		"caps": ["2a2130", "eab64f"], "rings": ["f7ebd6", "f7ebd6", "f7ebd6"],
+		"floor": {"rough": 0.6, "spec": 0.22}, "tops": {"rough": 0.45, "spec": 0.3},
+		"mats": {
+			"wall": {"color": "9d5c3c", "rough": 0.45, "spec": 0.35}, "cabinet": {"color": "5a1f2a"}, "wood": {"color": "9d5c3c"}, "lip": {"color": "f3dfb8", "rough": 0.4}, "drain": {"color": "35121a"},
+			"wire": {"color": "f0d9a0", "rough": 0.25, "metal": 0.8},
+		},
 	},
+
 }
 
 ## Parts drawn the same on every board that has a look.
