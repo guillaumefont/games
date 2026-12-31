@@ -244,6 +244,8 @@ Notch (Guillaume, 2026-12-09: "the scoreboard interferes with the notch"): `game
 - Heights are tight where the ramps cross (3.3 cm rule) and where ramp 1 passes over the left loop's wall (3 cm): re-run `zmodel.py` after moving either mouth.
 - No scoop yet, so no orders, ball lock or multiball. The sim never lights the lock on a board without a scoop, and the title marquee then names only ramps, loops and bumpers (LE RELAIS too).
 
+- Kickbacks (2026-12-31): the left block's underside and ÉVENTAIL's right one were lowered by a tenth. A kick always follows the same path, and both ended between the flippers every time. Follow a kicked ball to its end on any board whose side blocks change.
+
 ## VÉLODROME, board 6 (Guillaume, 2026-12-31: "keep adding boards"; loosely after Theatre of Magic, layout only)
 - `boards/src/velodrome.yaml` (48 x 107), working name. Tracks inside tracks: a small loop in the middle that both flippers can shoot (R into its left end, L into its right end) and that hands the ball to the other flipper; an island in it with the scoop, two angled targets and the 3-ball lock. Ramp 1 (from L) turns a full circle over the bumpers and crosses over itself to the right inlane, ramp 2 (from L) goes round the top and down the left side. Left out as too distinctive: trunk, trapdoor, magnets, magic.
 - `small_loop: {ends: [[p, q], [p, q]]}`: a line across each end. Up through one and down through the other is a lap ("turn" sensors, `loop` event); laps within `LAP_TIME` of each other pay 1x, 2x ... 5x. `_lap_rules` in `tests/board_test.gd` covers it.
