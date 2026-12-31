@@ -6,6 +6,7 @@ import scipy.ndimage as nd
 import plan as P
 
 ROAD = 3.4
+STEEP = 0.16                                     # the most a street climbs, but for where it joins another
 
 
 def _along(l, x, z):
@@ -51,10 +52,23 @@ def streets(info, height):
 		l[:, 3] = np.round(l[:, 3])
 		roads[a]["line"] = [[round(float(v), 2) for v in q[:3]] + [int(q[3])] for q in l]
 		info["roads"].remove(roads[b])
-	info["streets"] = [[[round(float(v), 2) for v in q[:3]] + [0] for q in lay(by)] for by in P.STREETS]
-	for name in P.UP:                            # from the nearest street up
+	info["streets"], laid = [], [np.array(q["line"], float) for q in info["roads"]]
+	for by in P.STREETS:                         # no steeper than a car gets up in winter, and even with what they start from or come to
+		l = lay(by)
+		s = np.arange(len(l)) * 3.0
+		away = STEEP * np.abs(s[:, None] - s)
+		l[:, 2] = 0.5 * ((l[:, 2] + away).min(1) + (l[:, 2] - away).max(1))
+		for end, far in ((0, s), (len(l) - 1, s[::-1])):
+			d = [np.hypot(*(q[:, :2] - l[end, :2]).T) for q in laid]
+			k = int(np.argmin([v.min() for v in d]))
+			if d[k].min() < 6:
+				off = laid[k][d[k].argmin(), 2] - l[end, 2]
+				l[:, 2] += off * np.clip(1 - far / min(max(abs(off) / 0.08, 20.0), s[-1]), 0, 1)
+		laid.append(l)
+		info["streets"].append([[round(float(v), 2) for v in q[:3]] + [0] for q in l])
+	for name in P.UP:                            # from the nearest street or other road up
 		l = np.array(roads[name]["line"], float)
-		all_ = np.concatenate([np.array(q, float) for q in info["streets"]])
+		all_ = np.concatenate([np.array(q, float) for q in info["streets"]] + [np.array(q["line"], float) for q in info["roads"] if q["name"] != name])
 		at = all_[np.hypot(all_[:, 0] - l[0, 0], all_[:, 1] - l[0, 1]).argmin()]
 		l = _even(np.concatenate([[at], l[2:]]))
 		l[:, 3] = np.round(l[:, 3])

@@ -598,7 +598,7 @@ def road(top, groomed, info, lake, X, Z):
 			cost[max(c[1] - 2, 0):c[1] + 3, max(c[0] - 2, 0):c[0] + 3] = np.minimum(cost[max(c[1] - 2, 0):c[1] + 3, max(c[0] - 2, 0):c[0] + 3], 1.0)
 		way = []
 		for a, b in zip(cells, cells[1:]):
-			leg = _route(y, cost, way[-1] if way else a, b, step, 0.17)
+			leg = _route(y, cost, way[-1] if way else a, b, step, P.HIGH_ROADS.get(name, 0.17))
 			way += leg[1:] if way else leg
 		if len(way) < 4:
 			print("no way for", name)
@@ -630,15 +630,20 @@ def road(top, groomed, info, lake, X, Z):
 					meets.append((i, j, 1 if easy else 2))
 				i = j + 1
 			i += 1
-		pin = np.full(len(s), np.nan)
+		for a in range(1, len(meets)):               # two close together are one: under both or over both
+			(i, j, k), (u, v, w) = meets[a - 1], meets[a]
+			if s[u] - s[j] < 45 and k != w:
+				meets[a - 1], meets[a] = (i, j, 2), (u, v, 2)
+				kind[i:v + 1] = 2
+		lo, hi = np.full(len(s), -1e9), np.full(len(s), 1e9)
 		for i, j, k in meets:
-			if k == 1:
-				pin[i:j + 1] = hill[i:j + 1]
-			else:
-				pin[max(i - 2, 0):j + 3] = here(top)[i:j + 1].min() - 6.6
-		most = 0.20
-		y_ = np.where(np.isnan(pin), hill, pin)
-		lo, hi = np.where(np.isnan(pin), -1e9, pin), np.where(np.isnan(pin), 1e9, pin)
+			if k == 1:                               # near enough the run's own height
+				own = nd.gaussian_filter1d(here(top), 1.0)[i:j + 1]
+				lo[i:j + 1], hi[i:j + 1] = own - 0.5, own + 0.5
+			else:                                    # deep enough under it
+				hi[max(i - 2, 0):j + 3] = here(top)[i:j + 1].min() - 6.6
+		most = 0.25 if name in P.HIGH_ROADS else 0.20
+		y_ = np.clip(hill, lo, hi)
 		d_ = np.diff(s) * most
 		for _ in range(2):                           # within what a pin allows, then even
 			for a in range(1, len(s)):
@@ -660,7 +665,9 @@ def road(top, groomed, info, lake, X, Z):
 		skirt = np.interp(at, s, np.where(far < 40, 5.0, 11.0))
 		k = smooth(ROAD + 1.0 + skirt, ROAD + 1.0, dist) * on_ * (dist < 29) * (1 - 0.45 * np.clip(across, 0, 1))
 		k *= smooth(0.7, 0.15, nd.gaussian_filter(groomed, 1.2)) * (1 - np.clip(across * 1.5, 0, 1)) + np.clip(across * 1.5, 0, 1)
-		top = top * (1 - k) + put * k
+		# on a run it is a slight easing of the slope, never a step (1073 to 1074: two of them threw everybody into the air)
+		most_ = 0.5 + 40.0 * smooth(0.25, 0.02, nd.gaussian_filter(groomed, 1.5))
+		top = top + np.clip(put - top, -most_, most_) * k
 		off = np.minimum(off, np.where(on_, dist, 99.0))
 		info["roads"].append({"name": name, "line": [[round(float(v), 2) for v in (a, b, c)] + [int(k_)] for (a, b), c, k_ in zip(l, y_, kind)]})
 		print("road", name, "worst at", l[np.abs(hill - y_).argmax()].round(), round(s[-1]), "m, up", round(float(np.abs(np.diff(y_)).sum())), "meets", [(int(s[i]), "across" if k == 1 else "under", [int(v) for v in l[(i + j) // 2]]) for i, j, k in meets], "steepest", round(float((np.abs(np.diff(y_)) / np.diff(s)).max()), 2),
@@ -1355,6 +1362,12 @@ def main():
 			for i in range(max(first, 1), last):         # and nowhere a wall because of it
 				if not met[i]:
 					y[i] = max(y[i], y[i - 1] - most[i] * (s[i] - s[i - 1]))
+		if name in P.EVEN:                           # from there on evenly down to its end, a little steeper here and easier there
+			i, j = int(np.searchsorted(s, P.EVEN[name])), min(last, n - 1)
+			t_ = np.clip((s - s[i]) / (s[j] - s[i]), 0, 1)
+			t_ = t_ - 0.028 * np.sin(6.283 * 3 * t_)
+			y = np.where((np.arange(n) >= i) & (np.arange(n) <= j), y[i] + (y[j] - y[i]) * t_, y)
+			y[max(i - 12, first):i + 12] = nd.gaussian_filter1d(y, 4)[max(i - 12, first):i + 12]
 		# steep until its very end, not easing out over the last hundred metres
 		end_ = min(last, n - 1)
 		if last == n and by_ >= 30 and not met[max(end_ - 25, 0):].any():      # (a flat up on the mountain has its own way in)
@@ -1509,6 +1522,10 @@ def main():
 			d = np.clip(dist - w - 2.0, 0, 200)
 			under_ = prof - np.where(d < 26, 1.9 * d, 49.4 + 0.45 * (d - 26))
 			open_ = smooth(0.0, -0.5, side * np.interp(at, s, upper)) * ends_ * smooth(150, 80, dist) * smooth(1.0, 5.0, flat) * smooth(0.3, 0.0, groomed) * smooth(w + 0.5, w + 3.0, dist)
+			for other in drawn:                      # but never the ground from under another run below it
+				if other != name and other in P.LAID:
+					past = drawn[other][30:]         # (they may leave from the same flat)
+					open_ = open_ * smooth(22, 50, along(past, X, Z, 60)[0])
 			away_ = np.maximum(top - under_, 0) * open_
 			away_ = away_ + (nd.gaussian_filter(away_, 4) - away_) * smooth(w + 10, w + 26, dist)
 			top -= away_
@@ -1764,6 +1781,9 @@ def main():
 
 	# a knob of rock by itself on an even slope looks like a boulder somebody left there: gone, back into the hill. Rock
 	# belongs to the mountain's own faces (Guillaume, 2026-12-28)
+	kept = smooth(6, 14, off_road)               # but no road bed is blurred, nor a place that was made level
+	for x, z, r in stops:
+		kept = np.minimum(kept, smooth(r + 1, r + 7, np.hypot(X - x, Z - z)))
 	for again in range(2):
 		gz, gx = np.gradient(top, P.CELL)
 		steep = np.hypot(gx, gz)
@@ -1774,7 +1794,7 @@ def main():
 		hill = nd.mean(nd.gaussian_filter(steep, 10), lab, each)
 		rock &= (bands_ > 16) & (isle_ < 0.1)
 		alone = np.isin(lab, each[(size < 1100) & (hill < 0.68)])
-		k = nd.gaussian_filter(nd.binary_dilation(alone, iterations=5).astype(float), 3) * smooth(0.6, 0.0, nd.gaussian_filter(built, 2))
+		k = nd.gaussian_filter(nd.binary_dilation(alone, iterations=5).astype(float), 3) * smooth(0.6, 0.0, nd.gaussian_filter(built, 2)) * kept
 		top = top * (1 - k) + nd.gaussian_filter(top, 9) * k
 		depth = np.maximum(depth, 1.2 * smooth(0.3, 0.8, k))
 		print("knobs of rock smoothed", int(((size < 1100) & (hill < 0.68)).sum()))

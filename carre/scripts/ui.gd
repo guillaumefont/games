@@ -62,6 +62,43 @@ static func button(text: String, primary := true) -> Button:
 	return b
 
 
+## A drawn sign at the left of a button: its meta "sign" says which, "on" (go on), "retry" or "map".
+static func sign_(color: Color) -> Control:
+	var c := Control.new()
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	c.set_anchors_and_offsets_preset(Control.PRESET_LEFT_WIDE)
+	c.offset_right = 92
+	c.draw.connect(_draw_sign.bind(c, color))
+	return c
+
+
+static func _draw_sign(c: Control, color: Color) -> void:
+	var m := Vector2(52, c.size.y * 0.5)
+	match c.get_meta("sign", ""):
+		"on":
+			var play := PackedVector2Array([m + Vector2(-10, -15), m + Vector2(16, 0), m + Vector2(-10, 15)])
+			c.draw_colored_polygon(play, color)
+			play.append(play[0])
+			play.append(play[1])
+			c.draw_polyline(play, color, 5.0, true)      # its corners a little rounder
+		"retry":
+			var from := -PI * 0.70
+			var round_ := PackedVector2Array()
+			for i in 33:
+				round_.append(m + Vector2.from_angle(from + TAU * 0.80 * i / 32.0) * 15.0)
+			c.draw_polyline(round_, color, 5.0, true)
+			c.draw_circle(round_[-1], 2.5, color, true, -1.0, true)
+			var out := Vector2.from_angle(from)            # the head, turning back to the left
+			var back := out.rotated(-PI * 0.5)
+			var head := PackedVector2Array([round_[0] + out * 10.0 - back * 2.0, round_[0] + back * 13.0 - out * 1.5, round_[0] - out * 10.0 - back * 2.0])
+			c.draw_colored_polygon(head, color)
+		"map":
+			for i in 3:                                   # folded in three
+				var x := m.x - 18.0 + i * 12.0
+				var a := -4.0 if i % 2 == 0 else 4.0
+				c.draw_polyline(PackedVector2Array([Vector2(x, m.y - 12 + a), Vector2(x + 12, m.y - 12 - a), Vector2(x + 12, m.y + 12 - a), Vector2(x, m.y + 12 + a), Vector2(x, m.y - 12 + a)]), color, 4.0, true)
+
+
 ## "Build 1012 · PR 7 · abc1234" from CI's stamp "b1012 pr7 abc1234", "Dev build" if none.
 static func build_name(id: String) -> String:
 	if id == "":

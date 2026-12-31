@@ -945,6 +945,7 @@ func _game() -> void:
 	# the runs are the same as before 5, but times had a running start: the medals stay, the times go
 	ro.tasks.unpack({"drawn": 4, c.name: [31.0, 1, [3.0]]})
 	check(c.medal == 1 and c.best == 0.0, "medals won before starts were evened out are kept, their times are not")
+	_drawn_anew(ro)
 
 	# through the flags everybody goes at one speed (Guillaume, 2026-12-29)
 	var speeds := []
@@ -1027,6 +1028,21 @@ func _game() -> void:
 	ro.tasks.stop()
 	ro.put_on(Rider.BOARD)
 
+	# back up at the top they stand still before the line, for every run and every challenge (Guillaume, 2026-12-30)
+	ro.autoplay = null
+	for o in ro.tasks.all:
+		ro._fade = 0.0
+		if o.line.size() > 1 and m.info.pistes.any(func(p: Dictionary) -> bool: return p.name == o.name):
+			ro.to_the_top(o.name)
+		else:
+			ro.again(o)
+		for i in 60:
+			ro.frame(DT)
+		var to := Vector2(ro.rider.pos.x - o.start.x, ro.rider.pos.z - o.start.z)
+		var by := to.dot(o.way)
+		check(by < -5.0 and by > -16.0 and absf(to.dot(o.way.orthogonal())) < Challenges.GATE and ro.rider.speed < 0.1 and ro.tasks.on == null and ro.rider.pos.y > o.start.y - 0.6, "%s: they start %.0f m before the line" % [o.name, -by])
+	ro.tasks.stop()
+
 	# wandering off gives it up
 	ro.again(c)
 	for i in 60:
@@ -1090,7 +1106,7 @@ func _game() -> void:
 	ro.step()
 	ro.rider._crash("landing")
 	ro._knocks()
-	check(ro.hud._card.visible and ro.hud._ways[0].text.begins_with("Get up"), "a fall says what can be done")
+	check(ro.hud._card.visible and ro.hud._ways[0].text == "Keep riding" and ro.hud._way_signs[0].get_meta("sign") == "on", "a fall says what can be done, going on first")
 	ro.hud._ways[0].pressed.emit()
 	check(ro.rider.down == 0.0 and not ro.hud._card.visible, "up at once")
 
@@ -1320,7 +1336,7 @@ func _game() -> void:
 	check(m.inside(ro.rider.pos.x, ro.rider.pos.z, Roam.SAFE), "the edge of the map brings you back to a lift")
 	_others(g)
 	_station(g)
-	_arrow_over(g)
+	_big_gate(g)
 	_music(g)
 	if FileAccess.file_exists(save):
 		DirAccess.copy_absolute(save, Game.SAVE)
@@ -1360,6 +1376,15 @@ func _others(g: Game) -> void:
 ## Life by the lifts and the groomers (Guillaume, 2026-12-30: "Ok for life around the lifts and grooming").
 func _station(g: Game) -> void:
 	var ro := g.roam
+	for p: Dictionary in g.mountain.info.pistes:      # no run ends against a wall (Guillaume, 2026-12-30: "The slope ending in a vertical climb is")
+		var end := Vector2(p.line[-1][0], p.line[-1][1])
+		var on := (end - Vector2(p.line[-6][0], p.line[-6][1])).normalized()
+		var rise := 0.0
+		for d in range(4, 45, 4):
+			for aside: float in [-0.35, 0.0, 0.35]:
+				var q := end + on.rotated(aside) * d
+				rise = maxf(rise, g.mountain.height(q.x, q.y) - g.mountain.height(end.x, end.y))
+		check(rise < 4.0, "%s: open ground where it ends (%.1f m up)" % [p.name, rise])
 	for l in g.resort.lifts:                 # where people wait for it, the snow is level
 		var q := l.bottom - l.way() * 12.0
 		var fall := absf(l.bottom.y - g.mountain.height(q.x, q.z)) / 12.0
@@ -1488,10 +1513,11 @@ func _music(g: Game) -> void:
 	mu.on = true
 
 
-## An arrow hangs over the next gate, well over whoever rides through (Guillaume, 2026-12-30).
-func _arrow_over(g: Game) -> void:
+## The next gate stands big, well over whoever rides through and clear of them at the sides (Guillaume, 2026-12-30).
+func _big_gate(g: Game) -> void:
 	var tasks := g.roam.tasks
 	var low := INF
+	var where := ""
 	var there := true
 	for c in tasks.all:
 		if c.gates.is_empty():
@@ -1500,10 +1526,25 @@ func _arrow_over(g: Game) -> void:
 		for i in c.gates.size():
 			tasks.gate = i
 			tasks._point()
-			var q: Array = c.gates[i]
-			var at := tasks._next.position
-			there = there and tasks._next.visible and Vector2(at.x - q[0], at.z - q[1]).length() < 0.1
-			for k: float in [-0.8, 0.0, 0.8]:
-				low = minf(low, at.y - m.height(q[0] - q[3] * c.half * k, q[1] + q[2] * c.half * k))
+			var big: BigGate = tasks._big[0]
+			there = there and big.visible and Vector2(big.position.x - c.gates[i][0], big.position.z - c.gates[i][1]).length() < 0.1 and (i == 0 or tasks._big[1].visible)
+			if big.low < low:
+				low = big.low
+				where = "%s %d" % [c.name, i]
 		tasks.stop()
-	check(there and not tasks._next.visible and low > 4.5, "an arrow over every next gate, never lower than %.1f m where they ride through" % low)
+	check(there and not tasks._big.any(func(b: BigGate) -> bool: return b.visible) and low > 3.0, "a big gate for every next one, never lower than %.1f m where they ride through (%s)" % [low, where])
+
+
+func _drawn_anew(ro: Roam) -> void:
+	var last := {"drawn": Challenges.DRAWN - 1}
+	for o in ro.tasks.all:
+		last[o.name] = [50.0, 1, []]
+	var held := {}
+	for o in ro.tasks.all:
+		held[o.name] = [o.best, o.medal, o.splits]
+	ro.tasks.unpack(last)
+	check(ro.tasks.all.all(func(o: Challenges.One) -> bool: return o.medal == 1 and (o.best == 0.0) == (o.name in Challenges.ANEW[Challenges.DRAWN])), "only the runs drawn anew lose their best times")
+	for o in ro.tasks.all:
+		o.best = held[o.name][0]
+		o.medal = held[o.name][1]
+		o.splits.assign(held[o.name][2])

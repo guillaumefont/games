@@ -184,9 +184,10 @@ What Guillaume asked for, mostly on a voice call:
   The movement (`Rider._swing_legs`, drawn by `RiderBody.joints`' `twist` and `work`) follows the thumb through a spring: legs swing the board, the chest
   stays, and nothing jumps (a snap of the board under a frozen body looked "weird" to Guillaume). A resting thumb shuffles: no gliding without moving.
 - Gates are real race gates (Guillaume, 2026-12-28: "realistic ones"; `Challenges._panels`): a short and a tall pole with a triangle of cloth
-  on the slaloms, two tall ones with a banner on the other runs, red and blue in turn. Over the next one hangs an
-  arrow in its colour (`Challenges._point`), chosen 2026-12-30 out of four looks after "The light gates are ugly" (no neon). It shows in front of trees, faces
-  the eye and keeps its size far off. Nothing stands across the way through: a sheet of light "seems like a closed path".
+  on the slaloms, two tall ones with a banner on the other runs, red and blue in turn. The next one
+  is a big solid one (`scripts/big_gate.gd`, `Challenges._point`): 2026-12-30, "Don't like the big arrow + number combo. I liked the concept of
+  a big gate". No arrow, no number over it, no neon ("The light gates are ugly"). Two of them take turns, and the one ridden through
+  stays until it is well behind. Nothing stands across the way through: a sheet of light "seems like a closed path".
 - The map is the mountain itself with lines drawn over it: `Roam.zoom_map/slide_map` turn and narrow the camera, `RoamHud._place_names`
   finds each name a clear place beside its line whenever the map stops moving.
 - 2026-12-27: Guillaume sent eleven stills of Grand Mountain Adventure (map as a cut-out block, slalom, snowpark, powder, drag lift):
@@ -266,6 +267,15 @@ checks that they lie level and off every run.
   (`stop.pickle`), for `bake.settle` to be tried on again and again. Hamlets stand along the roads (`plan.TOWNS`), so that each leads somewhere.
 - The hill starts right behind the village (`foot` in `bake.py`) and every run keeps 28, 35 or 42% up to its last metre ("I want the slopes to be
   steep until their very end"). `Mountain` makes the houses solid, `Resort._village` draws them.
+- Villages higher up too (2026-12-30, "I think we can have villages higher up in the mountains"): Le Plan and Le Lac, with houses in a clearing between and
+  under Le Belvédère, on two mountain roads (`plan.UP`). Mountain roads go back and forth through a village; `village.streets` keeps a street under `STEEP`.
+- A road that crosses a run only eases its slope (`most_` in `bake.road`), or it throws everybody into the air: `roam_test -- snow` rides them all.
+  It must have the length to be at each run's own height: `plan.HIGH_ROADS` gives a gentler grade to plan with than `most`, the one it may be built at.
+- No run ends in front of a wall ("The slope ending in a vertical climb"): `roam_test` looks at the ground ahead of every run's last metre. La Corniche
+  carves its own precipice (`gulf`) and must not take the ground from under a run below it. `plan.EVEN`: a run that comes down evenly to its end.
+  A run's drawn heights only shape the hill through the carving, so change them without `--keep`.
+- Back at a run's top, by the menu or after a fall, the rider stands still some metres before the start flags (`Challenges.before`).
+- The menu after a run and after a fall has the same shape and signs (`UI.sign_`): the way on first and dark, again or back second, nothing moves.
 
 After `tools/rider_mesh.py` run `tools/rider_lods.gd`: the lighter riders for further off, `assets/rider_lods.bin`.
 

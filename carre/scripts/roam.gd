@@ -554,6 +554,10 @@ func get_up() -> void:
 
 ## Back to the top of the run last ridden.
 func to_the_top(run: String) -> void:
+	for c in tasks.all:                              # before its flags, wherever they stand
+		if c.name == run and c.line.size() > 1:
+			again(c)
+			return
 	for p: Dictionary in mountain.info.pistes:
 		if p.name == run:
 			cut(func() -> void:
@@ -562,13 +566,23 @@ func to_the_top(run: String) -> void:
 				tasks.stop()
 				if state == MAP:
 					close_map()
-				drop(a, atan2(b.x - a.x, a.y - b.y), 1.0))
+				_stand(a, b - a))
 
 
-## Back up at a challenge's flags.
+## Back up before a challenge's flags, standing: they cross the line themselves (Guillaume, 2026-12-30: "When starting back up a slope be
+## careful to start before the starting line").
 func again(c: Challenges.One) -> void:
 	cut(func() -> void:
-		drop(tasks.before(c), atan2(c.way.x, -c.way.y), 2.0))
+		tasks.stop()
+		if state == MAP:
+			close_map()
+		var at := tasks.before(c)
+		_stand(at, Vector2(c.start.x, c.start.z) - at))
+
+
+func _stand(at: Vector2, way: Vector2) -> void:
+	drop(at, atan2(way.x, -way.y))
+	resting = true
 
 
 # --- lifts

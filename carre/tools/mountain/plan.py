@@ -121,7 +121,7 @@ RUNS = [
 	# the north side of the peak, and of the cirque
 	("Le Glacier", "blue", 11, "jumps", [(452, 1062), (590, 1150), (740, 1105), (860, 1170), (990, 1080), (1130, 1120), (1250, 1050), (1390, 1110), (1572, 1112)], 20, "A", "B"),
 	("Le Vallon du Lac", "blue", 11, "kickers", [(1290, -26), (1430, 70), (1570, 120), (1600, 270), (1730, 340), (1755, 470), (1700, 600), (1800, 700), (1785, 830), (1700, 930), (1715, 1030), (1624, 1096)], 22, "P", "B"),
-	("Les Séracs", "red", 10, "pitches", [(1405, 52), (1345, 190), (1322, 310), (1272, 460), (1395, 590), (1375, 760), (1485, 880), (1440, 1000), (1490, 1112)], 24, "@Le Vallon du Lac", "@Le Glacier"),
+	("Les Séracs", "red", 10, "pitches", [(1405, 52), (1345, 190), (1322, 310), (1272, 460), (1395, 590), (1375, 760), (1485, 880), (1440, 985), (1490, 1050), (1580, 1094)], 24, "@Le Vallon du Lac", "B"),
 	# and its far side: the blue one crosses the red and the black twice
 	("Le Grand Blanc", "blue", 13, "jumps", [(1296, -42), (1480, -70), (1650, 10), (1850, -20), (2010, -150), (2070, -330), (2190, -480), (2130, -640), (1960, -690, 205), (1820, -790), (1650, -800, 104), (1560, -930), (1650, -1080, -38), (1830, -1110), (1960, -1230, -138), (2130, -1330), (2180, -1500), (2080, -1650), (2050, -1832)], 24, "P", "H"),
 	("Le Torrent", "red", 10, "stream", [(1482, -68), (1575, -200), (1680, -380), (1840, -450), (1865, -610), (1910, -735), (1880, -930), (2030, -1060), (1995, -1250), (1920, -1385), (2010, -1520), (1960, -1680), (2010, -1830)], 22, "@Le Grand Blanc", "H"),
@@ -131,7 +131,7 @@ RUNS = [
 	("Le Sous-Bois", "blue", 11, "woods", [(908, -1156), (900, -1330), (1040, -1420), (1200, -1450), (1370, -1545), (1492, -1500), (1620, -1520), (1740, -1590), (1830, -1720), (1930, -1830)], 22, "J", "H"),
 	# side by side with the others and above and below them (Guillaume, 2026-12-29: "I want the station to be more dense: slopes side by
 	# side, one above the other")
-	("Les Marmottes", "red", 9, "kickers", [(-1146, 545), (-1212, 425), (-1206, 300), (-1258, 170), (-1238, 30), (-1276, -110), (-1240, -230), (-1290, -330), (-1356, -400)], 16, "K", "@La Corniche"),
+	("Les Marmottes", "red", 9, "kickers", [(-1146, 545), (-1212, 425), (-1206, 300), (-1258, 170), (-1238, 30), (-1276, -110), (-1240, -230, 249), (-1278, -340, 218), (-1296, -440, 192), (-1306, -540, 165), (-1342, -625, 139), (-1380, -676)], 16, "K", "W"),      # below La Corniche, never up into it
 	("La Combe d'Or", "red", 9, "pitches", [(-935, 850), (-845, 745), (-880, 610), (-790, 500), (-838, 380), (-752, 290), (-690, 196)], 16, "@L'Arête", "M"),
 	("Le Raccourci", "red", 9, "kickers", [(-560, 710), (-505, 610), (-560, 510), (-500, 420), (-560, 320), (-600, 190)], 12, "@Le Grand Bol", "M"),
 	("Les Chamois", "red", 9, "pitches", [(742, 1105), (790, 985), (735, 880), (800, 770), (745, 660), (770, 540), (694, 420)], 18, "@Le Glacier", "@La Haute Route"),
@@ -349,6 +349,7 @@ OVER = [
 ]
 
 # galleries: a roof from the wall above a run to pillars on its open side, where it goes under a loaded slope. Run, from, to (m along)
+EVEN = {"Les Marmottes": 540}                      # m along: from there it comes evenly down to its end, however the hill lies
 GALLERIES = [("La Corniche", 456, 542)]
 
 # the roads (Guillaume, 2026-12-29: "slopes crossing roads"): by which places they go. `bake.road` finds the way there, with its
@@ -357,25 +358,29 @@ ROADS = [
 	("Route du Village", [(-150, -2290), (-300, -1010)]),
 	("Route des Praz", [(-150, -2200), (900, -2150), (1850, -1960)]),
 	("Route de la Bergerie", [(1835, -1935), (1305, -1478), (1660, -1440), (2230, -1240)]),
-	("Route de la Forêt", [(-545, -905), (-900, -1180), (-1010, -900)]),
-	("Route de la Combe", [(-104, -908), (60, -745), (240, -700)], 1.5),
+	("Route de la Forêt", [(-545, -905), (-900, -1180), (-1010, -900), (-1062, -745), (-1108, -650)]),
+	("Route de la Combe", [(-104, -908), (60, -745), (240, -700), (290, -320), (540, 245), (618, 140), (648, 300), (700, 175)], 1.5),      # and on up to Le Plan, back and forth through it
+	("Route du Lac", [(2390, -1010), (2450, -300), (2440, 200), (2250, 720), (1960, 910), (1700, 1080), (1222, 1036)], 1.5),      # up the eastern valley
 ]
 # the village and Les Praz, for `village.py`: two valley roads joined through each (the end of the first, by way of, the nearer end of the
 # second, that one cut short by so many m), and the streets off them. The village lies inside the ring of run ends and lifts, with snow left all round it.
+HIGH_ROADS = {"Route de la Combe": 0.115, "Route du Lac": 0.13}      # gentler, so that they can meet each run at its own height
 THROUGH = [
 	("Route du Village", "Route de la Forêt", [(-291, -1003), (-298, -960), (-322, -908), (-372, -886), (-440, -888), (-500, -888), (-536, -898)], 24),
-	("Route des Praz", "Route de la Bergerie", [(1856, -1941)], 54),
+	("Route des Praz", "Route de la Bergerie", [(1856, -1941), (1906, -1925)], 24),
 ]
-UP = ["Route de la Combe"]                                    # starts in a street
+UP = ["Route de la Combe", "Route du Lac"]                                    # starts in a street
 STREETS = [
 	[(-322, -908), (-312, -850), (-324, -790), (-317, -694)],                                             # up to the snow
 	[(-372, -886), (-392, -830), (-406, -770), (-384, -712), (-317, -694), (-256, -702), (-222, -752), (-222, -822), (-250, -868), (-322, -908)],
 	[(-400, -800), (-324, -806), (-223, -800)],
 	[(-268, -699), (-263, -655), (-262, -600), (-257, -560)],                                            # up between two runs
-	[(-222, -752), (-196, -706), (-150, -672), (-100, -652), (-62, -640)],                                # and between two more
+	[(-222, -752), (-196, -706), (-166, -668), (-158, -606)],                                # and between two more
 	[(-250, -868), (-196, -874), (-142, -884), (-104, -908)],                                             # out to the park's lift
 	[(1906, -1928), (1938, -1962), (2000, -1972), (2062, -1950), (2092, -1908), (2088, -1862)],
 	[(2000, -1972), (1996, -1921), (1990, -1880)],
+	[(1230, 1040), (1194, 992), (1232, 956), (1290, 964), (1342, 998), (1352, 1036), (1296, 1050), (1240, 1052)],       # Le Lac
+	[(1290, 964), (1268, 1006), (1264, 1053)],
 ]
 TOWNS = [                                                     # x, z, how far each way, how many big ones; how many houses
 	((-312, -745, 260, 290, 0.5), 96), ((1995, -1900, 180, 120, 0.16), 34),
@@ -386,6 +391,11 @@ TOWNS = [                                                     # x, z, how far ea
 	((-290, -1400, 90, 130, 0.0), 11),                        # in the valley below the village
 	((120, -2075, 130, 90, 0.0), 11),                         # on the road to Les Praz
 	((2270, -1200, 110, 110, 0.0), 10),                       # at the end of the Bergerie road
+	# higher up (Guillaume, 2026-12-30: "I think we can have villages higher up in the mountains")
+	((600, 230, 190, 160, 0.3), 34),                          # Le Plan, on the shoulder under La Haute Route
+	((290, -300, 140, 120, 0.0), 14),                         # the clearing below it
+	((1330, 990, 220, 130, 0.3), 32),                         # Le Lac, on the plateau
+	((-1070, -750, 90, 110, 0.0), 10),                        # under Le Belvédère
 ]
 CHURCH = [(-338, -864, 0.12)]
 

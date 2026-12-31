@@ -32,6 +32,7 @@ var _card: PanelContainer
 var _card_name: Label
 var _card_result: Label
 var _card_note: Label
+var _way_signs: Array[Control] = []
 var _ways: Array[Button] = []         # the card's two buttons
 var _does := [Callable(), Callable()]  # and what they do
 var _edge: Array[Rect2] = []           # the names at the picture's edge, so that none covers another
@@ -137,6 +138,9 @@ func setup(r: Roam) -> void:
 	_card_name = _mid(col, 30, 700, UI.SOFT)
 	_card_result = _mid(col, 80, 900, UI.INK)
 	_card_note = _mid(col, 28, 700, UI.SOFT)
+	_card_name.custom_minimum_size.y = 40              # as high whatever it says, so that the buttons are always in the same place
+	_card_result.custom_minimum_size.y = 98
+	_card_result.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	# what can be done now, said in full, one under the other
 	var gap := Control.new()
 	gap.custom_minimum_size.y = 8
@@ -149,6 +153,16 @@ func setup(r: Roam) -> void:
 		b.pressed.connect(func() -> void:
 			_card.visible = false
 			(_does[i] as Callable).call())
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		for look: String in ["normal", "hover", "pressed", "focus"]:
+			b.get_theme_stylebox(look).content_margin_left = 92      # room for its sign
+		var sign_ := UI.sign_(Color.WHITE if i == 0 else UI.INK)
+		b.add_child(sign_)
+		_way_signs.append(sign_)
+		if i:
+			var between := Control.new()
+			between.custom_minimum_size.y = 6
+			col.add_child(between)
 		col.add_child(b)
 		_ways.append(b)
 
@@ -344,11 +358,16 @@ static func worth(c: Challenges.One, v: float) -> String:
 	return clock(v)
 
 
-## The two things to choose from on the card.
-func _choose(first: String, does: Callable, second: String, other: Callable) -> void:
-	_ways[0].text = first
+## The two things to choose from on the card, the same everywhere (Guillaume, 2026-12-30: "Add icons to retry/continue menu and keep it
+## consistent"): going on is always the first and the dark one, going back the second. `sign_`: "retry" or "map".
+func _choose(second: String, sign_: String, other: Callable) -> void:
+	_ways[0].text = "Keep riding"
 	_ways[1].text = second
-	_does = [does, other]
+	_way_signs[0].set_meta("sign", "on")
+	_way_signs[1].set_meta("sign", sign_)
+	for w in _way_signs:
+		w.queue_redraw()
+	_does = [func() -> void: roam.get_up(), other]
 
 
 func no_card() -> void:
@@ -360,20 +379,18 @@ func no_card() -> void:
 func fallen() -> void:
 	var on := roam.tasks.on
 	_task = on
-	_card_name.text = on.name if on else ""
-	_card_name.visible = on != null
+	_card_name.text = on.name if on else roam.last_run
 	_card_result.text = "You fell"
 	_card_result.add_theme_font_size_override("font_size", 52)
 	_card_note.text = "The clock is still running" if on else "You will be up again in a moment"
 	_card_note.add_theme_color_override("font_color", UI.SOFT)
-	var up := func() -> void: roam.get_up()
 	if on:
-		_choose("Get up and keep going", up, "Start again from the flags", func() -> void: roam.again(on))
+		_choose("Try again from the flags", "retry", func() -> void: roam.again(on))
 	elif roam.last_run != "":
 		var run := roam.last_run
-		_choose("Get up and keep riding", up, "Back to the top of " + run, func() -> void: roam.to_the_top(run))
+		_choose("Back to the top", "retry", func() -> void: roam.to_the_top(run))
 	else:
-		_choose("Get up and keep riding", up, "Open the map", func() -> void: roam.open_map())
+		_choose("Open the map", "map", func() -> void: roam.open_map())
 	_card_t = 5.0
 	_fell = true
 	_shout_t = 0.0
@@ -386,8 +403,7 @@ const PLACES := ["1st", "2nd", "3rd", "4th"]
 func result(c: Challenges.One, v: float, medal: int, better: bool, why := "") -> void:
 	_task = c
 	_card_name.text = c.name
-	_card_name.visible = true
-	_choose("Try again from the flags", func() -> void: roam.again(c), "Keep riding from here", func() -> void: roam.get_up())
+	_choose("Try again from the flags", "retry", func() -> void: roam.again(c))
 	_card_t = 9.0
 	_fell = false
 	_shout_t = 0.0
@@ -545,10 +561,6 @@ func _draw_push() -> void:
 func _draw_signs() -> void:
 	_draw_push()
 	if roam.state != Roam.RIDE or roam.tasks.on:
-		var t := roam.tasks
-		if t.on and t.gate < t.on.gates.size() and roam.state == Roam.RIDE:       # the next gate
-			var g: Array = t.on.gates[t.gate]
-			_sign(roam.mountain.on(g[0], g[1]) + Vector3(0, 4.9, 0), "%d" % (t.on.gates.size() - t.gate), Challenges.GATES_[t.gate % 2], 260.0)
 		if roam.tasks.on and roam.tasks._arch.visible:
 			_sign(roam.tasks.on.finish + Vector3(0, 10, 0), "FINISH", Color("e0523a"), 900.0)
 		return

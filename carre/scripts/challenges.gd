@@ -41,7 +41,7 @@ const MARKS := {
 	"La Traverse": [30.5, 33.5, 44.0],
 	"Le Grand Blanc": [60.0, 66.5, 87.0],
 	"La Dent": [49.5, 54.5, 72.0],
-	"Les Séracs": [51.0, 56.5, 74.0],
+	"Les Séracs": [52.5, 58.0, 75.5],
 	"La Haute Route": [46.0, 51.0, 67.0],
 	"Le Passage": [44.5, 49.0, 64.5],
 	"Le Sous-Bois": [57.0, 63.0, 82.5],
@@ -52,7 +52,7 @@ const MARKS := {
 	"La Passerelle": [35.0, 38.5, 51.0],
 	"Le Grand Vol": [69.0, 76.0, 98.0],
 	"Le Vol du Sommet": [60.0, 66.0, 86.0],
-	"Les Marmottes": [44.0, 48.5, 63.5],
+	"Les Marmottes": [62.5, 68.5, 89.5],
 	"La Combe d'Or": [27.5, 30.5, 40.0],
 	"Le Raccourci": [21.5, 24.0, 31.5],
 	"Les Chamois": [52.0, 57.0, 75.0],
@@ -63,7 +63,8 @@ const MARKS := {
 }
 
 const LOW := ", le bas"               # the second challenge of a long run
-const DRAWN := 12                      # goes up when the runs are drawn anew: times from the old ones mean nothing then
+const DRAWN := 13                      # goes up when the runs are drawn anew: times from the old ones mean nothing then
+const ANEW := {13: ["Les Marmottes", "Les Séracs"]}      # drawn anew by themselves: from the one before, only their times go
 const SAME := 4                       # from here on the runs are the same, only timed otherwise (before 6, from further down): medals stay
 
 const NET_SHADER := """
@@ -128,8 +129,7 @@ var fences: Array[PackedVector2Array] = []    # round the tops of the lifts
 var nets: Array[PackedVector2Array] = []      # along the outside of slalom turns
 var place := 0                        # in a cross race, 1 .. 4: `Roam` keeps it
 var _splits := []
-var _next: MeshInstance3D             # the arrow over the gate that comes next
-var _grown := 1.0
+var _big: Array[BigGate] = [BigGate.new(), BigGate.new()]      # the gate that comes next, and the one just passed
 var _guide: Guide
 var _arch: Node3D
 var _last := Vector3.ZERO
@@ -169,16 +169,10 @@ func setup(m: Mountain) -> void:
 			_watchers(one)
 	_bend_nets()
 	_lip_flags()
-	_next = MeshInstance3D.new()
-	_next.mesh = _arrow()
-	_next.material_override = _glass()
-	_next.custom_aabb = AABB(Vector3(-30, -5, -30), Vector3(60, 60, 60))      # its shader makes it larger far off
-	_next.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_next.visible = false
-	add_child(_next)
+	for g in _big:
+		add_child(g)
 	_arch = _finish_arch()
 	_arch.visible = false
-	_next.set_meta("moves", true)
 	_arch.set_meta("moves", true)
 
 
@@ -320,12 +314,23 @@ func _roofed(p: Vector2, by: float) -> bool:
 	return false
 
 
-## Where to wait for another go: a few metres before the flags, in the open.
+## Where they stand to start: about ten metres before the flags, never on the line or past it, on the most level place there, with nothing in
+## the way, and never lower than the flags.
 func before(c: One) -> Vector2:
-	var far := 10.0
-	while far > 3.0 and _roofed(Vector2(c.start.x, c.start.z) - c.way * far, 1.0):
-		far -= 1.0
-	return Vector2(c.start.x, c.start.z) - c.way * far
+	var flags := Vector2(c.start.x, c.start.z)
+	var best := flags - c.way * 7.0
+	var least := INF
+	for far in range(6, 15):
+		for aside: float in [0.0, -2.0, 2.0, -4.0, 4.0]:
+			var q := flags - c.way * far + c.way.orthogonal() * aside
+			var y := mountain.height(q.x, q.y) - c.start.y
+			var bad := absf(far - 10.0) * 0.12 + absf(aside) * 0.10 + (1.0 - mountain.normal(q.x, q.y).y) * 12.0 + maxf(0.2 - y, 0.0) * 4.0 + maxf(y - 3.0, 0.0) * 0.4
+			if mountain.stands(q.x, q.y, 1.4) != Vector3.INF or _roofed(q, 1.0):
+				bad += 50.0
+			if bad < least:
+				least = bad
+				best = q
+	return best
 
 
 ## Two runs that leave by the same way have their flags side by side, each on the side its run goes: how far aside.
@@ -411,12 +416,15 @@ func begin(c: One) -> void:
 func stop() -> void:
 	on = null
 	_arch.visible = false
-	_next.visible = false
+	for g in _big:
+		g.visible = false
 
 
 ## Home?
 func step(p: Vector3, dt: float) -> bool:
-	_grow(dt)
+	_big[0].tick(dt)
+	if _big[1].visible and _big[1].behind(p) > 32.0:        # the camera is through as well
+		_big[1].visible = false
 	clock += dt
 	passed = 0
 	if gate < on.gates.size():
@@ -445,80 +453,14 @@ func lost() -> bool:
 	return away > LOST_FOR
 
 
-## An arrow hangs over the gate that comes next, in its colour, and points down between its flags (Guillaume, 2026-12-30: "The light gates are
-## ugly", then this one of four looks). Nothing stands in the way through.
+## The gate that comes next stands big; the one before it stays until the camera is through.
 func _point() -> void:
-	_next.visible = gate < on.gates.size()
-	if not _next.visible:
-		return
-	var g: Array = on.gates[gate]
-	var out := Vector2(-g[3], g[2])
-	var y := -INF                                # over the highest of the snow between the flags
-	for k in range(-4, 5):
-		y = maxf(y, mountain.height(g[0] + out.x * on.half * k / 4.0, g[1] + out.y * on.half * k / 4.0))
-	_next.position = Vector3(g[0], y + (5.0 if on.half < 7.0 else 6.5), g[1])
-	(_next.material_override as ShaderMaterial).set_shader_parameter("color", GATES_[gate % 2])
-	_grown = 0.0
-	_grow(0.0)
-
-
-func _grow(dt: float) -> void:
-	_grown = minf(_grown + dt / 0.35, 1.0)
-	(_next.material_override as ShaderMaterial).set_shader_parameter("much", 1.0 - pow(1.0 - _grown, 3.0))
-
-
-## The arrow, its tip at 0, a metre to each side. The colour's alpha: 0 is the gate's colour, 1 white. No depth keeps its faces in order (it shows
-## in front of trees), so the one furthest from the eye comes first.
-static func _arrow() -> ArrayMesh:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	const UP := Vector3(0, 0.62, 0)
-	const DEEP := Vector3(0, 0, -0.4)            # +z is towards the eye
-	var face := func(a: Vector3, b: Vector3, c: Vector3, d: Vector3, shade: float, white: float) -> void:
-		st.set_color(Color(shade, 0, 0, white))
-		for v: Vector3 in [a, b, c, a, c, d]:
-			st.add_vertex(v)
-	for part in 3:
-		for s: float in [-1.0, 1.0]:
-			var a := Vector3.ZERO
-			var b := Vector3(s, 0.8, 0)
-			if part == 0:
-				face.call(a + UP, b + UP, b + UP + DEEP, a + UP + DEEP, 1.28, 0.0)
-				face.call(a, b, b + DEEP, a + DEEP, 0.55, 0.0)
-			elif part == 1:
-				face.call(a, b, b + UP, a + UP, 1.0, 0.0)
-			else:
-				a += Vector3(0, 0.24, 0)
-				b += Vector3(0, 0.24, 0)
-				face.call(a, b, b + UP * 0.22, a + UP * 0.22, 1.0, 1.0)
-	return st.commit()
-
-
-## It always faces the eye, upright, and far off it is drawn larger, never less than can be seen.
-static func _glass() -> ShaderMaterial:
-	var m := ShaderMaterial.new()
-	m.shader = Shader.new()
-	m.shader.code = """
-shader_type spatial;
-render_mode unshaded, cull_disabled, depth_test_disabled, depth_draw_never, shadows_disabled, fog_disabled;
-uniform vec3 color : source_color;
-uniform float much = 1.0;
-void vertex() {
-	vec3 at = MODEL_MATRIX[3].xyz;
-	vec3 to = CAMERA_POSITION_WORLD - at;
-	float size = max(2.4, length(to) * 0.0425) * much;
-	vec3 back = normalize(vec3(to.x, 0.0, to.z) + 1e-5);
-	vec3 right = vec3(back.z, 0.0, -back.x);
-	at.y += 0.22 * sin(TIME * 2.6);
-	at += (right * VERTEX.x + vec3(0.0, VERTEX.y, 0.0) + back * VERTEX.z) * size;
-	POSITION = PROJECTION_MATRIX * (VIEW_MATRIX * vec4(at, 1.0));
-}
-void fragment() {
-	ALBEDO = mix(min(color * COLOR.r, vec3(1.0)), vec3(0.97, 0.965, 0.945), COLOR.a);
-	ALPHA = 1.0;
-}
-"""
-	return m
+	_big.reverse()
+	_big[0].visible = false
+	if gate == 0:
+		_big[1].visible = false
+	if gate < on.gates.size():
+		_big[0].stand(mountain, on.gates[gate], on.half, GATES_[gate % 2])
 
 
 func progress() -> float:
@@ -564,7 +506,7 @@ func unpack(d: Dictionary) -> void:
 		if d.has(c.name) and d[c.name] is Array and d[c.name].size() >= 2:
 			c.best = float(d[c.name][0])
 			c.medal = clampi(int(d[c.name][1]), -1, 2)
-			if old:
+			if old and not (int(d.get("drawn", 1)) == DRAWN - 1 and ANEW.has(DRAWN) and not c.name in ANEW[DRAWN]):
 				c.best = 0.0
 				continue
 			if d[c.name].size() > 2 and d[c.name][2] is Array:
