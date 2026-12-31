@@ -468,6 +468,8 @@ def compile_board(desc, lenient=False):
     b.spec.setdefault("sensors", []).extend(desc.get("sensors", []))
     if not b.spec["sensors"]:
         del b.spec["sensors"]
+    if "small_loop" in desc:
+        part("small_loop", _small_loop, desc["small_loop"])
     if "disc" in desc:
         part("disc", _disc, desc["disc"])
     for i, sp in enumerate(desc.get("spinners", [])):
@@ -1281,6 +1283,20 @@ def _disc(b, d):
     b.must(r >= 2.5, "Record", f"{r:.1f} cm radius: a ball needs 2.5 or more to feel it")
     b.spec["disc"] = {"c": [round(c[0], 2), round(c[1], 2)], "r": r, "spin": float(d.get("spin", -9.0))}
     b.ok(True, "Record", f"at {fmt(c)}, {r:.1f} cm radius")
+
+
+def _small_loop(b, sl):
+    """VELODROME (2026-12-31): a short horseshoe lane both flippers can shoot, in at either end and out of
+    the other. `ends`: a switch line across each end. Up through one and down through the other is a
+    loop (Sim "turn"); a ball that only drops out of one end is not."""
+    ends = sl["ends"]
+    b.must(len(ends) == 2, "Small loop", f"{len(ends)} ends (needs 2)")
+    b.spec["small_loop"] = []
+    for k, (p, q) in enumerate(ends):
+        p, q = cell(p), cell(q)
+        b.spec["small_loop"].append([list(p), list(q)])
+        b.must(dist(p, q) >= LANE_MIN, "Small loop", f"end {k + 1}: {dist(p, q):.1f} cm wide (needs >= {LANE_MIN:.1f})")
+    b.ok(True, "Small loop", "a switch across each end")
 
 
 def _lock(b, lk):

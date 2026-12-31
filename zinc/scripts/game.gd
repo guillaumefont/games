@@ -505,7 +505,7 @@ func _sounds() -> void:
 				_spin_ticks += int(ev[2])
 			"lane":
 				sfx.play("chime_hi")
-			"orbit", "carte":
+			"orbit", "loop", "carte":
 				sfx.play("chime_mid")
 			"bank":
 				sfx.play("chime_lo")

@@ -315,8 +315,8 @@ func wall(a: Vector2, b: Vector2, thick: float, h: float, m: Material, base: flo
 ## A polygon with its corners rounded off by r (convex and concave corners alike).
 func soft(poly: PackedVector2Array, r: float) -> PackedVector2Array:
 	var shrunk := Geometry2D.offset_polygon(poly, -r, Geometry2D.JOIN_MITER)
-	if shrunk.is_empty():
-		return poly
+	if shrunk.size() != 1:
+		return poly     # nothing left, or a narrow neck cut it in two: draw it as it is
 	var grown := Geometry2D.offset_polygon(shrunk[0], r, Geometry2D.JOIN_ROUND)
 	if grown.is_empty():
 		return poly
@@ -2137,6 +2137,9 @@ func _gen_inserts() -> void:
 	for o in spec.get("orbits", []):
 		var x: float = o.guide_x * 0.5 if o.side == "left" else (o.guide_x + Table.PLAY_W) * 0.5
 		insert("orbit" if o.side == "left" else "orbit_r", arrow(Vector2(x, o.y0 + 6.0), 0.0, 1.4), AMBER)
+	for i in spec.get("small_loop", []).size():
+		var c := (Board.v2(spec.small_loop[i][0]) + Board.v2(spec.small_loop[i][1])) * 0.5
+		insert("lap%d" % i, arrow(c, 0.0, 1.4), AMBER)
 	if sim.table.has_scoop:
 		var ins := sim.table.scoop + (sim.table.scoop_kick.normalized() * 4.2 if not sim.table.lock_slots.is_empty() else Vector2(0, -3.6))
 		if sim.table.scoop_light != Vector2.INF:
@@ -2313,6 +2316,8 @@ func _lamps() -> void:
 	lamp("jackpot", sim.multiball, true)
 	lamp("orbit", play and (sim.order == 3 or sim.combo > 0), true)
 	lamp("orbit_r", play and sim.combo > 0, true)
+	for i in 2:
+		lamp("lap%d" % i, play and (sim.lap_t > 0.0 or sim.order == 3), true)
 	lamp("scoop", play and (sim.lock_lit or sim.extra_ball_lit or sim.order < 0 or (not sim.table.lock_slots.is_empty() and not sim.multiball)), true)
 	for i in 3:
 		lamp("lock%d" % i, sim.locks > i or (sim.lock_lit and sim.locks == i), sim.lock_lit and sim.locks == i)

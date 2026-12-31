@@ -105,6 +105,8 @@ func _init() -> void:
 		_target_rules(spec)
 		if spec.has("disc"):
 			_disc_rules(spec)
+		if spec.has("small_loop"):
+			_lap_rules(spec)
 		for ri in spec.ramps.size():
 			if spec.ramps[ri].has("branch"):
 				_branch_rules(spec, ri)
@@ -221,6 +223,53 @@ func _disc_rules(spec: Dictionary) -> void:
 		bend.append(rad_to_deg(Vector2.UP.angle_to(Vector2(b.v.x, -b.v.y))))
 	check(absf(bend[0]) > 8.0 and absf(bend[1]) > 8.0 and bend[0] * bend[1] < 0.0,
 		"the record bends a shot, the other way after a target hit (%.0f, %.0f deg)" % bend)
+
+
+## The small loop (VÉLODROME): up one end and out of the other is a lap, either way round; a ball
+## dropping in through the roof is not one; laps in a row are worth more.
+func _lap_rules(spec: Dictionary) -> void:
+	var ends: Array = spec.small_loop
+	var laps := []
+	for from in [0, 1]:
+		laps.append(_lap(Sim.new(1, spec), ends[from], 260.0))
+	check(laps == [1, 1], "the small loop counts a lap from either end %s" % [laps])
+	var sim := Sim.new(1, spec)
+	var pay := []
+	for from in [0, 1, 0]:
+		var before := sim.score
+		_lap(sim, ends[from], 260.0)
+		pay.append(sim.score - before)
+	check(pay[0] < pay[1] and pay[1] < pay[2], "laps in a row are worth more %s" % [pay])
+	# down through the roof: out of one end, no lap
+	var drop := Sim.new(1, spec)
+	drop.start_game()
+	var roof := (Board.v2(ends[0][0]) + Board.v2(ends[1][1])) / 2.0 + Vector2(0, 14.0)
+	check(_run_lap(drop, roof, Vector2(12.0, -60.0)) == 0, "a ball dropping through the roof is not a lap")
+
+
+## Send the ball up one end of the small loop; how many laps that counts.
+func _lap(sim: Sim, end: Array, speed: float) -> int:
+	if sim.balls.is_empty():
+		sim.start_game()
+	return _run_lap(sim, (Board.v2(end[0]) + Board.v2(end[1])) / 2.0 - Vector2(0, 5.0), Vector2(0, speed))
+
+
+func _run_lap(sim: Sim, p: Vector2, v: Vector2) -> int:
+	var b: Sim.Ball = sim.balls[0]
+	b.state = "play"
+	b.layer = 0
+	b.z = 0.0
+	b.p = p
+	b.v = v
+	var n := 0
+	for k in 90:
+		sim.step({})
+		for e in sim.events:
+			if e[0] == "loop":
+				n += 1
+		if b.p.y < p.y - 6.0 and k > 10:
+			break
+	return n
 
 
 ## Board 3's block (Guillaume, 2026-12-16): a ball off the ramp's end goes out on one of its rails,

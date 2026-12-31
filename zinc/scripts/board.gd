@@ -61,6 +61,7 @@ extends RefCounted
 ##             side lane
 ##   paint:    [{pts, w, color}]  painted bands on the playfield (floor lanes), drawing only
 ##   shooter_top: y where the shooter lane's separator stops (a launch ramp takes the ball up; no lane gate)
+##   small_loop: [[a, b], [a, b]]  a horseshoe lane's two ends: up through one and down through the other is a "loop"
 ##   disc:     {c: [x, y], r, spin}  a record turning flush in the floor: it turns the path of a ball rolling
 ##             over it (spin: rad/s, positive anticlockwise); every standup hit reverses it
 ##   blocks:   [{name, pts: [[x, y]...], style}]  solid islands filling dead space (a closed outline;
@@ -137,6 +138,8 @@ static func build(t: Table, spec: Dictionary) -> void:
 		t.circles.append(Table.Circle.new(v2(q), 0.65, 0.7, "post"))
 	for sd in spec.get("sensors", []):
 		t.sensors.append(Table.Sensor.new(v2(sd.a), v2(sd.b), sd.kind, int(sd.id)))
+	for i in spec.get("small_loop", []).size():
+		t.sensors.append(Table.Sensor.new(v2(spec.small_loop[i][0]), v2(spec.small_loop[i][1]), "turn", i))
 	for o in spec.get("orbits", []):
 		_orbit(t, o)
 	var ramps: Array = spec.get("ramps", [])
