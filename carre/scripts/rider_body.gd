@@ -156,6 +156,7 @@ var _grab := 0.0              # a hand on the board
 var _heel := false            # which
 var _up := Vector3.UP
 var _lean := 0.0
+var _lean_v := 0.0
 var _crouch := 0.0
 var _fell := 0.0             # s since a fall
 var _falls := 0              # the last fall it knows of
@@ -486,8 +487,13 @@ func pose(r: Rider, at: Vector3, dt: float) -> void:
 	# tipped until the push of the snow holds the body up
 	var want := atan2(r.side, Rider.G * maxf(r.load, 0.9)) * 0.92 + r.edge * 0.16
 	if r.air:
-		want = r.bank * 0.9 if r.flying else 0.0
-	_lean = lerpf(_lean, clampf(want + r.sway * r.work * 0.20, -1.0, 1.02), 1.0 - exp(-(4.0 if r.air else 11.0) * dt))
+		want = r.bank * 0.84 if r.flying else 0.0
+	if r.flying:                              # hung under it like a weight on a string: late into a turn, and past the middle out of it
+		_lean_v += ((clampf(want, -1.05, 1.05) - _lean) * 62.0 - _lean_v * 8.0) * dt
+		_lean = clampf(_lean + _lean_v * dt, -0.98, 0.98)
+	else:
+		_lean_v = 0.0
+		_lean = lerpf(_lean, clampf(want + r.sway * r.work * 0.20, -1.0, 1.02), 1.0 - exp(-(4.0 if r.air else 11.0) * dt))
 	if r.landed > 0.0 and r.air_time > 0.2:
 		_squash = clampf(r.landed / 9.0, 0.25, 1.0)
 	if r.popped > 0.0:
@@ -840,7 +846,7 @@ static func on_skis(crouch: float, lean: float, tuck: float, t: float, busy: flo
 		var up := 0.0 if soar > 0.0 else clampf(-x * tan(tip), -0.24, 0.24)
 		var foot := Vector3(x, ANKLE_Y + up, 0.07 * tip * -o - 0.22 * push)
 		foot += Vector3(-o * 0.02, 0.16, 0.02) * tuck
-		foot = foot.lerp(Vector3(o * 0.11, 0.10 + 0.02 * sin(t * 1.7 + o), 0.16), soar)
+		foot = foot.lerp(Vector3(o * (0.11 + 0.05 * far), 0.10 + 0.02 * sin(t * 1.7 + o) + 0.13 * maxf(-o * tip, 0.0), 0.16 + 0.10 * far), soar)      # the inner ski drawn up
 		var turned := Basis(Vector3.UP, o * (0.10 * work + 0.55 * push)) * Basis(Vector3.RIGHT, -0.16 * tuck - 0.12 * soar)
 		var hip := pelvis + pb * Vector3(o * 0.10, -0.05, 0)
 		var out := Vector3(o * 0.10 - 0.25 * tip, 0.0, 1.0)

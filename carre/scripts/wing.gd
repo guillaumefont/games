@@ -54,7 +54,8 @@ func pose(r: Rider, lean: float, from: Vector3, folded: bool, dt: float) -> void
 	if r.flying:
 		trail = 0.06 - 0.16 * r.press
 	_back = lerpf(_back, trail, 1.0 - exp(-5.0 * dt))
-	_roll = lerpf(_roll, r.bank * 1.1 if r.flying else lean * 0.7, 1.0 - exp(-6.0 * dt))
+	# it goes first and the rider follows: over to the side as soon as the thumb is
+	_roll = lerpf(_roll, lerpf(r.bank, r.edge * Rider.BANK, 0.55) * 0.96 if r.flying else lerpf(lean, r.edge * Rider.BANK, 0.4) * full, 1.0 - exp(-8.0 * dt))
 	var sway := 0.03 * sin(_t * 1.9) + 0.012 * sin(_t * 7.3)
 	var b := Basis(Vector3.BACK, _roll + sway) * Basis(Vector3.RIGHT, -_back)
 	var open := lerpf(0.22, 1.0, full)

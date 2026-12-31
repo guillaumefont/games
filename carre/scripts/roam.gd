@@ -402,7 +402,7 @@ func _knocks() -> void:
 func _landing() -> void:
 	airs += 1
 	if rider.flew > 0.0:
-		if rider.flew > 2.0:
+		if rider.flew > 2.0 and rider.thrown:
 			flights += 1
 			hud.trick("%d m far, %d m up" % [roundi(rider.landed_far), roundi(_high)])
 		_high = 0.0
@@ -455,7 +455,7 @@ func _throw() -> void:
 	if rider.flying:
 		var up := rider.pos.y - mountain.height(rider.pos.x, rider.pos.z)
 		_high = maxf(_high, up)
-		if up < 3.0 and randf() < 0.6 * (1.0 - up / 3.0):
+		if up < 3.0 and rider.tarmac < 0.5 and randf() < 0.6 * (1.0 - up / 3.0):
 			p.burst(rider.pos - Vector3(0, up - 0.2, 0) - rider.vel * 0.05, rider.vel * 0.45 + Vector3(0, 0.8, 0), 3, 1.1, 0.35, 1.1, 0.7)
 	# a hard turn on a steep face sends the loose snow running
 	var steep := 1.0 - rider.normal().y

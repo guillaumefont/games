@@ -501,7 +501,9 @@ func refresh(dt: float) -> void:
 	_speed.visible = riding
 	_speed.text = "%d km/h" % roundi(roam.rider.speed * 3.6)
 	if roam.rider.flying:
-		_speed.text += "   %d m up" % roundi(roam.rider.pos.y - roam.mountain.height(roam.rider.pos.x, roam.rider.pos.z))
+		var up := roam.rider.pos.y - roam.mountain.height(roam.rider.pos.x, roam.rider.pos.z)
+		if up > 2.5:                                 # a jump, not skis held just clear of the snow in a turn
+			_speed.text += "   %d m up" % roundi(up)
 	var on := roam.tasks.on
 	_clock.visible = riding and on != null
 	_record.visible = _clock.visible and (on.best > 0.0 or on.kind == Challenges.CROSS)
@@ -532,7 +534,9 @@ func _say() -> String:
 		return "Swing your thumb left and right to climb"
 	if r.kit == Rider.WING and roam.flights < 3:
 		if r.flying:
-			return "Pull down to land sooner"
+			return "Pull down to land sooner" if r.loft < 0.2 and r.thrown else ""
+		if roam.flights > 0 and r.speed > Rider.LOFT_WIND[1]:
+			return "Turn hard and the wing lifts your skis"
 		return "Lift your thumb on a ramp and the wing carries you" if r.speed > Rider.WIND and not r.air else ("Get some speed to fill the wing" if r.speed > 1.0 and not r.air else "")
 	match roam.learnt:
 		0:

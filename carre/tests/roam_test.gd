@@ -464,7 +464,40 @@ func _kits() -> void:
 	slow.put(Vector3(run.line[20][0], 0, run.line[20][1]), 0.0, 3.0)
 	slow.step(DT, 0.0, true)
 	check(not slow.flying, "but not without wind in it")
+	_loft(run)
 	_climb()
+
+
+## Under the wing a hard turn lifts the skis off the snow, an easy one does not (Guillaume, 2026-12-31).
+func _loft(run: Dictionary) -> void:
+	var turn := func(kit: int, thumb: float, v: float) -> Dictionary:
+		var r := Rider.new(m)
+		r.kit = kit
+		var a := Vector2(run.line[20][0], run.line[20][1])
+		var b := Vector2(run.line[21][0], run.line[21][1])
+		r.put(Vector3(a.x, 0, a.y), atan2(b.x - a.x, a.y - b.y), v)
+		var from := r.dir
+		var got := {high = 0.0, up = 0.0, after = 0.0, hit = "", v = 0.0}
+		for k in 72:                                 # over to one side for 1.2 s, and let go
+			r.step(DT, thumb)
+			got.high = maxf(got.high, r.pos.y - m.height(r.pos.x, r.pos.z))
+			got.up += DT if r.air else 0.0
+		got.round = absf(wrapf(r.dir - from, -PI, PI))
+		got.v = r.speed
+		while r.air and got.after < 6.0:
+			r.step(DT, 0.0)
+			got.after += DT
+			got.high = maxf(got.high, r.pos.y - m.height(r.pos.x, r.pos.z))
+		got.hit = r.hit
+		return got
+	for thumb: float in [-1.0, 1.0]:
+		var hard: Dictionary = turn.call(Rider.WING, thumb, 17.0)
+		var skis: Dictionary = turn.call(Rider.SKIS, thumb, 17.0)
+		check(hard.up > 0.8 and hard.high > 0.7 and hard.high < 3.0 and hard.after < 3.0 and hard.hit == "", "a hard turn under the wing lifts the skis %.1f m off the snow for %.1f s, and sets them down %.1f s after it" % [hard.high, hard.up, hard.after])
+		check(hard.round > skis.round * 0.75 and hard.round < skis.round * 1.9 and hard.v > skis.v * 0.8, "and comes round as well as skis do: %.2f rad at %.0f m/s, on skis %.2f at %.0f" % [hard.round, hard.v, skis.round, skis.v])
+	var easy: Dictionary = turn.call(Rider.WING, 0.45, 17.0)
+	var slow: Dictionary = turn.call(Rider.WING, 1.0, 3.0)
+	check(easy.up == 0.0 and slow.up == 0.0, "not in an easy turn, nor in a slow one (%.2f, %.2f s)" % [easy.up, slow.up])
 
 
 ## Up the mountain on foot (Guillaume, 2026-12-29: "I would like to be able to crawl up the mountain even if it's a lot of work").

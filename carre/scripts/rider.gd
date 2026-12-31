@@ -87,9 +87,16 @@ const WING_TURN := 9.0                # m/s2 to a side with the thumb there
 const WING_JUMP := 3.6                # m/s up from a lifted thumb,
 const WING_BIG := 4.9                 # and off a ramp
 const BANK := 0.95                    # rad it tips with the thumb at the side
+const LOFT := [0.60, 0.88]            # how hard a turn on the snow has to be for the wing to begin to pick them up out of it, and to do so,
+const LOFT_WIND := [8.5, 13.0]        # and how fast (m/s)
+const LOFT_HIGH := 1.15               # m their skis are off the snow then
+const LOFT_TURN := 14.0               # m/s2 of the turn they go on with: as sharp as the one on the skis
+const LOFT_DRAG := 1.4                # what it costs (m/s2)
+const LOFT_RISE := 2.4                # m/s up as they swing back under it out of a long one
 
 var kit := BOARD
 var flying := false                   # on the wing
+var loft := 0.0                       # how much it is holding them up in a hard turn, 0 .. 1
 var bank := 0.0                       # rad, right +
 var mountain: Mountain
 var pos := Vector3.ZERO               # on the snow's surface (or above it in the air)
@@ -307,6 +314,8 @@ func step(dt: float, steer: float, pop := false, down_ := 0.0) -> void:
 	edge_v += ((steer - edge) * quick * quick - 2.0 * EDGE_DAMP * quick * edge_v) * dt
 	edge = clampf(edge + edge_v * dt, -1.0, 1.0)
 	_was = pos
+	if kit == WING:
+		_lofted(dt)
 	if flying:
 		_soar(steer, dt)
 	elif air:
@@ -515,12 +524,13 @@ func _level() -> void:
 
 ## The thumb came up: a real jump, and off a lip or just after it a big one.
 func _pop() -> void:
-	if not _can_pop or down > 0.0 or (air and air_time > LATE):
+	if not _can_pop or down > 0.0 or (air and air_time > LATE and loft < 0.3):
 		return
 	var edge_ := lip()
 	popped = lerpf(JUMP, BIG, edge_) if kit != WING or speed < WIND else lerpf(WING_JUMP, WING_BIG, edge_)
-	if not air:
-		popped *= 1.0 - 0.2 * snow.g                  # deep snow gives way under the push
+	if not air or loft > 0.3:
+		if not air:
+			popped *= 1.0 - 0.2 * snow.g              # deep snow gives way under the push
 		takeoff = pos
 		thrown = edge_ > 0.35
 		_level()
@@ -551,19 +561,55 @@ func _take_off() -> void:
 	bank = 0.0
 
 
+## A hard turn lays the wing over, and then it pulls harder than they weigh: it picks them up off the snow, and they swing
+## round under it with the skis clear of the ground until the thumb eases off (Guillaume, 2026-12-31: "when you turn really
+## hard, your ski should lift up").
+func _lofted(dt: float) -> void:
+	var up := 0.0
+	if down <= 0.0 and (not air or flying):
+		up = smoothstep(LOFT[0], LOFT[1], absf(edge)) * smoothstep(LOFT_WIND[0], LOFT_WIND[1], speed) * (1.0 - press)
+		if air:                                      # not high up in a jump
+			up *= 1.0 - smoothstep(2.0, 4.0, pos.y - mountain.height(pos.x, pos.z))
+	loft = lerpf(loft, up, 1.0 - exp(-(6.0 if up > loft else 9.0) * dt))
+	if not air and loft > 0.45:
+		_level()
+		air = true
+		flying = true
+		air_time = 0.0
+		takeoff = pos
+		thrown = false
+		bank = clampf(atan2(side, G), -BANK, BANK)
+		charge = 0.0
+		_reach = 0.0
+
+
 ## A jump under the wing: it carries more than half of them, so that every one goes far higher and further, and comes down
 ## on the run again by itself (Guillaume, 2026-12-29: "the para ski should be a 'normal' slope descent, but jumps are much
 ## higher"). The thumb to a side pulls them that way, pulled down it brings them back to the snow sooner.
 func _soar(steer: float, dt: float) -> void:
 	air_time += dt
 	slip = lerpf(slip, 0.0, 1.0 - exp(-4.0 * dt))
-	charge = 0.0
 	bank = lerpf(bank, steer * BANK, 1.0 - exp(-4.5 * dt))
 	var flat := Vector3(vel.x, 0, vel.z)
 	var wind := smoothstep(WIND * 0.6, 14.0, flat.length())
 	var held := lerpf(WING_HOLD, WING_DIVE, press) * wind
-	vel.y -= G * (1.0 - held) * dt
-	vel += flat.normalized().cross(Vector3.UP) * sin(bank) / sin(BANK) * WING_TURN * wind * dt
+	vel.y -= G * (1.0 - held) * (1.0 - loft) * dt
+	vel += flat.normalized().cross(Vector3.UP) * sin(bank) / sin(BANK) * lerpf(WING_TURN, LOFT_TURN, loft) * wind * dt
+	if loft > 0.01:
+		# along the snow, just clear of it: down with the slope, which still pulls them on
+		var ahead := pos + flat * 0.12
+		var falls_ := (mountain.height(ahead.x, ahead.z) - mountain.height(pos.x, pos.z)) / 0.12
+		var over := pos.y - mountain.height(pos.x, pos.z)
+		vel.y = lerpf(vel.y, falls_ + clampf((LOFT_HIGH * loft - over) * 4.0, -3.0, 3.0), (1.0 - exp(-9.0 * dt)) * loft)
+		var v := maxf(flat.length(), 1.0)
+		var n := mountain.normal(pos.x, pos.z)
+		vel += (Vector3(n.x, 0, n.z) * G * n.y - flat / v * LOFT_DRAG) * loft * dt
+		charge = minf(charge + 1.1 * loft * dt, 1.0)
+	if charge > 0.25 and loft < 0.5:                 # and out of it they swing under it again: up
+		vel.y += LOFT_RISE * charge
+		charge = 0.0
+	elif loft < 0.05:
+		charge = 0.0
 	vel *= 1.0 - AIR * vel.length() * dt
 	pos += vel * dt
 	speed = vel.length()

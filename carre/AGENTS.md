@@ -191,6 +191,9 @@ What Guillaume asked for, mostly on a voice call:
 - On a road nobody leaves a line, sinks in or throws up snow, and board and skis scrape (Guillaume, 2026-12-31: "There should be no snow trace when riding on
   the road, and the noise should change as well"). `Mountain.tarmac` is what lies underfoot (0 .. 1, `Rider.tarmac`); the snow's shader reads the same from
   `paint.bin` and wipes all lines there, old ones too; `Sfx._scrape` is the sound. Speed is the same as on snow.
+- Under the wing a hard turn lifts the skis (Guillaume, 2026-12-31: "when you turn really hard, your ski should lift up"): `Rider._lofted` takes them off
+  the snow (`loft`, about a metre up, still turning as sharply), lets them down when the thumb eases, with a rise as they swing back under it. The wing banks
+  first and the body follows like a weight on a string (`Wing.pose`, `RiderBody._lean_v`).
 - The best run of each timed challenge is ridden again by a faint blue rider (`scripts/best_line.gd`; 2026-12-31: "like a ghost"). White smoke in its place
   was "too distracting"; of a line on the snow, a shadow, a faint rider and a time bar they chose the rider. It has the rider's own kit and stance, casts no shadow,
   fades out when level with them, and goes by the race clock, missed gates included, so it agrees with the gaps. Lean and jumps are read from the places alone.
