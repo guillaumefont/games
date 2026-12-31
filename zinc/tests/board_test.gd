@@ -21,6 +21,10 @@ func _init() -> void:
 		check(ResourceLoader.exists(Stage.light_path(spec)), "the light map is baked for this version of the board (tools/bake_light.gd -- %s, then --import)" % spec.id)
 		var t := Table.new(spec)
 		check(not t.has_upper, "no upper flipper")
+		if spec.has("lanes"):
+			# Guillaume, 2026-12-31: "when you have cafe switches, that there are four"
+			var lane_ids := t.sensors.filter(func(s): return s.kind == "lane").map(func(s): return s.id)
+			check(lane_ids == [0, 1, 2, 3], "four CAFE switches in the top lanes %s" % [lane_ids])
 		check(t.ramps.size() == spec.ramps.size(), "%d ramps built" % t.ramps.size())
 		var rest := BoardGen.rest_points(spec, 4.0)
 		check(rest.is_empty(), "G2 no rest points %s" % [rest])

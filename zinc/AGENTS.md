@@ -222,6 +222,8 @@ Notch (Guillaume, 2026-12-09: "the scoreboard interferes with the notch"): `game
 - The record player (`disc: {at, r, spin}`): a record turning flush in the floor. `Sim._move_ball` turns the path of a ball rolling over it (about 23 degrees for a hard shot, more for a slow ball) without changing its speed, so it can't hold a ball. Every standup hit reverses it. Easy to swap: drop `disc` from the yaml and nothing else depends on it.
 - A `standup_banks` bank's body skips the edge its targets lie on (`Board._is_target_face`): a wall there took the hits and no target ever counted.
 
+- Top lanes on any board: always four, C A F E (Guillaume, 2026-12-31: with two "it's a bit too easy to have the bonus"). zmodel and `tests/board_test.gd` refuse any other number. This board's loops stop short of the lanes to leave room for all four.
+
 ## LE RELAIS, board 5 (Guillaume, 2026-12-23: loosely after Twilight Zone, layout only)
 - `boards/src/relais.yaml` (48 x 107). Two hanging upper flippers face each other. Ramp 2 (from L) and the right loop both drop the ball on the left one; it shoots across under a concave hood (`relay hood` block) that turns the ball down onto the right one, which shoots across up ramp 1 (from R or U2, wire back to the right inlane). Pops sit behind the ramps. Left out as too distinctive: gumball machine, clock, magnet mini playfield, story holes.
 - A long block over each outlane carries its upper flipper: the face pushes rolling balls inwards, the curved underside returns balls shot up the outlane.
@@ -229,7 +231,7 @@ Notch (Guillaume, 2026-12-09: "the scoreboard interferes with the notch"): `game
 
 ## LE KIOSQUE, board 4 (Guillaume, 2026-12-23: loosely after Medieval Madness, layout only)
 - `boards/src/kiosque.yaml` (48 x 107), working name. Everything turns round one building in the middle that holds the three pops: a door at its front left (a right-flipper shot), three standups on its front right. Two ramps wrap behind it in opposite directions and cross at the top left (ramp 2 over ramp 1); each comes back to the flipper that shot it. Two flippers only. Left out as too distinctive: castle, drawbridge, trolls, catapult.
-- One-way gate at the top left: a left loop goes all the way round; right loops and launches stop there and drop through the two top lanes into the pops.
+- One-way gate at the top left: a left loop goes all the way round; right loops and launches stop there and drop through the four top lanes into the pops. The lanes' left wall can't move further left: ramp 1 passes just above it.
 - A long block over each outlane. Its underside must leave at about 35 deg above level: a level exit fired kicked balls straight across into the other outlane.
 - Heights are tight where the ramps cross (3.3 cm rule) and where ramp 1 passes over the left loop's wall (3 cm): re-run `zmodel.py` after moving either mouth.
 - No scoop yet, so no orders, ball lock or multiball. The sim never lights the lock on a board without a scoop, and the title marquee then names only ramps, loops and bumpers (LE RELAIS too).
