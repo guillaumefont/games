@@ -459,12 +459,12 @@ func _throw() -> void:
 			p.burst(rider.pos - Vector3(0, up - 0.2, 0) - rider.vel * 0.05, rider.vel * 0.45 + Vector3(0, 0.8, 0), 3, 1.1, 0.35, 1.1, 0.7)
 	# a hard turn on a steep face sends the loose snow running
 	var steep := 1.0 - rider.normal().y
-	if not rider.air and rider.down <= 0.0 and rider.snow.g > 0.35 and steep > 0.10 and rider.speed > 6.0:
+	if not rider.air and rider.down <= 0.0 and rider.snow.g > 0.35 and rider.tarmac < 0.5 and steep > 0.10 and rider.speed > 6.0:
 		var bite := clampf(absf(rider.side) / Rider.HOLD, 0.0, 1.0) + rider.landed * 0.4
 		if randf() < 0.30 * bite * rider.snow.g:
 			var away := Vector2(cos(rider.dir), sin(rider.dir)) * -signf(rider.side)
 			sluff.start(rider.pos + Vector3(away.x, 0, away.y) * randf_range(0.4, 1.0), Vector2(rider.vel.x, rider.vel.z) * 0.35 + away * randf_range(1.0, 3.5))
-	if not rider.air and rider.down <= 0.0 and rider.snow.g > 0.25 and rider.speed > 5.0:
+	if not rider.air and rider.down <= 0.0 and rider.snow.g > 0.25 and rider.speed > 5.0 and rider.tarmac < 0.5:
 		var k := rider.snow.g * smoothstep(5.0, 16.0, rider.speed)
 		var f := Vector3(sin(rider.dir), 0, -cos(rider.dir))
 		for s: float in [-1.0, 1.0]:

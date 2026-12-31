@@ -171,6 +171,15 @@ void fragment() {
 		rock = mix(rock, smoothstep(0.38, 1.05, gm.r + layer * 0.3) * 0.9, smoothstep(2500.0, 4500.0, dist));      // from over the map: patches, no thin scribbles
 	}
 
+	// a road: how much of its tarmac shows here. Nobody leaves a mark on that
+	vec4 line = texture(paint, muv);
+	float bare = 0.0;
+	float in_road = 0.0;
+	if (line.a > 0.9 && line.r > 0.01) {
+		in_road = (line.r - 0.5) * 8.0 + a3.x * 0.9;
+		bare = smoothstep(-0.35, 0.45, in_road);
+	}
+
 	float cut = 0.0;
 	float combed = 0.0;
 	float heap = 0.0;
@@ -184,7 +193,7 @@ void fragment() {
 		float t = dent(at.xz - vec2(0.0, e));
 		float b = dent(at.xz + vec2(0.0, e));
 		vec2 wall = vec2(r - l, b - t) / (2.0 * e) * v;
-		g += wall / (1.0 + 0.55 * length(wall));      // the sides of a trench are lit by its other side
+		g += wall / (1.0 + 0.55 * length(wall)) * (1.0 - bare);      // the sides of a trench are lit by its other side
 		float mid = (l + r + t + b) * 0.25 * v;
 		cut = clamp(-mid * mix(8.0, 3.4, clamp(-mid * 5.0, 0.0, 1.0)), 0.0, 1.0);
 		heap = clamp(mid * 7.0, 0.0, 1.0);
@@ -200,11 +209,14 @@ void fragment() {
 		float r = dot(texture(tracks, tuv + vec2(e, 0.0)).rg, which);
 		float t = dot(texture(tracks, tuv - vec2(0.0, e)).rg, which);
 		float b = dot(texture(tracks, tuv + vec2(0.0, e)).rg, which);
-		g += vec2(r - l, b - t) * 4.2 * old;
+		g += vec2(r - l, b - t) * 4.2 * old * (1.0 - bare);
 		float mid = (l + r + t + b) * 0.25 - TRACK_ZERO;
 		cut = max(cut, clamp(-mid * 2.6, 0.0, 1.0) * old);
 		combed = clamp((texture(tracks, tuv).b - TRACK_ZERO) * 2.0, 0.0, 1.0) * old;       // where a groomer has just been
 	}
+	cut *= 1.0 - bare;
+	heap *= 1.0 - bare;
+	combed *= 1.0 - bare;
 #endif
 
 	float groomed = gm.b;
@@ -238,12 +250,10 @@ void fragment() {
 	snow = mix(snow, vec3(0.60, 0.65, 0.92), cut * mix(0.50, 0.44, gm.g));     // light goes blue inside a trench
 	snow = mix(snow, vec3(0.93, 0.93, 0.93), heap * 0.8);
 	// the dotted lines along the runs, wider far off so they are still seen
-	vec4 line = texture(paint, muv);
-	if (line.a > 0.9 && line.r > 0.01) {      // a road: wet tarmac, snow left between the wheels and at its edges; skied white where a run goes over it
-		float in_ = (line.r - 0.5) * 8.0 + a3.x * 0.9;
-		float worn = smoothstep(-0.35, 0.45, in_) * (1.0 - 0.45 * smoothstep(2.7, 3.3, in_));
-		snow = mix(snow, mix(vec3(0.27, 0.285, 0.32), vec3(0.36, 0.375, 0.41), clamp(0.5 + a4.x, 0.0, 1.0)), worn * mix(0.88, 0.42, groomed) * (1.0 - heap));
-	} else if (line.r > 0.01 && dist < 1600.0 && min(abs(line.a - 0.2), min(abs(line.a - 0.5), abs(line.a - 0.8))) < 0.05) {
+	if (bare > 0.0) {                     // wet tarmac, snow left between the wheels and at its edges; skied thin where a run goes over it
+		float worn = bare * (1.0 - 0.45 * smoothstep(2.7, 3.3, in_road));
+		snow = mix(snow, mix(vec3(0.27, 0.285, 0.32), vec3(0.36, 0.375, 0.41), clamp(0.5 + a4.x, 0.0, 1.0)), worn * mix(0.88, 0.74, groomed));
+	} else if (line.r > 0.01 && line.a < 0.9 && dist < 1600.0 && min(abs(line.a - 0.2), min(abs(line.a - 0.5), abs(line.a - 0.8))) < 0.05) {
 		float off = (line.r - 0.5) * 8.0;
 		float half_w = 0.035 + dist * 0.0008;
 		float soft_w = 0.07 + dist * 0.0010;
@@ -693,7 +703,7 @@ func press(r: Rider, eye: Rider = null) -> void:
 			_last.erase(r)
 			_way.erase(r)
 			return
-	if r.air:
+	if r.air or r.tarmac > 0.5:               # nothing to press in on a road
 		if _last.has(r) and _way.has(r):
 			_trench(_last[r], _last[r] + _way[r] * TIP, r, true)
 		_last.erase(r)

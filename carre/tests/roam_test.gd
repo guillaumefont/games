@@ -1351,6 +1351,7 @@ func _game() -> void:
 	_station(g)
 	_big_gate(g)
 	_best_line(g)
+	_on_the_road(g)
 	_music(g)
 	if FileAccess.file_exists(save):
 		DirAccess.copy_absolute(save, Game.SAVE)
@@ -1669,6 +1670,62 @@ func _faint_jump(g: Game) -> void:
 			flew = [minf(flew[0], k * DT), maxf(flew[1], k * DT)]
 	check(landings == 1 and absf(flew[0] - 1.9) < 0.35 and absf(flew[1] - 4.1) < 0.35 and under > -0.01, "it is in the air where they were (%.1f to %.1f s) and never in the snow" % [flew[0], flew[1]])
 	rival.stop()
+
+
+## On tarmac nobody leaves a line or throws snow, and it sounds of it.
+func _on_the_road(g: Game) -> void:
+	var m := g.roam.mountain
+	var im := Mountain._picture("paint", Image.FORMAT_RGBA8)
+	var held := m.level
+	var wrong := 0
+	var all_ := 0
+	for r: Dictionary in m.info.roads:
+		for i in range(2, r.line.size() - 2, 5):
+			if int(r.line[i][3]) == 2 or int(r.line[i - 1][3]) == 2 or int(r.line[i + 1][3]) == 2:
+				continue
+			m.level = r.line[i][2]
+			var c := im.get_pixel(roundi((r.line[i][0] - m.origin.x) / m.cell), roundi((r.line[i][1] - m.origin.y) / m.cell))
+			if c.a > 0.95:
+				all_ += 1
+				wrong += int(m.tarmac(r.line[i][0], r.line[i][1]) < 1.0 or c.r < 0.7)
+	m.level = held
+	check(all_ > 800 and wrong == 0, "a road is where it is drawn (%d places, %d wrong)" % [all_, wrong])
+	var x: Vector3 = g.roam.roads.crossings.filter(func(q: Array) -> bool: return q[2] - q[1] > 15.0)[0][3]
+	var down := m.normal(x.x, x.z)
+	var way := Vector2(down.x, down.z).normalized()
+	var r := Rider.new(m)
+	r.put(Vector3(x.x - way.x * 14.0, 0, x.z - way.y * 14.0), atan2(way.x, -way.y), 14.0)
+	g.snow.reset()
+	var on_road := []
+	var beside := 0.0
+	var loud := [0.0, 0.0]
+	var deep := 0.0
+	for k in 100:
+		r.step(DT, 0.0)
+		if r.air:
+			continue
+		g.snow.press(r)
+		g.sfx.ride(r, DT, true)
+		if r.tarmac == 1.0:
+			on_road.append(r.pos)
+			deep = maxf(deep, r.sunk)
+			loud[0] = maxf(loud[0], g.sfx._vol.road)
+		elif r.tarmac == 0.0:
+			beside = minf(beside, g.snow.dent_at(r.pos.x, r.pos.z))
+			loud[1] = g.sfx._vol.road
+	var marks := on_road.slice(4, -4).filter(func(p: Vector3) -> bool: return g.snow.dent_at(p.x, p.z) != 0.0)
+	check(on_road.size() > 12 and marks.is_empty() and beside < -0.005 and deep == 0.0, "no line in the tarmac, one in the snow beside it (%d steps on it)" % on_road.size())
+	check(loud[0] > 0.3 and loud[1] < 0.02, "it scrapes there, and there alone (%.2f, %.2f)" % loud)
+	r.tarmac = 1.0
+	r.air = false
+	r.landed = 6.0
+	var before := g.powder._next
+	g.powder.from(r, DT)
+	var none := g.powder._next == before
+	r.tarmac = 0.0
+	g.powder.from(r, DT)
+	check(none and g.powder._next != before, "and throws up no snow there")
+	g.snow.reset()
 
 
 func _drawn_anew(ro: Roam) -> void:

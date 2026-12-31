@@ -117,6 +117,8 @@ func tick(dt: float) -> void:
 
 ## What the board throws this step (`much` 0 .. 1 of it).
 func from(r: Rider, dt: float, much := 1.0) -> void:
+	if r.tarmac > 0.5 and not r.air:          # there is none on a road
+		return
 	var n := r.normal()
 	var f := Vector3(sin(r.dir), 0, -cos(r.dir))
 	f = (f - n * f.dot(n)).normalized()

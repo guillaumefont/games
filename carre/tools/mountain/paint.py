@@ -66,10 +66,12 @@ def paint():
 	# the roads, where no run lies: their own "colour", and how far inside the edge; no dots
 	for r in m.get("roads", []) + [{"line": l} for l in m.get("streets", [])]:
 		l = np.array([q[:2] for q in r["line"] if True], float)
-		for (a, b), k in zip(zip(l[:-1], l[1:]), r["line"]):
-			if k[3] == 2:
+		kinds = [q[3] if len(q) > 3 else 0 for q in r["line"]]
+		for n, (a, b) in enumerate(zip(l[:-1], l[1:])):
+			if kinds[n] == 2:
 				continue
-			lo, hi = np.minimum(a, b) - 9, np.maximum(a, b) + 9
+			across = 1 in kinds[max(n - 3, 0):n + 4]           # a crossing starts at the run's very edge
+			lo, hi = np.minimum(a, b) - 13, np.maximum(a, b) + 13
 			i0, i1 = [int(np.clip((v - m["x0"]) / c, 0, nx)) for v in (lo[0], hi[0])]
 			j0, j1 = [int(np.clip((v - m["z0"]) / c, 0, nz)) for v in (lo[1], hi[1])]
 			if i0 >= i1 or j0 >= j1:
@@ -79,8 +81,12 @@ def paint():
 			u = b - a
 			t = np.clip((x * u[0] + z * u[1]) / (u @ u), 0, 1)
 			w = np.s_[j0:j1, i0:i1]
-			mine = np.clip(ROAD - np.hypot(x - t * u[0], z - t * u[1]), -4, 4)
-			take = (mine > -4) & ((inside[w] <= -4) | (ink[w] == 1.0) & (mine > inside[w]) | (k[3] == 1) & (mine > -1.0))
+			mine = ROAD - np.hypot(x - t * u[0], z - t * u[1])
+			if across:                        # no dots where the run's cells meet the road's: between two inks lies a third
+				turn[w] = np.where(mine > -8, GAP, turn[w])
+			mine = np.clip(mine, -4, 4)
+			# over a run it takes the place of whatever was there, 4 m to each side: its edge is read between two cells
+			take = (mine > -4) & np.where(ink[w] == 1.0, mine > inside[w], (inside[w] <= -4) | (across))
 			inside[w] = np.where(take, mine, inside[w])
 			ink[w] = np.where(take, 1.0, ink[w])
 	b = lambda a: np.clip(np.round(a * 255), 0, 255).astype(np.uint8)

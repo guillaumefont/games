@@ -188,6 +188,9 @@ What Guillaume asked for, mostly on a voice call:
   is marked by an overlay (`scripts/big_gate.gd`, `Challenges._point`): a flare of
   smoke in its colour beside each flag, with a last burst once ridden through. 2026-12-31: "Keep the physical as is. I want a virtual highlight", then "Keep the
   smoke", out of four tried on the phone (blocks, a paper bird, bowing poles). Turned down before: a solid big gate, an arrow with a number, neon light, flat arches. Nothing stands across the way through: a sheet of light "seems like a closed path".
+- On a road nobody leaves a line, sinks in or throws up snow, and board and skis scrape (Guillaume, 2026-12-31: "There should be no snow trace when riding on
+  the road, and the noise should change as well"). `Mountain.tarmac` is what lies underfoot (0 .. 1, `Rider.tarmac`); the snow's shader reads the same from
+  `paint.bin` and wipes all lines there, old ones too; `Sfx._scrape` is the sound. Speed is the same as on snow.
 - The best run of each timed challenge is ridden again by a faint blue rider (`scripts/best_line.gd`; 2026-12-31: "like a ghost"). White smoke in its place
   was "too distracting"; of a line on the snow, a shadow, a faint rider and a time bar they chose the rider. It has the rider's own kit and stance, casts no shadow,
   fades out when level with them, and goes by the race clock, missed gates included, so it agrees with the gaps. Lean and jumps are read from the places alone.

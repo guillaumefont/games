@@ -110,6 +110,7 @@ var time := 0.0
 var top_speed := 0.0
 var pace := 1.35                      # times the drag on the snow: how the others are held back
 var snow := Color(0, 0, 1, 0)         # rock, powder, groomed, ice underfoot
+var tarmac := 0.0                     # and how much of it is a road, 0 .. 1
 var spin := 0.0                       # turned in the air (rad, right +)
 var spin_v := 0.0
 var twist := 0.0                      # what the thumb asks of it, set before each step
@@ -251,7 +252,7 @@ func askew() -> float:
 
 
 func depth() -> float:
-	return lerpf(0.09, DEEP, snow.g) * (1.0 - 0.9 * maxf(snow.r, snow.a))
+	return lerpf(0.09, DEEP, snow.g) * (1.0 - 0.9 * maxf(snow.r, snow.a)) * (1.0 - tarmac)
 
 
 func normal() -> Vector3:
@@ -289,6 +290,7 @@ func step(dt: float, steer: float, pop := false, down_ := 0.0) -> void:
 	time += dt
 	mountain.level = pos.y
 	snow = mountain.ground(pos.x, pos.z)
+	tarmac = mountain.tarmac(pos.x, pos.z)
 	if rail:
 		_grind(dt, steer, pop)
 		return
@@ -604,6 +606,7 @@ func _touch() -> void:
 	_normal = mountain.normal(pos.x, pos.z)
 	pos.y = y
 	snow = mountain.ground(pos.x, pos.z)
+	tarmac = mountain.tarmac(pos.x, pos.z)
 	landed = maxf(-vel.dot(_normal), 0.1)
 	_sink_v = minf(landed * 0.8, 5.0)                    # it goes in deep, and floats up again
 	var halves := roundi(spin / PI)

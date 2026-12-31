@@ -25,6 +25,8 @@ const LOW := -1.0e9
 var _decks := {}                      # cell -> [deck, segment] for each stretch of a deck over it
 var ground_map: Image                # bare rock, powder, groomed, ice (over 0.9: the lake)
 var pictures := {}
+const PAVED_CELL := 8.0             # m, more than half a road and half a piece of it (3 m)
+var _paved := {}                     # cell -> [from, to, from, to ..] of the pieces of road in it
 var _nets := {}                      # cell -> the stretches of net that cross it: [from, to, how hard a hit throws a rider down (m/s)]
 var firs := PackedFloat32Array()     # x, z, height
 var _h := PackedByteArray()
@@ -64,6 +66,10 @@ func _init() -> void:
 			for x in range(floori((a.x - wide - 4.0) / NET_CELL), floori((a.x + wide + 4.0) / NET_CELL) + 1):
 				for y in range(floori((a.y - wide - 4.0) / NET_CELL), floori((a.y + wide + 4.0) / NET_CELL) + 1):
 					_decks.get_or_add(Vector2i(x, y), []).append([d, i])
+	for r: Dictionary in info.get("roads", []):
+		_pave(r.line)
+	for l: Array in info.get("streets", []):
+		_pave(l)
 	firs = FileAccess.get_file_as_bytes(DIR + "things.bin").to_float32_array()
 	for i in range(0, firs.size(), 3):
 		_put(firs[i], firs[i + 1], 0.16 + firs[i + 2] * 0.014)
@@ -197,6 +203,32 @@ func ground(x: float, z: float) -> Color:
 	var j := clampi(roundi((z - origin.y) / cell), 0, size.y - 1)
 	var k := (j * size.x + i) * 4
 	return Color(_g[k] / 255.0, _g[k + 1] / 255.0, _g[k + 2] / 255.0, _g[k + 3] / 255.0)
+
+
+## Files the pieces of a road that lie on the snow, not those that go under a run.
+func _pave(l: Array) -> void:
+	for i in l.size() - 1:
+		if l[i].size() > 3 and int(l[i][3]) == 2:
+			continue
+		var a := Vector2(l[i][0], l[i][1])
+		var b := Vector2(l[i + 1][0], l[i + 1][1])
+		_paved.get_or_add(Vector2i(((a + b) * 0.5 / PAVED_CELL).floor()), PackedVector2Array()).append_array([a, b])
+
+
+## How much of what lies underfoot is tarmac, 0 .. 1: as `paint.py` and the snow's shader draw it.
+func tarmac(x: float, z: float) -> float:
+	if level > LOW and level > deck_at(x, z) - 3.5:
+		return 0.0
+	var p := Vector2(x, z)
+	var c := Vector2i((p / PAVED_CELL).floor())
+	var least := 99.0
+	for i in range(-1, 2):
+		for j in range(-1, 2):
+			var here = _paved.get(c + Vector2i(i, j))
+			if here:
+				for k in range(0, here.size(), 2):
+					least = minf(least, Geometry2D.get_closest_point_to_segment(p, here[k], here[k + 1]).distance_squared_to(p))
+	return smoothstep(-0.35, 0.45, Roads.HALF - sqrt(least))
 
 
 ## A tree, a house or a net within `r` of a point: (x, z, radius), or INF for none. What is solid has 1000 added to its

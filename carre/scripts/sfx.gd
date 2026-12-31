@@ -16,6 +16,7 @@ func _ready() -> void:
 	_loops["edge"] = _player(_noise(1.7, 5200.0, 1500.0, 1))
 	_loops["rush"] = _player(_noise(2.3, 750.0, 90.0, 2))
 	_loops["wind"] = _player(_noise(3.1, 420.0, 60.0, 3))
+	_loops["road"] = _player(_scrape(1.9))
 	for k in _loops:
 		_vol[k] = 0.0
 	_thump = _player(_hit(0.45, 170.0, 9.0))
@@ -55,6 +56,42 @@ static func _noise(seconds: float, high: float, low: float, seed_: int) -> Audio
 		var k := float(i) / tail
 		v[i] = v[i] * sqrt(k) + v[n + i] * sqrt(1.0 - k)
 	return _wav(v, n, 0.8 / top, true)
+
+
+## Bases and edges over tarmac: harsh, hollow and uneven, thousands of little stones a second instead of a hiss.
+static func _scrape(seconds: float) -> AudioStreamWAV:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	var n := int(seconds * RATE)
+	var tail := RATE / 5
+	var v := PackedFloat32Array()
+	v.resize(n + tail)
+	var top := 0.001
+	var knock := 0.0                        # how hard the stone under it just now hits
+	var y1 := 0.0
+	var y2 := 0.0
+	var z1 := 0.0
+	var z2 := 0.0
+	var low := 0.0
+	for i in n + tail:
+		if rng.randf() < 420.0 / RATE:
+			knock = maxf(knock, rng.randf() * rng.randf())
+		knock *= 0.988
+		var x := rng.randf_range(-1.0, 1.0) * (0.16 + knock)
+		# the hollow of the board rings at two pitches
+		var y := x + 1.72 * y1 - 0.86 * y2          # about 1300 Hz
+		y2 = y1
+		y1 = y
+		var z := x + 1.90 * z1 - 0.93 * z2          # and about 610
+		z2 = z1
+		z1 = z
+		low += (x - low) * 0.12
+		v[i] = y * 0.55 + z * 0.42 + (x - low) * 4.5
+		top = maxf(top, absf(v[i]))
+	for i in tail:
+		var k := float(i) / tail
+		v[i] = v[i] * sqrt(k) + v[n + i] * sqrt(1.0 - k)
+	return _wav(v, n, 0.95 / top, true)
 
 
 static func _hit(seconds: float, high: float, decay: float) -> AudioStreamWAV:
@@ -118,6 +155,9 @@ func ride(r: Rider, dt: float, on: bool) -> void:
 	var slide := clampf(absf(r.slip) / 0.5, 0.0, 1.0)
 	var ground := 0.0 if r.air or not on else 1.0
 	# the edge sings higher the faster it cuts, and growls when it slides
+	var road := r.tarmac * ground
+	ground -= road
+	_mix("road", road * minf(0.25 + v * 1.1, 1.0) * smoothstep(0.2, 1.5, r.speed) * (0.8 + 0.35 * slide), 0.72 + 0.38 * v, dt)
 	_mix("edge", ground * v * (0.07 + 0.75 * bite + 0.4 * slide), 0.55 + 0.45 * v + 0.28 * bite - 0.35 * slide, dt)
 	_mix("rush", ground * v * (0.35 + 0.5 * bite + 0.6 * slide), 0.7 + 0.5 * v, dt)
 	_mix("wind", v * v * (1.1 if r.air else 0.65) if on else 0.0, 0.5 + 0.95 * v, dt)
@@ -126,7 +166,7 @@ func ride(r: Rider, dt: float, on: bool) -> void:
 	if on and r.bumped > 0.8:
 		_once(_thump, clampf(r.bumped / 7.0, 0.3, 1.0), 1.9)
 	if on and r.landed > 1.2:
-		_once(_thump, clampf(r.landed / 9.0, 0.2, 1.0), randf_range(0.85, 1.05))
+		_once(_thump, clampf(r.landed / 9.0, 0.2, 1.0), randf_range(0.85, 1.05) * (1.0 + 0.7 * r.tarmac))
 	if on and r.skated != 0.0:
 		_once(_hop, 0.2, randf_range(0.75, 0.9))
 	if on and (r.popped > 0.0 or r.released > 0.25):
