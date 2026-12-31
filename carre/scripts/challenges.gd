@@ -130,8 +130,6 @@ var nets: Array[PackedVector2Array] = []      # along the outside of slalom turn
 var place := 0                        # in a cross race, 1 .. 4: `Roam` keeps it
 var _splits := []
 var _big: Array[BigGate] = [BigGate.new(), BigGate.new()]      # the gate that comes next, and the one just passed
-var look := BigGate.BLOCKS            # of the gate that comes next
-var _bird := GateBird.new()
 var _guide: Guide
 var _arch: Node3D
 var _last := Vector3.ZERO
@@ -173,7 +171,6 @@ func setup(m: Mountain) -> void:
 	_lip_flags()
 	for g in _big:
 		add_child(g)
-	add_child(_bird)
 	_arch = _finish_arch()
 	_arch.visible = false
 	_arch.set_meta("moves", true)
@@ -421,14 +418,12 @@ func stop() -> void:
 	_arch.visible = false
 	for g in _big:
 		g.visible = false
-	_bird.visible = false
 
 
 ## Home?
 func step(p: Vector3, dt: float) -> bool:
 	for b in _big:
 		b.tick(dt)
-	_bird.tick(dt, _big[0], _big[1])
 	clock += dt
 	passed = 0
 	if gate < on.gates.size():
@@ -457,7 +452,7 @@ func lost() -> bool:
 	return away > LOST_FOR
 
 
-## The gate that comes next is marked; the one before it goes in its own way.
+## The gate that comes next is marked; the one before it bursts.
 func _point() -> void:
 	_big.reverse()
 	_big[0].visible = false
@@ -465,22 +460,7 @@ func _point() -> void:
 	if gate == 0:
 		_big[1].visible = false
 	if gate < on.gates.size():
-		_big[0].stand(mountain, on.gates[gate], on.half, gate % 2, look)
-		if look == BigGate.BIRD:
-			_bird.to(gate == 0)
-	else:
-		_bird.leave()
-
-
-## Another look for them, from now on.
-func dress(as_: int) -> void:
-	look = clampi(as_, 0, BigGate.NAMES.size() - 1)
-	_bird.visible = false
-	_big[1].visible = false
-	if on and gate < on.gates.size():
-		_big[0].stand(mountain, on.gates[gate], on.half, gate % 2, look)
-		if look == BigGate.BIRD:
-			_bird.to(true)
+		_big[0].stand(mountain, on.gates[gate], on.half, gate % 2)
 
 
 func progress() -> float:

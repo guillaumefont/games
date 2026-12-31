@@ -1337,7 +1337,6 @@ func _game() -> void:
 	_others(g)
 	_station(g)
 	_big_gate(g)
-	_gate_looks(g)
 	_music(g)
 	if FileAccess.file_exists(save):
 		DirAccess.copy_absolute(save, Game.SAVE)
@@ -1517,67 +1516,30 @@ func _music(g: Game) -> void:
 ## The next gate is marked by an arch, well over whoever rides through; the one passed fades (Guillaume, 2026-12-31).
 func _big_gate(g: Game) -> void:
 	var tasks := g.roam.tasks
-	var low := INF
-	var where := ""
 	var there := true
+	var worst := 0
 	for c in tasks.all:
 		if c.gates.is_empty():
 			continue
 		tasks.begin(c)
-		for i in c.gates.size():
-			tasks.gate = i
-			tasks._point()
-			var big: BigGate = tasks._big[0]
-			there = there and big.visible and Vector2(big.position.x - c.gates[i][0], big.position.z - c.gates[i][1]).length() < 0.1 and (i == 0 or tasks._big[1].visible)
-			for k in 60:
-				for b in tasks._big:
-					b.tick(DT)
-			there = there and big.whole() and not tasks._big[1].visible
-			if big.low < low:
-				low = big.low
-				where = "%s %d" % [c.name, i]
-		tasks.stop()
-	check(there and not tasks._big.any(func(b: BigGate) -> bool: return b.visible) and low > 3.0, "a highlight for every next gate, gone once through, never lower than %.1f m where they ride through (%s)" % [low, where])
-
-
-## The four looks of the next gate, chosen on the map.
-func _gate_looks(g: Game) -> void:
-	var tasks := g.roam.tasks
-	var kept := tasks.look
-	var c: Challenges.One = tasks.all.filter(func(o: Challenges.One) -> bool: return o.name == "Les Lacets")[0]
-	var worst := 0
-	for look in BigGate.NAMES.size():
-		g.roam.hud._looks[look].pressed.emit()
-		tasks.begin(c)
-		var there := tasks.look == look
-		for i in c.gates.size():
+		for i in c.gates.size() + 1:
 			tasks.gate = i
 			var t := Time.get_ticks_usec()
 			tasks._point()
-			if i > 0:
-				worst = maxi(worst, Time.get_ticks_usec() - t)
-			for k in 60:
+			worst = maxi(worst, Time.get_ticks_usec() - t)
+			var big := tasks._big[0]
+			var home := i == c.gates.size()
+			there = there and big.visible != home and (home or Vector2(big.position.x - c.gates[i][0], big.position.z - c.gates[i][1]).length() < 0.1) and (i == 0 or tasks._big[1].visible)
+			if not home:
+				var feet: PackedVector3Array = big.material_override.get_shader_parameter("feet")
+				for f in feet:                       # each flare outside its flag: nothing in the way through
+					there = there and Vector2(f.x, f.z).length() > c.half + 1.0
+			for k in 100:
 				for b in tasks._big:
 					b.tick(DT)
-				tasks._bird.tick(DT, tasks._big[0], tasks._big[1])
-			there = there and tasks._big[0].whole() and not tasks._big[1].visible and tasks._bird.visible == (look == BigGate.BIRD) and (tasks._big[0].mesh != null) == (look != BigGate.BIRD)
-			if look == BigGate.BIRD:
-				there = there and Vector2(tasks._bird.position.x - c.gates[i][0], tasks._bird.position.z - c.gates[i][1]).length() < c.half + 6.0 and tasks._bird.position.y > g.roam.mountain.height(tasks._bird.position.x, tasks._bird.position.z)
-		tasks.gate = c.gates.size()
-		tasks._point()
-		for k in 60:
-			for b in tasks._big:
-				b.tick(DT)
-			tasks._bird.tick(DT, tasks._big[0], tasks._big[1])
-		there = there and not tasks._bird.visible and not tasks._big[0].visible and not tasks._big[1].visible
+			there = there and big.whole() != home and not tasks._big[1].visible
 		tasks.stop()
-		check(there, "the next gate marked by %s, gone after the last" % BigGate.NAMES[look].to_lower())
-	tasks.begin(c)
-	tasks.dress(BigGate.BIRD)
-	tasks.dress(BigGate.SMOKE)
-	check(tasks._big[0].visible and tasks._big[0].look == BigGate.SMOKE and not tasks._bird.visible, "another look chosen in the middle of a run is there at once")
-	tasks.stop()
-	tasks.dress(kept)
+	check(there and not tasks._big.any(func(b: BigGate) -> bool: return b.visible), "smoke beside every next gate, clear of the way through, gone once through")
 	check(worst < 12000, "a gate is marked without a hitch (%.1f ms at worst)" % (worst / 1000.0))
 
 

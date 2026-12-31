@@ -47,7 +47,6 @@ var _map: Control
 var _pick: PanelContainer
 var _pick_name: Label
 var _pick_note: Label
-var _looks: Array[Button] = []       # of the next gate, the lit one is chosen
 var _update: Button
 var _stance: Button
 var _music: Button
@@ -201,8 +200,8 @@ func setup(r: Roam) -> void:
 	_map.add_child(foot)
 	var kits := HBoxContainer.new()
 	kits.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-	kits.offset_top = -364
-	kits.offset_bottom = -292
+	kits.offset_top = -286
+	kits.offset_bottom = -214
 	kits.alignment = BoxContainer.ALIGNMENT_CENTER
 	kits.add_theme_constant_override("separation", 10)
 	_map.add_child(kits)
@@ -219,27 +218,6 @@ func setup(r: Roam) -> void:
 		roam.game.switch_stance()
 		_buttons())
 	kits.add_child(_stance)
-	var looks := HBoxContainer.new()
-	looks.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-	looks.offset_top = -280
-	looks.offset_bottom = -216
-	looks.alignment = BoxContainer.ALIGNMENT_CENTER
-	looks.add_theme_constant_override("separation", 8)
-	_map.add_child(looks)
-	var says := UI.label("Next gate", 24, 700, UI.INK)
-	looks.add_child(says)
-	for i in BigGate.NAMES.size():
-		var b := _small(BigGate.NAMES[i], true)
-		b.custom_minimum_size = Vector2(126, 64)
-		b.add_theme_font_size_override("font_size", 21)
-		b.pressed.connect(func() -> void:
-			roam.game.mark_gates(i)
-			_buttons())
-		looks.add_child(b)
-		_looks.append(b)
-	_pick.visibility_changed.connect(func() -> void:          # it lies where they are
-		kits.visible = not _pick.visible
-		looks.visible = not _pick.visible)
 	_music = _small("", false)
 	_music.pressed.connect(func() -> void:
 		roam.game.mute()
@@ -266,7 +244,7 @@ func setup(r: Roam) -> void:
 		z.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 		z.offset_left = -104
 		z.offset_right = -28
-		z.offset_top = -598 + i * 88
+		z.offset_top = -520 + i * 88
 		z.offset_bottom = z.offset_top + 76
 		z.pressed.connect(func() -> void: roam.zoom_map([1.7, 1.0 / 1.7][i], _map.size * 0.5, _map.size))
 		_map.add_child(z)
@@ -448,21 +426,13 @@ func result(c: Challenges.One, v: float, medal: int, better: bool, why := "") ->
 	_card_note.add_theme_color_override("font_color", Challenges.MEDALS[medal].darkened(0.25) if medal >= 0 else UI.SOFT)
 
 
-static func _light(row: Array[Button], chosen: int, side := 28) -> void:
-	for i in row.size():
-		var on := i == chosen
-		for look: String in ["font_color", "font_hover_color", "font_pressed_color"]:
-			row[i].add_theme_color_override(look, Color.WHITE if on else UI.INK)
-		for look: String in ["normal", "hover", "pressed"]:
-			var b := UI.box(UI.INK if on else Color(UI.PAPER, 0.92), 36)
-			b.content_margin_left = side
-			b.content_margin_right = side
-			row[i].add_theme_stylebox_override(look, b)
-
-
 func _buttons() -> void:
-	_light(_kits, roam.game.kit)
-	_light(_looks, roam.tasks.look, 16)
+	for i in _kits.size():
+		var on := i == roam.game.kit
+		for look: String in ["font_color", "font_hover_color", "font_pressed_color"]:
+			_kits[i].add_theme_color_override(look, Color.WHITE if on else UI.INK)
+		for look: String in ["normal", "hover", "pressed"]:
+			_kits[i].add_theme_stylebox_override(look, UI.box(UI.INK if on else Color(UI.PAPER, 0.92), 36))
 	_stance.text = "GOOFY" if roam.game.goofy else "REGULAR"
 	_stance.visible = roam.game.kit == Rider.BOARD
 	_music.text = "MUSIC ON" if roam.game.music.on else "MUSIC OFF"
