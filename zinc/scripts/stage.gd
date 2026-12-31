@@ -1495,16 +1495,21 @@ func _wire_ramp(r: Table.Ramp, i0: int, i1: int) -> void:
 	# the rods closing in before the ring (Guillaume, 2026-12-15: "the two rails staying parallel
 	# up until they touch the ring")
 	var l := r.length()
+	# a wire that follows a plastic climb is the same width all along, whatever half_at does under it:
+	# the rods used to close in from 2.6 cm apart to 1 (Guillaume, 2026-12-31, ÉVENTAIL: "the rails
+	# and ramps don't have their border parallel")
+	var gap := (r.top_half if r.top_half > 0.0 else r.half) * 0.45
 	for i in range(i0, i1 + 1):
 		var keep := 0.0 if r.two_way else 0.4 * smoothstep(l - 7.0, l - 2.0, r.cum[i])
-		rails[0].append(_ramp_edge(r, i, -1.0, keep - r.half * 0.55, -Table.BALL_R * 0.55))
-		rails[1].append(_ramp_edge(r, i, 1.0, keep - r.half * 0.55, -Table.BALL_R * 0.55))
+		var ex := gap - r.half_at(r.cum[i]) if i0 > 0 else keep - r.half * 0.55
+		rails[0].append(_ramp_edge(r, i, -1.0, ex, -Table.BALL_R * 0.55))
+		rails[1].append(_ramp_edge(r, i, 1.0, ex, -Table.BALL_R * 0.55))
 	if ring:
 		# and end exactly on the ring's rim
 		var e := r.pts[r.pts.size() - 1]
 		var c := r.pts[i1]
 		var u := Vector2(e.x - c.x, e.y - c.y).normalized()
-		var o := r.half * 0.45
+		var o := gap if i0 > 0 else r.half * 0.45
 		var back := sqrt(maxf(RING_R * RING_R - o * o, 0.0))
 		for k in 2:
 			var side := -1.0 if k == 0 else 1.0

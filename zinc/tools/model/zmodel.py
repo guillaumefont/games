@@ -998,6 +998,8 @@ def _ramp(b, rid, r, i):
         spec["inner_half"] = float(r["inner_half"])   # this ramp's own inside half-width
     if "top_half" in r:
         spec["top_half"] = float(r["top_half"])       # narrowing to this by its highest point
+    if "narrow" in r:
+        spec["narrow"] = [float(v) for v in r["narrow"]]   # ... or between these distances along it (cm)
     if back_tip:
         spec["two_way"] = True      # its far end is an entrance too (Sim: "ramp_back" sensor)
     if join:
@@ -1495,6 +1497,9 @@ def _pinches(b):
             g = min(segseg(a, c, e, f) for a, c in gi[2] for e, f in gj[2]) - gi[3] - gj[3]
             if 0.2 < g < PART_GAP and _filled(b, gi[2], gj[2], gi[3], gj[3]):
                 continue   # a solid block fills the gap
+            bk = gj if gi[0] == "bumper" else gi if gj[0] == "bumper" else None
+            if bk and bk[1].startswith("block ") and (b.d.get("blocks") or {}).get(bk[1][6:], {}).get("under_ramp"):
+                continue   # it only carries a ramp's floor side on: a ball against a pop is kicked out
             if 0.2 < g < PART_GAP and (worst is None or g < worst[0]):
                 worst = (g, gi[1], gj[1])
             other = gj if gi[0] == "flipper" else gi
