@@ -242,6 +242,31 @@ def velodrome(spec):
     return a, tops("#74344a", red, "#8a4259", "#5c2436"), ((.88, .95, .93), (1.45, 1.42, 1.35), (.30, .30, .30), (.58, .55, .52))
 
 
+def swing(spec):
+    """the jazz club: one trumpet, nothing else"""
+    a, ink, red, paper = Art(), "#2b3648", "#c4452d", "#fbf1da"
+    a.shape(rect(0, 0, W, H), "#ddb268")
+    a.shape(disc(24, 61, 17.4, 14.6), "#e7c381")
+    cx, cy, t = 24.2, 61.2, math.radians(-14)
+    R = lambda pts: [(cx + (x - cx) * math.cos(t) - (y - cy) * math.sin(t), cy + (x - cx) * math.sin(t) + (y - cy) * math.cos(t)) for x, y in pts]
+    def rr(x, y, w, h, r, n=10):      # a rounded box as points
+        return [(ox + r * math.cos(math.radians(d + 90 * k / n)), oy + r * math.sin(math.radians(d + 90 * k / n)))
+                for ox, oy, d in ((x + w - r, y + r, 270), (x + w - r, y + h - r, 0), (x + r, y + h - r, 90), (x + r, y + r, 180)) for k in range(n + 1)]
+    a.shape(poly(R(rr(13.6, 59.0, 17.2, 6.4, 3.2))), "none", ink, 1.05)                      # the long loop of tube
+    a.shape(poly(R([(8.6, 59.0), (31, 59.0)]), False), "none", ink, 1.05)                      # the lead pipe
+    flare = [(x, .52 + 4.5 * max(0, (x - 28.5) / 10.6) ** 2.6) for x in np.linspace(28.5, 39.1, 40)]
+    a.shape(poly(R([(x, 59 - h) for x, h in flare] + [(x, 59 + h) for x, h in flare[::-1]])), ink)
+    a.shape(poly(R([(39.1 + .55 * math.cos(k / 24 * math.tau), 59 + 5.1 * math.sin(k / 24 * math.tau)) for k in range(24)])), paper)
+    a.shape(poly(R([(6.9, 57.9), (7.5, 57.9), (9.4, 58.5), (9.4, 59.5), (7.5, 60.1), (6.9, 60.1)])), paper)      # mouthpiece
+    for x in (18.2, 21.2, 24.2):
+        a.shape(poly(R([(x + 1.05, 56.4), (x + 1.05, 53.6)]), False), "none", ink, .5)
+        a.shape(poly(R(rr(x, 53.0, 2.1, .85, .4))), paper)
+        a.shape(poly(R(rr(x, 56.0, 2.1, 11.2, .6))), red)
+        a.shape(poly(R(rr(x, 57.3, 2.1, .5, .1))), paper)
+    marks(a, spec, red, red, paper, ink, "#cfa052")
+    return a, tops("#2b3648", red, "#3d4a60", "#2b3648"), ((1.0, .93, .80), (1.5, 1.42, 1.28), (.36, .31, .24), (.62, .52, .36))
+
+
 # ---------------------------------------------------------------- files
 
 def studio(path, top, box, horizon, floor, w=256, h=128):
@@ -279,7 +304,7 @@ const {chromium} = require('playwright'), fs = require('fs');
 })();
 """
 
-BOARDS = {f.__name__: f for f in (ensemble, carrefour, eventail, kiosque, relais, velodrome)}
+BOARDS = {f.__name__: f for f in (ensemble, carrefour, eventail, kiosque, relais, velodrome, swing)}
 
 
 def main(ids):

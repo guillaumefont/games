@@ -78,6 +78,14 @@ const ALL := {
 		"floor": {"rough": 0.75, "spec": 0.14}, "tops": {"rough": 0.5, "spec": 0.25},
 		"mats": {"wall": {"color": "8f4a61", "rough": 0.5, "spec": 0.25}, "cabinet": {"color": "74344a"}, "wood": {"color": "8f4a61"}, "lip": {"color": "fffaf0", "rough": 0.5}, "drain": {"color": "4a1c2c"}},
 	},
+	"swing": {
+		"word": "JAZZ",
+		"palette": {"cream": "ddb268", "paper": "fbf1da", "green": "2b3648", "green_dark": "2b3648", "red": "c4452d", "amber": "ffdf8a", "navy": "1f2836", "sand": "b98d42"},
+		"label": "2b3648", "lane_letters": "2b3648", "sign": "2b3648",
+		"caps": ["c4452d", "fbf1da"], "rings": ["fbf1da", "c4452d", "fbf1da"],
+		"floor": {"rough": 0.75, "spec": 0.14}, "tops": {"rough": 0.5, "spec": 0.25},
+		"mats": {"wall": {"color": "3d4a60", "rough": 0.5, "spec": 0.25}, "cabinet": {"color": "2b3648"}, "wood": {"color": "3d4a60"}, "lip": {"color": "fffaf0", "rough": 0.5}, "drain": {"color": "1f2836"}},
+	},
 }
 
 ## Parts drawn the same on every board that has a look.
