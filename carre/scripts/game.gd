@@ -98,7 +98,7 @@ func _unveil() -> void:
 func _save() -> void:
 	var f := FileAccess.open(SAVE, FileAccess.WRITE)
 	if f:
-		f.store_string(JSON.stringify({"goofy": goofy, "kit": kit, "music": music.on, "ridden": roam.learnt, "pushed": roam.pushed, "flights": roam.flights, "medals": roam.tasks.pack(), "fine": keen.scale, "huts": roam.huts.pack(), "day": roam.day_at,
+		f.store_string(JSON.stringify({"goofy": goofy, "kit": kit, "music": music.on, "gates": roam.tasks.look, "ridden": roam.learnt, "pushed": roam.pushed, "flights": roam.flights, "medals": roam.tasks.pack(), "fine": keen.scale, "huts": roam.huts.pack(), "day": roam.day_at,
 			"marker": [roam.marker.x, roam.marker.z, roam.marker_name] if roam.marker != Vector3.INF else []}))
 
 
@@ -108,6 +108,7 @@ func _load() -> void:
 		if d is Dictionary:
 			goofy = bool(d.get("goofy", false))
 			music.on = bool(d.get("music", true))
+			roam.tasks.dress(int(d.get("gates", BigGate.BLOCKS)))
 			kit = clampi(int(d.get("kit", 0)), Rider.BOARD, Rider.SKIS)       # (the wing was a third one in builds 1055 to 1057)
 			roam.learnt = int(d.get("ridden", 0))
 			roam.pushed = int(d.get("pushed", 0))
@@ -130,6 +131,12 @@ func switch_stance() -> void:
 
 func mute() -> void:
 	music.on = not music.on
+	_save()
+
+
+## How the gate that comes next is marked.
+func mark_gates(as_: int) -> void:
+	roam.tasks.dress(as_)
 	_save()
 
 

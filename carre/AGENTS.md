@@ -185,9 +185,10 @@ What Guillaume asked for, mostly on a voice call:
   stays, and nothing jumps (a snap of the board under a frozen body looked "weird" to Guillaume). A resting thumb shuffles: no gliding without moving.
 - Gates are real race gates (Guillaume, 2026-12-28: "realistic ones"; `Challenges._panels`): a short and a tall pole with a triangle of cloth
   on the slaloms, two tall ones with a banner on the other runs, red and blue in turn. The next one
-  is a big solid one (`scripts/big_gate.gd`, `Challenges._point`): 2026-12-30, "Don't like the big arrow + number combo. I liked the concept of
-  a big gate". No arrow, no number over it, no neon ("The light gates are ugly"). Two of them take turns, and the one ridden through
-  stays until it is well behind. Nothing stands across the way through: a sheet of light "seems like a closed path".
+  is marked by an overlay (`scripts/big_gate.gd`, `Challenges._point`): four looks to
+  choose from on the map (`BigGate.NAMES`: blocks that build an arch and burst, a paper bird whose trail draws it, `gate_bird.gd`, two bowing poles, smoke
+  by each flag; "4 of them I mean", 2026-12-31). Before: "Keep the physical as is. I want a virtual highlight", after a solid big gate, an arrow with a
+  number, neon light and plain flat arches were all turned down. The shaders move them; poles and smoke are one mesh for every gate. Nothing stands across the way through: a sheet of light "seems like a closed path".
 - The map is the mountain itself with lines drawn over it: `Roam.zoom_map/slide_map` turn and narrow the camera, `RoamHud._place_names`
   finds each name a clear place beside its line whenever the map stops moving.
 - 2026-12-27: Guillaume sent eleven stills of Grand Mountain Adventure (map as a cut-out block, slalom, snowpark, powder, drag lift):
