@@ -382,6 +382,51 @@ def phare(spec):
     return a, tops("#2f6270", red, "#417d8c", "#24454f"), ((1.0, .97, .88), (1.46, 1.42, 1.3), (.38, .38, .32), (.66, .64, .54))
 
 
+def voltige(spec):
+    """the air show: one biplane, head on, banking between two clouds"""
+    a, ink, red, paper = Art(), "#27375a", "#c8373c", "#fff6e6"
+    a.shape(rect(0, 0, W, H), "#e9ae9f")
+    a.shape(disc(24, 57.5, 15.4), "#f2c8ba")
+    def cloud(x, y, k):
+        a.shape(f"M{x - 5.4 * k},{y}a{1.7 * k},{1.7 * k} 0 0 1 {1.1 * k},{-3.1 * k}a{2.5 * k},{2.5 * k} 0 0 1 {4.3 * k},{-1.5 * k}a{2.0 * k},{2.0 * k} 0 0 1 {3.3 * k},{1.4 * k}a{1.65 * k},{1.65 * k} 0 0 1 {1.5 * k},{3.2 * k}Z", paper)
+    cloud(14.6, 69.2, 1.0)
+    cloud(35.0, 50.4, .78)
+    t = math.radians(-13)
+    def at(x, y): return 24 + x * math.cos(t) - y * math.sin(t), 58.6 + x * math.sin(t) + y * math.cos(t)
+    def put(pts, c): a.shape(poly([at(x, y) for x, y in pts]), c)
+    def oval(x, y, rx, ry, c): put([(x + rx * math.cos(q), y + ry * math.sin(q)) for q in np.linspace(0, 2 * math.pi, 60)[:-1]], c)
+    def bar(x0, y0, x1, y1, w, c):
+        n = math.hypot(x1 - x0, y1 - y0); u, v = -(y1 - y0) / n * w / 2, (x1 - x0) / n * w / 2
+        put([(x0 + u, y0 + v), (x1 + u, y1 + v), (x1 - u, y1 - v), (x0 - u, y0 - v)], c)
+    def wing(y, half, h, c, tip):
+        q = np.linspace(math.pi / 2, -math.pi / 2, 20)
+        end = [(half - h + h * 1.6 * math.cos(g), y + h * -math.sin(g)) for g in q]
+        put(end + [(-x, v) for x, v in end[::-1]], c)
+        for m in (1, -1): put([(m * (half - 3.2), y - h), (m * (half - 1.9), y - h), (m * (half - 1.9), y + h), (m * (half - 3.2), y + h)], tip)
+    # the wheels and their legs, then the lower wing, the struts and the upper wing
+    for m in (1, -1):
+        bar(m * 1.0, 2.2, m * 2.6, 5.0, .4, ink)
+        oval(m * 2.75, 5.1, .5, 1.15, ink)
+    bar(-2.6, 5.1, 2.6, 5.1, .25, ink)
+    wing(1.7, 9.6, .52, red, paper)
+    for m in (1, -1):
+        for x in (5.2, 6.6): bar(m * x, -3.6, m * x, 1.5, .3, ink)
+        bar(m * 1.2, -3.6, m * 1.7, -1.2, .3, ink)
+    wing(-3.9, 11.4, .56, red, paper)
+    oval(0, 0, 2.75, 2.75, red)
+    oval(0, 0, 2.15, 2.15, ink)
+    for k in range(7):
+        q = 2 * math.pi * k / 7
+        oval(1.35 * math.cos(q), 1.35 * math.sin(q), .42, .42, "#8fa0bd")
+    # the propeller
+    g = math.radians(58); c_, s_ = math.cos(g), math.sin(g)
+    for m in (1, -1):
+        put([(m * (r * c_ - w * s_), m * (r * s_ + w * c_)) for r, w in ((0, .22), (1.6, .46), (3.4, .5), (4.4, .22), (4.4, -.12), (3.4, -.32), (1.6, -.3), (0, -.22))], "#ffcf6b")
+    oval(0, 0, .72, .72, paper)
+    marks(a, spec, red, red, paper, ink, "#d39584")
+    return a, tops("#314670", red, "#4a628f", "#27375a"), ((1.0, .95, .9), (1.46, 1.4, 1.32), (.4, .34, .33), (.68, .58, .54))
+
+
 # ---------------------------------------------------------------- files
 
 def studio(path, top, box, horizon, floor, w=256, h=128):
@@ -419,7 +464,7 @@ const {chromium} = require('playwright'), fs = require('fs');
 })();
 """
 
-BOARDS = {f.__name__: f for f in (ensemble, carrefour, eventail, kiosque, relais, velodrome, swing, slalom, toucan, ballon, phare)}
+BOARDS = {f.__name__: f for f in (ensemble, carrefour, eventail, kiosque, relais, velodrome, swing, slalom, toucan, ballon, phare, voltige)}
 
 
 def main(ids):
