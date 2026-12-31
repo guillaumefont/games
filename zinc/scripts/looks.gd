@@ -162,7 +162,8 @@ const ALL := {
 			"wall": {"color": "835f8d", "rough": 0.45, "spec": 0.35}, "cabinet": {"color": "4a2f50"}, "wood": {"color": "835f8d"}, "lip": {"color": "f6dfae", "rough": 0.4}, "drain": {"color": "2e1c33"},
 			"wire": {"color": "f0d9a0", "rough": 0.25, "metal": 0.8},
 		},
-	},	# pirates: a skull under a three-cornered hat, on wine red
+	},
+	# pirates: a skull under a three-cornered hat, on wine red
 	"corsaire": {
 		"word": "GOLD",
 		"target": "f7ebd6",
@@ -175,7 +176,19 @@ const ALL := {
 			"wire": {"color": "f0d9a0", "rough": 0.25, "metal": 0.8},
 		},
 	},
-
+	# knights: a helmet with a red plume, on slate
+	"chevalier": {
+		"word": "DUEL",
+		"target": "f6f9fa",
+		"palette": {"cream": "56646f", "paper": "667682", "green": "f1f4f5", "green_dark": "dde4e8", "red": "e6b455", "amber": "ffe08a", "navy": "f1f4f5", "sand": "36424c"},
+		"label": "f1f4f5", "lane_letters": "28323c", "sign": "dde4e8",
+		"caps": ["d94a3f", "28323c"], "rings": ["f6f9fa", "f6f9fa", "f6f9fa"],
+		"floor": {"rough": 0.6, "spec": 0.22}, "tops": {"rough": 0.45, "spec": 0.3},
+		"mats": {
+			"wall": {"color": "9aa8b2", "rough": 0.4, "spec": 0.4}, "cabinet": {"color": "36424c"}, "wood": {"color": "9aa8b2"}, "lip": {"color": "f1f4f5", "rough": 0.4}, "drain": {"color": "1f272e"},
+			"wire": {"color": "e8edf0", "rough": 0.25, "metal": 0.8},
+		},
+	},
 }
 
 ## Parts drawn the same on every board that has a look.
