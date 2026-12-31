@@ -457,6 +457,27 @@ def aimant(spec):
     return a, tops("#454c54", red, "#646d76", "#33393f"), ((.98, 1.0, .98), (1.42, 1.46, 1.42), (.33, .38, .36), (.55, .65, .6))
 
 
+def vague(spec):
+    """the surf: one wave about to break, in front of a low sun"""
+    a, ink, red, paper = Art(), "#173c49", "#e8602f", "#fff8ea"
+    a.shape(rect(0, 0, W, H), "#5cb3b1")
+    cx, cy, r = 24, 57.8, 15.2
+    a.shape(disc(cx, cy, r), "#f8e6bf")
+    a.defs.append(f'<clipPath id="port"><path d="{disc(cx, cy, r)}"/></clipPath>')
+    inside = lambda d, c: a.shape(d, c, more='clip-path="url(#port)"')
+    inside(disc(33.2, 55.4, 4.3), red)
+    # the wave: its back from the left, the lip curling over to the right, the hollow under it, the trough
+    inside("M6,64C12,62.5 14,52.6 21.6,49.3C27.4,46.9 32.6,50 32.2,55.6C30.6,52.6 27.2,52.2 25.2,54.4C22.2,57.8 24.6,64.2 31.4,65.2C35.6,65.7 39,64.6 42,63.4V76H6Z", paper)
+    inside("M6,66C13,64.2 14.6,54.6 21.8,51C25.8,49.1 29.6,50.3 30.9,52.5C27.6,50.9 24.6,51.6 22.9,54.2C20,58.8 23,66 31,67C35.4,67.4 39,66.6 42,65.2V76H6Z", "#1f6f80")
+    # the light running up its face, and the swell in front
+    inside("M12.4,68C17,65.6 17,57.6 21.2,54.2C18.8,59.4 20.6,66 26.6,69.2C21.6,69.6 16.4,69.4 12.4,68Z", "#4aa3ab")
+    inside("M6,70.4C11,68.6 14.6,68.8 18.6,70.2S27.6,71.6 31.4,70.2S38.6,68.6 42,69.6V76H6Z", ink)
+    # spray off the lip
+    for x, y, k in ((34.0, 57.6, .55), (32.7, 59.4, .38), (18.0, 48.6, .42), (15.9, 50.6, .3)): a.shape(disc(x, y, k), paper)
+    marks(a, spec, red, red, paper, ink, "#48979a")
+    return a, tops("#1f4f5e", red, "#35707f", "#173c49"), ((.94, 1.0, 1.0), (1.4, 1.46, 1.46), (.3, .37, .38), (.5, .63, .64))
+
+
 # ---------------------------------------------------------------- files
 
 def studio(path, top, box, horizon, floor, w=256, h=128):
@@ -494,7 +515,7 @@ const {chromium} = require('playwright'), fs = require('fs');
 })();
 """
 
-BOARDS = {f.__name__: f for f in (ensemble, carrefour, eventail, kiosque, relais, velodrome, swing, slalom, toucan, ballon, phare, voltige, aimant)}
+BOARDS = {f.__name__: f for f in (ensemble, carrefour, eventail, kiosque, relais, velodrome, swing, slalom, toucan, ballon, phare, voltige, aimant, vague)}
 
 
 def main(ids):

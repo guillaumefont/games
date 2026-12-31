@@ -142,6 +142,15 @@ const ALL := {
 		"floor": {"rough": 0.75, "spec": 0.14}, "tops": {"rough": 0.5, "spec": 0.25},
 		"mats": {"wall": {"color": "646d76", "rough": 0.5, "spec": 0.25}, "cabinet": {"color": "454c54"}, "wood": {"color": "646d76"}, "lip": {"color": "fffaf0", "rough": 0.5}, "drain": {"color": "272c31"}},
 	},
+	"vague": {
+		"word": "SURF",
+		"target": "fff8ea",
+		"palette": {"cream": "5cb3b1", "paper": "fff8ea", "green": "1f4f5e", "green_dark": "173c49", "red": "e8602f", "amber": "ffd27a", "navy": "12303b", "sand": "48979a"},
+		"label": "123440", "lane_letters": "173c49", "sign": "173c49",
+		"caps": ["e8602f", "fff8ea"], "rings": ["fff8ea", "e8602f", "fff8ea"],
+		"floor": {"rough": 0.75, "spec": 0.14}, "tops": {"rough": 0.5, "spec": 0.25},
+		"mats": {"wall": {"color": "35707f", "rough": 0.5, "spec": 0.25}, "cabinet": {"color": "1f4f5e"}, "wood": {"color": "35707f"}, "lip": {"color": "fffaf0", "rough": 0.5}, "drain": {"color": "12303b"}},
+	},
 }
 
 ## Parts drawn the same on every board that has a look.
