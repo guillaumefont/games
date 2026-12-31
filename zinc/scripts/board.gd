@@ -72,6 +72,7 @@ extends RefCounted
 ##   covers:   {res, z, runs: [[row, x0, x1]...], edge}  raised plastic panels over the dead zones (drawing only)
 ##   ramps_outside: true where ramps may ride outside the playfield (tests let balls on a ramp go 7 cm out)
 ##   ramps also take two_way: its far end (on the floor) is an entrance too ("ramp_back" sensor),
+##   far_mouth: that end gets mouth walls and posts like the first one;
 ##             exit_keep: share of its speed a ball keeps leaving the far end (a launch ramp: 1),
 ##             floor_sides: where it runs lower than a ball, its sides are walls on the playfield too
 ##   ramps also take fed (a rail starting inside a block: no mouth, no sensor) and branch [ramp
@@ -490,6 +491,17 @@ static func _ramp(t: Table, r: Dictionary, i: int) -> void:
 		var sb := Table.Sensor.new(e + ep * hw, e - ep * hw, "ramp_back", i)
 		sb.layer = -1
 		t.sensors.append(sb)
+		if r.get("far_mouth", false):
+			# dressed like the first mouth: a wall and a post on each side (L'AIMANT, both ends are shot at)
+			var ed := (e - e0).normalized()
+			for side in [-1.0, 1.0]:
+				var foot: Vector2 = e + ed * float(r.get("mouth_back", MOUTH_BACK)) + ep * side * hw
+				t.segs.append(Table.Seg.new(foot, e + ep * side * hw, 0.4, 0.4, "wall"))
+				var under := Table.Seg.new(e + ep * side * hw, e - ed * float(r.get("mouth_front", MOUTH_FRONT)) + ep * side * hw, 0.4, 0.4, "wall")
+				under.layer = 0
+				under.hidden = true
+				t.segs.append(under)
+				t.circles.append(Table.Circle.new(foot, 0.7, 0.7, "post"))
 	if r.get("floor_sides", false):
 		_low_sides(t, rp, float(r.get("mouth_front", MOUTH_FRONT)) + 1.0, r.get("lane_over", []))
 	if r.has("plastic_to"):
