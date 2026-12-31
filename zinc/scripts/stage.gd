@@ -86,6 +86,12 @@ var look := {}
 var _tops: StandardMaterial3D
 
 
+## The targets' faces, in turn. A look whose walls are dark names another first colour (`target`),
+## or every third target would vanish into the wall behind it.
+func _target_colours() -> Array:
+	return [_look_colour("target", GREEN), RED, AMBER]
+
+
 ## Takes the look of the board `spec` (the café's own colours when it has none).
 func _dress(spec: Dictionary) -> void:
 	look = Looks.of(spec)
@@ -1266,7 +1272,7 @@ func _targets() -> void:
 			n.position = v3((s.a + s.b) * 0.5)
 			add_child(n)
 			standup_nodes.append(n)
-			var cols := [GREEN, RED, AMBER]
+			var cols := _target_colours()
 			if gen:
 				n.rotation.y = -(s.b - s.a).angle()
 			box(Vector3((s.b - s.a).length() - 0.3, 2.2, 0.5), Vector3(0, 1.1, 0.0), mat(cols[s.id % cols.size()], 0.7), 0.0, n)
@@ -1963,7 +1969,7 @@ func _targets_fly() -> void:
 			_fly_off(drop_nodes[i].global_position, CROISSANT)
 	for i in mini(standup_nodes.size(), sim.standups.size()):
 		if sim.standups[i] and not _was_lit[i]:
-			_fly_off(standup_nodes[i].global_position, [GREEN, RED, AMBER][i % 3])
+			_fly_off(standup_nodes[i].global_position, _target_colours()[i % 3])
 	_was_down = sim.drops.duplicate()
 	_was_lit = sim.standups.duplicate()
 	# the mezzanine's bottles: a hit pops the cork; all three pour the champagne, the bottles fly
