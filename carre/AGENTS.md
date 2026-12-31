@@ -188,10 +188,10 @@ What Guillaume asked for, mostly on a voice call:
   is marked by an overlay (`scripts/big_gate.gd`, `Challenges._point`): a flare of
   smoke in its colour beside each flag, with a last burst once ridden through. 2026-12-31: "Keep the physical as is. I want a virtual highlight", then "Keep the
   smoke", out of four tried on the phone (blocks, a paper bird, bowing poles). Turned down before: a solid big gate, an arrow with a number, neon light, flat arches. Nothing stands across the way through: a sheet of light "seems like a closed path".
-- The best run of each timed challenge flies again as a ribbon (`scripts/best_line.gd`; 2026-12-31: "like a ghost. But keep the ribbon only, not the bird",
-  "Random erratic swirl, transparent like smoke", in white: against snow it lives by its shaded side):
-  its tail is where they were at this moment of it, its head 1.6 s further on and higher, to be seen over the next lip. It goes by the race clock, missed gates
-  included, so it agrees with the gaps. A switch on the map turns it off. Places are kept every 0.2 s in `user://carre_lines.dat`; when runs are drawn anew their lines go with their times.
+- The best run of each timed challenge is ridden again by a faint blue rider (`scripts/best_line.gd`; 2026-12-31: "like a ghost"). White smoke in its place
+  was "too distracting"; of a line on the snow, a shadow, a faint rider and a time bar they chose the rider. It has the rider's own kit and stance, casts no shadow,
+  fades out when level with them, and goes by the race clock, missed gates included, so it agrees with the gaps. Lean and jumps are read from the places alone.
+  A switch on the map turns it off. Places are kept every 0.2 s in `user://carre_lines.dat`; when runs are drawn anew their lines go with their times.
 - The map is the mountain itself with, as a whole, only the start of each challenge on it (2026-12-31: "the map, when you see all the slopes, is too heavy.
   Maybe remove the trace of each slope and just put the start of each challenge"). A tap on a start draws that one run. Closer than `RoamHud.CLOSE` come
   names, lifts and restaurants. `RoamHud._part` moves badges that lie on each other apart; `Roam.zoom_map/slide_map` turn and narrow the camera.

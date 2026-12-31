@@ -507,6 +507,7 @@ func _tasks(dt: float) -> void:
 		tasks.begin(c)
 		if (rider.kit == Rider.WING) != (c.kind == Challenges.FLY):
 			put_on(Rider.WING if c.kind == Challenges.FLY else game.kit)
+		tasks.rival.wear(rider.kit, game.goofy != rider.switched)
 		if c.kind == Challenges.CROSS:
 			_off_they_go(c)
 		hud.shout(c.name.to_upper(), c.what)
@@ -1056,6 +1057,7 @@ func draw_frame(dt: float) -> void:
 			body.visible = not _lift.cabin        # its glass lets nobody see in
 			body.sit(at - Vector3(0, 2.66, 0), _lift.way(), dt)
 			rider.pos = Vector3(at.x, at.y - 3.12, at.z)
+	tasks.rival.between(k)
 	_own.visible = state == LIFT and _boarding in [UP, RISE]
 	resort.without = Vector3(0, -9999, 0)
 	if _own.visible:

@@ -1557,7 +1557,7 @@ func _big_gate(g: Game) -> void:
 	check(worst < 12000, "a gate is marked without a hitch (%.1f ms at worst)" % (worst / 1000.0))
 
 
-## The best run flies again as a ribbon, by the clock of the race.
+## The best run is ridden again by a faint rider, by the clock of the race.
 func _best_line(g: Game) -> void:
 	var tasks := g.roam.tasks
 	var m := g.roam.mountain
@@ -1576,7 +1576,7 @@ func _best_line(g: Game) -> void:
 			d -= l
 		return m.on(c.line[-1].x, c.line[-1].y)
 	tasks.begin(c)
-	check(not tasks.ribbon.visible, "no ribbon before there is a best run")
+	check(not tasks.rival.visible, "no faint rider before there is a best run")
 	var t := 0.0
 	for k in 1200:
 		t += DT
@@ -1592,34 +1592,47 @@ func _best_line(g: Game) -> void:
 	tasks.load_lines(path)
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 	check(tasks.lines.has(c.name) and not tasks.fresh and size < 20000, "and is there again from its file (%d bytes for 20 s)" % size)
-	# the same run again, slower: the ribbon is where the first was
+	# the same run again, slower: the faint rider is where the first was
 	tasks.begin(c)
 	var off := 0.0
 	var cost := 0
-	var seen := tasks.ribbon.visible
+	var seen := tasks.rival.visible
 	t = 0.0
 	for k in 600:
 		t += DT
 		tasks.step(at.call(t, 20.0), DT)
 		var was := Time.get_ticks_usec()
-		tasks.ribbon.tick(tasks.clock, 0.0, Vector3.ZERO)
+		tasks.rival.tick(tasks.clock, 0.0, Vector3.ZERO)
 		cost += Time.get_ticks_usec() - was
-		var p: Vector3 = tasks.ribbon.place(t)
+		var p: Vector3 = tasks.rival.place(t)
 		off = maxf(off, p.distance_to(at.call(t, 20.0)))
-	check(seen and tasks.ribbon.visible and off < 1.5, "the ribbon flies that run at its pace (%.2f m off at most, %.2f ms a step)" % [off, cost / 600000.0])
+	check(seen and tasks.rival.visible and off < 1.5, "the faint rider rides that run at its pace (%.2f m off at most, %.2f ms a step)" % [off, cost / 600000.0])
+	var b := tasks.rival.body
+	var shapes := b.find_children("*", "MeshInstance3D", true, false)
+	check(shapes.all(func(q: MeshInstance3D) -> bool: return q.layers & Figure.LAYER == 0 and q.cast_shadow == 0), "without a shadow")
+	tasks.rival.tick(tasks.clock, DT, tasks.rival.rider.pos)
+	var hid := not b.visible
+	tasks.rival.tick(tasks.clock, DT, tasks.rival.rider.pos + Vector3(6, 0, 0))
+	check(hid and b.visible, "it is not drawn over the rider when level with them")
+	for kit: int in [Rider.SKIS, Rider.WING, Rider.BOARD]:
+		tasks.rival.wear(kit, true)
+		check(b.kit == kit and b.goofy and b.find_children("*", "MeshInstance3D", true, false).all(func(q: MeshInstance3D) -> bool:
+			return q.material_override == tasks.rival._look), "faint from head to foot (kit %d)" % kit)
+	tasks.rival.wear(Rider.BOARD, false)
 	for k in 900:
 		t += DT
-		tasks.ribbon.tick(t, DT, Vector3.ZERO)
-	check(not tasks.ribbon.visible, "and is gone once home")
+		tasks.rival.tick(t, DT, Vector3.ZERO)
+	check(not tasks.rival.visible, "and is gone once home")
+	_faint_jump(g)
 	var on := tasks.ghost
 	g.roam.hud._ghost.pressed.emit()
 	tasks.begin(c)
-	var gone := tasks.ghost != on and tasks.ribbon.visible != on
+	var gone := tasks.ghost != on and tasks.rival.visible != on
 	g._load()
 	gone = gone and tasks.ghost != on
 	g.roam.hud._ghost.pressed.emit()
 	tasks.begin(c)
-	check(gone and tasks.ghost == on and tasks.ribbon.visible == on, "the ghost is switched off and on from the map, and that is remembered")
+	check(gone and tasks.ghost == on and tasks.rival.visible == on, "the ghost is switched off and on from the map, and that is remembered")
 	tasks.step(at.call(DT, 20.0), DT)
 	tasks.settle(c, clock + 5.0)
 	check(absf(tasks.lines[c.name][-1].w - clock) < 0.01, "a slower run does not take its place")
@@ -1629,6 +1642,33 @@ func _best_line(g: Game) -> void:
 	c.splits = held[2]
 	tasks.lines = held[3]
 	tasks.fresh = held[4]
+
+
+## It jumps where they jumped, and rides on the snow everywhere else.
+func _faint_jump(g: Game) -> void:
+	var m := g.roam.mountain
+	var c: Challenges.One = g.roam.tasks.all.filter(func(o: Challenges.One) -> bool: return o.name == "Les Lacets")[0]
+	var way := (c.line[1] - c.line[0]).normalized()
+	var best := PackedVector4Array()
+	for k in 40:
+		var q := c.line[0] + way * k * 3.0
+		var u := (k - 15) / 6.0
+		best.append(Vector4(q.x, m.height(q.x, q.y) + (2.0 * (1.0 - u * u) if absf(u) < 1.0 else 0.0), q.y, k * BestLine.EVERY))
+	var rival := g.roam.tasks.rival
+	rival.ride(best)
+	var flew := [99.0, 0.0]
+	var under := 0.0
+	var landings := 0
+	for k in 460:
+		var was := rival.rider.air
+		rival.tick((k + 1) * DT, DT, Vector3.ZERO)
+		var r := rival.rider
+		under = minf(under, r.pos.y - m.height(r.pos.x, r.pos.z))
+		landings += int(was and not r.air)
+		if r.air:
+			flew = [minf(flew[0], k * DT), maxf(flew[1], k * DT)]
+	check(landings == 1 and absf(flew[0] - 1.9) < 0.35 and absf(flew[1] - 4.1) < 0.35 and under > -0.01, "it is in the air where they were (%.1f to %.1f s) and never in the snow" % [flew[0], flew[1]])
+	rival.stop()
 
 
 func _drawn_anew(ro: Roam) -> void:

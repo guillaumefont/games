@@ -131,7 +131,7 @@ var place := 0                        # in a cross race, 1 .. 4: `Roam` keeps it
 var _splits := []
 var _big: Array[BigGate] = [BigGate.new(), BigGate.new()]      # the gate that comes next, and the one just passed
 var lines := {}                       # of the best run of each timed one: where they were, and the clock (`BestLine`)
-var ribbon := BestLine.new()
+var rival: BestLine                   # who rides it again
 var ghost := true                     # is it to be seen? The lines are kept either way
 var _line := PackedVector4Array()     # of the run under way
 var fresh := false                    # a line not in its file yet
@@ -143,6 +143,7 @@ var _last := Vector3.ZERO
 
 func setup(m: Mountain) -> void:
 	mountain = m
+	rival = BestLine.new(m)
 	for p: Dictionary in m.info.pistes:
 		if MARKS.has(p.name + LOW):              # a long run has two, one after the other
 			_run(p, 70.0, p.name)
@@ -177,7 +178,7 @@ func setup(m: Mountain) -> void:
 	_lip_flags()
 	for g in _big:
 		add_child(g)
-	add_child(ribbon)
+	add_child(rival)
 	_arch = _finish_arch()
 	_arch.visible = false
 	_arch.set_meta("moves", true)
@@ -412,7 +413,7 @@ func begin(c: One) -> void:
 	_splits.clear()
 	_guide = null
 	_line.clear()
-	ribbon.fly(lines.get(c.name, PackedVector4Array()) if ghost else PackedVector4Array())
+	rival.ride(lines.get(c.name, PackedVector4Array()) if ghost else PackedVector4Array())
 	_point()
 	if c.line.size() > 1:
 		_guide = Guide.new()
@@ -427,7 +428,7 @@ func stop() -> void:
 	_arch.visible = false
 	for g in _big:
 		g.visible = false
-	ribbon.stop()
+	rival.stop()
 
 
 ## Home?
@@ -453,7 +454,7 @@ func step(p: Vector3, dt: float) -> bool:
 	_here = p
 	if _line.is_empty() or clock >= _line[-1].w + BestLine.EVERY:
 		_line.append(Vector4(p.x, p.y, p.z, clock))
-	ribbon.tick(clock, dt, p)
+	rival.tick(clock, dt, p)
 	if _guide:
 		_guide.follow(p)
 		away = away + dt if _guide.off(p) > LOST else 0.0

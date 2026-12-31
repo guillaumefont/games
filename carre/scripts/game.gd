@@ -139,7 +139,7 @@ func mute() -> void:
 ## Whether their best run flies along (Guillaume, 2026-12-31: "Add it with an option in the settings").
 func haunt() -> void:
 	roam.tasks.ghost = not roam.tasks.ghost
-	roam.tasks.ribbon.stop()                 # from the next race on
+	roam.tasks.rival.stop()                 # from the next race on
 	_save()
 
 
