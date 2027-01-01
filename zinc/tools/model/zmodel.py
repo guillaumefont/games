@@ -447,6 +447,8 @@ def compile_board(desc, lenient=False):
         part("duck", _duck, desc["duck"])
     if "moles" in desc:
         part("moles", _moles, desc["moles"])
+    if "vine" in desc:
+        part("vine", _vine, desc["vine"])
     if "web" in desc:
         part("web", _web, desc["web"])
     if "belt" in desc:
@@ -1164,6 +1166,7 @@ def _holes(b, holes):
 
 
 DUCK_R = 1.7                   # the gliding target (Sim.DUCK_R)
+MONKEY_R, VINE_MAX = 1.9, 62.0      # Sim.MONKEY_R, Sim.VINE_MAX
 MOLE_R = 1.9      # Sim.MOLE_R
 
 
@@ -1183,6 +1186,16 @@ def _moles(b, k):
     b.spec["moles"] = [list(p) for p in at]
     for i, p in enumerate(at):
         b.solid("target", f"mole {i + 1}", [p], MOLE_R)
+
+
+def _vine(b, k):
+    """LE SINGE (2027-01-01): a monkey on a vine, tied above the balls at `at`, `length` cm long. A ball that hits it
+    makes it swing, up to VINE_MAX to each side; all along that arc a ball fits between it and the rest."""
+    c, l = cell(k["at"]), float(k.get("length", 10.0))
+    b.must(7.0 <= l <= 13.0, "Vine", f"{l:.1f} cm long (7 to 13)")
+    b.spec["vine"] = {"at": list(c), "length": l}
+    arc = [math.radians(-90 + VINE_MAX * i / 8) for i in range(-8, 9)]
+    b.solid("target", "monkey", [(c[0] + l * math.cos(a), c[1] + l * math.sin(a)) for a in arc], MONKEY_R)
 
 
 def _web(b, k):

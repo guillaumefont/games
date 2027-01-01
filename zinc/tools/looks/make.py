@@ -1059,6 +1059,28 @@ def araignee(spec):
     return a, tops(plum, ink, plum, "#62476a"), ((.97, .93, .88), (1.42, 1.4, 1.34), (.44, .36, .34), (.7, .6, .52))
 
 
+def singe(spec):
+    """the jungle: big leaves a shade apart from the floor, and a parrot that watches the monkey (a real one)"""
+    a, ink, cream, orange, yellow, leaf = Art(), "#143328", "#fff8e4", "#e5622a", "#ffc42e", "#4f9f79"
+    a.shape(rect(0, 0, W, H), "#58ab84")
+    for x, y, s, r in ((9.5, 74, 1.35, -35), (38.5, 76, 1.3, 32), (9, 50, 1.1, -70), (39.5, 53, 1.05, 62), (24, 30.5, 1.0, 8)):       # split leaves
+        t = f"translate({x} {y}) rotate({r}) scale({s})"
+        a.shape("M0,7C-5.6,5.6 -7.4,.8 -5.8,-4.2C-4.6,-7.2 -2.0,-8.6 0,-9.6C2.0,-8.6 4.6,-7.2 5.8,-4.2C7.4,.8 5.6,5.6 0,7Z", leaf, tf=t)
+        for k in (-1, 1):
+            for y0 in (-4.6, -1.4, 1.8): a.shape(f"M{6.9 * k},{y0 - .1}L{2.4 * k},{y0 + 1.5}L{6.9 * k},{y0 + 1.0}Z", "#58ab84", tf=t)
+        a.shape("M0,8.6L0,-7.6", "none", "#58ab84", .32, tf=t)
+    g = "translate(24 60.5)"                                                                                   # the parrot
+    a.shape("M-1.9,4.6L-2.3,10.2L-.7,9.2L.2,11.2L1.1,9.1L2.5,9.9L1.9,4.6Z", "#2b6cb0", tf=g)
+    a.shape("M0,-8.6C4.4,-8.6 5.6,-4.6 5.0,.6C4.6,4.6 2.6,7.0 0,7.0C-2.6,7.0 -4.6,4.6 -5.0,.6C-5.6,-4.6 -4.4,-8.6 0,-8.6Z", orange, tf=g)
+    for s in (-1, 1):
+        a.shape(f"M{4.5 * s},-2.6C{7.4 * s},.4 {6.8 * s},5.4 {3.4 * s},8.0C{2.4 * s},4.6 {2.6 * s},.4 {4.5 * s},-2.6Z", yellow, tf=g)
+        a.shape(f"M{4.9 * s},1.6C{6.6 * s},3.6 {5.8 * s},6.4 {3.4 * s},8.0C{3.0 * s},5.6 {3.4 * s},3.2 {4.9 * s},1.6Z", "#2b6cb0", tf=g)
+        a.shape(disc(2.0 * s, -4.9, 1.45), cream, tf=g); a.shape(disc(1.8 * s, -4.8, .68), ink, tf=g); a.shape(disc(1.8 * s + .22, -5.05, .2), "#ffffff", tf=g)
+    a.shape("M-1.5,-3.9C-1.2,-5.2 1.2,-5.2 1.5,-3.9C1.6,-2.2 .8,-1.0 0,-.1C-.8,-1.0 -1.6,-2.2 -1.5,-3.9Z", yellow, tf=g)
+    marks(a, spec, orange, orange, cream, ink, "#1f4a3a")
+    return a, tops("#1f4a3a", ink, "#1f4a3a", "#2b5f4b"), ((.95, .98, .92), (1.42, 1.43, 1.36), (.34, .44, .38), (.58, .7, .6))
+
+
 # ---------------------------------------------------------------- files
 
 def studio(path, top, box, horizon, floor, w=256, h=128):
@@ -1096,7 +1118,7 @@ const {chromium} = require('playwright'), fs = require('fs');
 })();
 """
 
-BOARDS = {f.__name__: f for f in (ensemble, carrefour, eventail, kiosque, relais, velodrome, swing, slalom, toucan, ballon, phare, voltige, aimant, vague, cobra, corsaire, chevalier, manoir, stade, escargot, volcan, papillon, tournesol, paquebot, renard, rapide, hippodrome, piano, bowling, costaud, gruyere, canard, moulin, taupe, jean, sushi, araignee)}
+BOARDS = {f.__name__: f for f in (ensemble, carrefour, eventail, kiosque, relais, velodrome, swing, slalom, toucan, ballon, phare, voltige, aimant, vague, cobra, corsaire, chevalier, manoir, stade, escargot, volcan, papillon, tournesol, paquebot, renard, rapide, hippodrome, piano, bowling, costaud, gruyere, canard, moulin, taupe, jean, sushi, araignee, singe)}
 
 
 def main(ids):

@@ -135,6 +135,9 @@ func _init() -> void:
 		if spec.has("web"):
 			check(events.get("web", 0) > 0, "the web catches balls (%d), bonuses (%d)" % [events.get("web", 0), events.get("webs", 0)])
 			_web_rules(spec)
+		if spec.has("vine"):
+			check(events.get("banana", 0) > 0, "the monkey gets bananas (%d), feasts (%d)" % [events.get("banana", 0), events.get("feast", 0)])
+			_vine_rules(spec)
 		if spec.has("duck"):
 			check(events.get("duck", 0) > 0, "the gliding target is hit (%d), bonuses (%d)" % [events.get("duck", 0), events.get("ducks", 0)])
 			_duck_rules(spec)
@@ -758,6 +761,47 @@ func _web_rules(spec: Dictionary) -> void:
 		ends[end] = ends.get(end, 0) + 1
 		ways[snappedf(c.p.x, 0.1)] = true
 	check(ends.get("flipper", 0) == 40 and ways.size() > 8, "every ball it holds is thrown at a flipper (%s, %d ways)" % [ends, ways.size()])
+
+
+## The monkey (LE SINGE): left alone it hangs still; hit, it swings and stays on its vine and within its arc; it
+## takes one banana a swing, six make a feast and hang there again; it comes to rest.
+func _vine_rules(spec: Dictionary) -> void:
+	var sim := Sim.new(1, spec)
+	sim.start_game()
+	var rest := sim.vine_at - Vector2(0, sim.vine_len)
+	for i in 300:
+		sim.step()
+	check(sim.monkey_p.distance_to(rest) < 0.05, "left alone the monkey hangs still")
+	var b: Sim.Ball = sim.balls[0]
+	b.state = "play"
+	b.layer = 0
+	b.p = rest + Vector2(-(Sim.MONKEY_R + Table.BALL_R + 0.2), -0.5)
+	b.v = Vector2(350.0, 0)
+	var far := 0.0
+	var worst := 0.0
+	var got := 0
+	var knocks := 0
+	for i in 900:
+		sim.step()
+		knocks += sim.events.filter(func(e): return e[0] == "monkey").size()
+		got += sim.events.filter(func(e): return e[0] == "banana").size()
+		if i > 8:
+			b.p = Vector2(24, 40)
+			b.v = Vector2.ZERO
+		var hang := sim.monkey_p - sim.vine_at
+		far = maxf(far, absf(rad_to_deg(Vector2(0, -1).angle_to(hang))))
+		worst = maxf(worst, hang.length() - sim.vine_len)
+	check(knocks == 1 and far > Sim.BANANA_AT and far < Sim.VINE_MAX + 0.1 and worst < 0.01, "a hit swings it out to the bananas and never past its arc (%.0f degrees)" % far)
+	check(got >= 1 and sim.bananas[0] + sim.bananas[1] == 2 * Sim.BUNCH - got, "it takes one banana a swing (%d)" % got)
+	check(sim.monkey_v.length() < 12.0, "then it comes to rest (%.1f)" % sim.monkey_v.length())
+	sim.bananas = [0, 1]
+	sim.monkey_p = rest
+	sim.monkey_v = Vector2(200.0, 0)
+	var feasts := 0
+	for i in 120:
+		sim.step()
+		feasts += sim.events.filter(func(e): return e[0] == "feast").size()
+	check(feasts == 1 and sim.bananas[0] > 0 and sim.bananas[1] > 0, "the last banana pays the feast and new ones hang there (%d)" % feasts)
 
 
 ## The gliding target (LE CANARD): it stays on its way and never stops for long, throws a ball back and counts
