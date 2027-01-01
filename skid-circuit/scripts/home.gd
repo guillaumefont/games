@@ -59,6 +59,12 @@ static func is_carbon() -> bool:
 	return str(Save.setting("menu_style", "carbon")) != "livery"
 
 
+## The first row and the row marks: the paint as it is, or the page's ink for a white or black car.
+func row_col() -> Color:
+	var c := Ui.button_fill()
+	return c if c == Ui.accent or not carbon else Ui.button_on_page()
+
+
 ## Text on the page.
 func fg() -> Color:
 	return Color.WHITE if dark else INK
@@ -226,7 +232,7 @@ func _text_button(text: String, act: String, px: float, col: Color, spacing: flo
 		b.add_theme_stylebox_override(st, StyleBoxEmpty.new())
 	var f := StyleBoxFlat.new()
 	f.bg_color = Color(0, 0, 0, 0)
-	f.border_color = Ui.accent
+	f.border_color = row_col()
 	f.border_width_bottom = 2
 	b.add_theme_stylebox_override("focus", f)
 	b.pressed.connect(func(): picked.emit(act, null))
@@ -310,7 +316,7 @@ func gust() -> void:
 
 
 func _draw_hero() -> void:
-	var a := Ui.accent
+	var a := Garage.stripe_for(Garage.paint())
 	# the stripes follow the hero box; the car sits on the main one
 	var hc := _hero.get_center()
 	var s := _hero_scale()
@@ -394,7 +400,7 @@ class Row:
 		var k := home.k
 		var first := index == 0
 		var carbon := home.carbon
-		var a := Ui.accent
+		var a := home.row_col()
 		var on_accent := Home.INK  # text on an accent band (light look)
 		var row_ink := Color.WHITE if not home.dark else Home.INK  # text on a Livery row (dark rows on light, light rows on dark)
 		var fg := home.fg()
@@ -437,7 +443,7 @@ class Row:
 
 	func _draw() -> void:
 		var k := home.k
-		var a := Ui.accent
+		var a := home.row_col()
 		var lit := has_focus() or is_hovered()
 		var fg := home.fg()
 		if home.carbon:

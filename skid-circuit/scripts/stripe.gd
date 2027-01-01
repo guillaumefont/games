@@ -1,6 +1,6 @@
 class_name Stripe
 extends Control
-## The menus' one accent stripe, with its thin line and its wind (Guillaume, 2026-12-24: "keep the stripes
+## The menus' one stripe in the car's colour (`Garage.stripe_for`), with its thin line and its wind (Guillaume, 2026-12-24: "keep the stripes
 ## animated as well, but continuous from one screen to the other"). Every menu screen has its own Stripe
 ## node, but they share one state: a new screen's stripe starts where the last one was, streaks and all,
 ## and eases to its own place. On a screen with nothing to carry it thins away, and grows back from there.
@@ -58,11 +58,11 @@ func _process(dt: float) -> void:
 		_from = _to.duplicate()
 		_from.h = 0.0
 	if not _from.has("col"):
-		_from.col = Ui.accent
+		_from.col = Garage.stripe_for(Garage.paint())
 	_t = minf(1.0, _t + minf(dt, 1.0 / 30.0) / MOVE_S)
 	var u := 1.0 - pow(1.0 - _t, 3.0)
 	var was := _now
-	_now = {"col": (_from.col as Color).lerp(Ui.accent, u)}
+	_now = {"col": (_from.col as Color).lerp(Garage.stripe_for(Garage.paint()), u)}
 	for k in _to:
 		if _to[k] is Rect2:
 			_now[k] = Rect2(_from[k].position.lerp(_to[k].position, u), _from[k].size.lerp(_to[k].size, u))
