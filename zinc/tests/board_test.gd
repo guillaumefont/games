@@ -37,6 +37,9 @@ func _init() -> void:
 		check(t.ramps.size() == spec.ramps.size(), "%d ramps built" % t.ramps.size())
 		var rest := BoardGen.rest_points(spec, 4.0)
 		check(rest.is_empty(), "G2 no rest points %s" % [rest])
+		if spec.has("scoop"):
+			var gone := _scoop_lost(spec)
+			check(gone <= 2, "the scoop throws the ball at a flipper, not down between them (%d of 15 lost)" % gone)
 		var launch := BoardGen.launch_rate(spec)
 		check(launch >= 0.95, "G4 launches reach the upper field (or cross it, curved start lane) (%.0f%%)" % (launch * 100.0))
 		if spec.has("stages"):
@@ -764,6 +767,30 @@ func _web_rules(spec: Dictionary) -> void:
 		ends[end] = ends.get(end, 0) + 1
 		ways[snappedf(c.p.x, 0.1)] = true
 	check(ends.get("flipper", 0) == 40 and ways.size() > 8, "every ball it holds is thrown at a flipper (%s, %d ways)" % [ends, ways.size()])
+
+
+## The scoop's throw, 15 times a touch different (speed 2%, angle 1 degree), flippers at rest: how many balls come
+## down fast between the flipper tips, where no flip reaches them.
+func _scoop_lost(spec: Dictionary) -> int:
+	var lost := 0
+	for k in 15:
+		var sim := Sim.new(1, spec)
+		sim.start_game()
+		sim.ball_save = 0.0
+		for sg in sim.table.segs:                  # the targets that guard a hole are down when a ball is in it
+			if sg.kind == "drop" and not sim._line_of(sg.id).is_empty():
+				sg.active = false
+				sim.drops[sg.id] = true
+		var kick: Vector2 = (sim.table.scoop_kick * (1.0 + (k % 3 - 1) * 0.02)).rotated(deg_to_rad((k / 3 - 2) * 0.5))
+		var b: Sim.Ball = sim.balls[0]
+		b.p = sim.table.scoop + kick.normalized() * 1.6
+		b.v = kick
+		for i in 300:
+			sim.step()
+			if b.p.y < 15.0 or b.state != "play":
+				lost += int(b.state == "play" and b.p.x > 22.0 and b.p.x < 26.0 and absf(b.v.y) > 60.0)
+				break
+	return lost
 
 
 ## The dam (LE CASTOR): a soft touch takes no log, three knocks break it; then a slow ball is carried down to the

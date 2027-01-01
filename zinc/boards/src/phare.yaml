@@ -264,7 +264,7 @@ banks:
   gap: 3.2
 scoop:
   at: [35.69, 79.54]
-  kick: [-41.0, -195.8]
+  kick: [-25.0, -158.0]
   light: [32.71, 65.25]
 standups:
   centre:

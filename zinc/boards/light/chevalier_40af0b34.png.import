@@ -3,15 +3,15 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cv0a6wiva8f10"
-path="res://.godot/imported/chevalier_c41555e3.png-08e7cdba91d7075abd9456f06fd67eb0.ctex"
+path="res://.godot/imported/chevalier_40af0b34.png-1874e899c69772d4e369a978a7838fd4.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://boards/light/chevalier_c41555e3.png"
-dest_files=["res://.godot/imported/chevalier_c41555e3.png-08e7cdba91d7075abd9456f06fd67eb0.ctex"]
+source_file="res://boards/light/chevalier_40af0b34.png"
+dest_files=["res://.godot/imported/chevalier_40af0b34.png-1874e899c69772d4e369a978a7838fd4.ctex"]
 
 [params]
 

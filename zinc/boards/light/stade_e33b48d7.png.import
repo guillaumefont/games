@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bfn2c5qs0pcjj"
-path="res://.godot/imported/escargot_02fbbd3d.png-f7f8855a92573b028821f68306f11108.ctex"
+uid="uid://c13un0dis4rw6"
+path="res://.godot/imported/stade_e33b48d7.png-f47e3d1d58fa22afd1a1ccb18e303cf3.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://boards/light/escargot_02fbbd3d.png"
-dest_files=["res://.godot/imported/escargot_02fbbd3d.png-f7f8855a92573b028821f68306f11108.ctex"]
+source_file="res://boards/light/stade_e33b48d7.png"
+dest_files=["res://.godot/imported/stade_e33b48d7.png-f47e3d1d58fa22afd1a1ccb18e303cf3.ctex"]
 
 [params]
 

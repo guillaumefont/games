@@ -308,7 +308,7 @@ banks:
   flush: true
 scoop:
   at: [19.4, 73.5]
-  kick: [17.4, -199.2]
+  kick: [0, -200]
   light: [19.4, 67.3]
 lock:
   slots:
