@@ -1014,6 +1014,9 @@ func _lock_tube() -> void:
 	var sl: Array[Vector2] = sim.table.lock_slots
 	if sl.size() < 2:
 		return
+	if sim.table.spec.get("lock", {}).get("chimney", false):
+		_loco()
+		return
 	if sim.table.lock_vertical:
 		_lock_tube_upright()
 		return
@@ -1097,6 +1100,120 @@ func _lock_tube_upright() -> void:
 		ring.inner_radius = r - 0.02
 		ring.outer_radius = r + 0.12
 		add_mesh(ring, chrome, Vector3(0, 0.95 + (q + 1) * Table.BALL_R * 2.0, 0), foot)
+
+
+var _puffs: Array[MeshInstance3D] = []
+var _smoke_at := Vector3.ZERO
+var _smoke_t := 9.0
+var _smoke_locks := 0
+
+
+## LE TRAIN's locomotive (spec.lock.chimney; Guillaume, 2027-01-01: "make it so that the multiple
+## balls [stack] up in a train chimney"): it stands on the island behind the hole, its front toward
+## the player, and its glass chimney is the tube the stored balls stand in.
+func _loco() -> void:
+	var c := sim._lock_centre()
+	var z := sim.table.lock_z
+	var deck := 2.9
+	var n := Node3D.new()
+	add_child(n)
+	n.position = v3(c, deck)        # local +z is toward the player
+	var red := mat(Color("cf4b3a"), 0.45)
+	var dark := mat(Color("1f3c41"), 0.5)
+	var gold := mat(Color("e6ad45"), 0.35, 0.2)
+	var r := 2.4                   # the boiler
+	var h := 0.8 + r
+	box(Vector3(4.9, 0.6, 11.0), Vector3(0, 0.5, -3.0), dark, 0.0, n)
+	var boiler := cyl(r, r, 8.0, Vector3.ZERO, red, 28, n)
+	boiler.rotation.x = PI * 0.5
+	boiler.position = Vector3(0, h, -1.4)
+	var nose := cyl(r + 0.12, r + 0.12, 0.7, Vector3.ZERO, dark, 28, n)
+	nose.rotation.x = PI * 0.5
+	nose.position = Vector3(0, h, 2.5)
+	var eye := cyl(0.75, 0.75, 0.5, Vector3.ZERO, mat(Color("ffe9a8"), 0.3), 20, n)
+	eye.rotation.x = PI * 0.5
+	eye.position = Vector3(0, h + 0.35, 2.95)
+	for q in [-2.0, -4.0]:
+		var band := cyl(r + 0.1, r + 0.1, 0.4, Vector3.ZERO, gold, 28, n)
+		band.rotation.x = PI * 0.5
+		band.position = Vector3(0, h, q)
+	# the cab and its roof
+	box(Vector3(5.1, 5.2, 3.0), Vector3(0, 3.3, -6.6), red, 0.0, n)
+	box(Vector3(5.8, 0.5, 4.0), Vector3(0, 6.1, -6.4), dark, 0.0, n)
+	# wheels at the sides, the cow catcher in front
+	for sx in [-1.0, 1.0]:
+		for q in [1.2, -1.5, -6.4]:
+			var wr := 1.25 if q < -6.0 else 1.05
+			var w := cyl(wr, wr, 0.5, Vector3.ZERO, gold, 20, n)
+			w.rotation.z = PI * 0.5
+			w.position = Vector3(sx * 2.65, wr, q)
+	prism(PackedVector2Array([Vector2(-2.5, -2.8), Vector2(2.5, -2.8), Vector2(1.0, -4.8), Vector2(-1.0, -4.8)]), 0.1, 1.0, red, n)
+	# it leans back by lock_tilt, so that the player, high up in front, sees one ball above the other
+	var foot := z - deck
+	var t0 := deg_to_rad(sim.table.lock_tilt)
+	var ln := sim.table.lock_lean
+	var axis := Vector3(ln.x * sin(t0), cos(t0), -ln.y * sin(t0)).normalized()
+	var stack := Node3D.new()
+	n.add_child(stack)
+	stack.position = Vector3(0, foot + Table.BALL_R, 0)
+	if t0 > 0.001:
+		stack.basis = Basis(Quaternion(Vector3.UP, axis))
+	# the chimney: a dark foot on the boiler, clear glass round the balls, a flared open top
+	var g := StandardMaterial3D.new()
+	g.albedo_color = Color(0.8, 0.93, 1.0, 0.24)
+	g.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	g.roughness = 0.05
+	g.metallic_specular = 0.9
+	g.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var t := Table.BALL_R + 0.25
+	var top := (sim.table.lock_slots.size() - 1) * Table.BALL_R * 2.0 - Table.BALL_R + 0.5
+	cyl(t + 0.2, t + 0.55, 1.5, Vector3(0, -Table.BALL_R - 1.2, 0), dark, 28, stack)
+	cyl(t, t, top + Table.BALL_R, Vector3(0, -Table.BALL_R, 0), g, 28, stack)
+	var lip := CylinderMesh.new()
+	lip.top_radius = t + 0.6
+	lip.bottom_radius = t + 0.08
+	lip.height = 1.0
+	lip.cap_top = false
+	lip.cap_bottom = false
+	lip.radial_segments = 28
+	var flare := dark.duplicate() as StandardMaterial3D
+	flare.cull_mode = BaseMaterial3D.CULL_DISABLED
+	add_mesh(lip, flare, Vector3(0, top + 0.5, 0), stack)
+	var rim := TorusMesh.new()
+	rim.inner_radius = t + 0.45
+	rim.outer_radius = t + 0.8
+	add_mesh(rim, gold, Vector3(0, top + 1.0, 0), stack)
+	_smoke_at = n.position + stack.position + axis * (top + 1.2)
+	for k in 3:
+		var puff := SphereMesh.new()
+		puff.radius = 1.0
+		puff.height = 2.0
+		puff.radial_segments = 16
+		puff.rings = 8
+		var m := StandardMaterial3D.new()
+		m.albedo_color = Color("f7fbf6")
+		m.roughness = 1.0
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		var mi := add_mesh(puff, m, _smoke_at)
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.visible = false
+		_puffs.append(mi)
+
+
+## Three puffs of smoke leave the chimney when a ball comes into it or the balls go out.
+func _smoke_step(delta: float) -> void:
+	if sim.locks != _smoke_locks:
+		_smoke_locks = sim.locks
+		_smoke_t = 0.0
+	_smoke_t += delta
+	for k in _puffs.size():
+		var u := (_smoke_t - 0.28 * k) / 1.3
+		var mi := _puffs[k]
+		mi.visible = u > 0.0 and u < 1.0
+		if mi.visible:
+			mi.position = _smoke_at + Vector3(1.6 * u * u + 0.3 * k, 6.0 * u, -2.0 * u)
+			mi.scale = Vector3.ONE * lerpf(0.6, 1.7, u)
+			(mi.material_override as StandardMaterial3D).albedo_color.a = 0.85 * (1.0 - u * u)
 
 
 ## Solid islands (spec.blocks): wood blocks filling the dead space between parts, a standup
@@ -3492,6 +3609,8 @@ func _process(delta: float) -> void:
 	if sim == null:
 		return
 	_time += delta
+	if not _puffs.is_empty():
+		_smoke_step(delta)
 	# balls
 	var seen := {}
 	for b in sim.balls:

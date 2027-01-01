@@ -1595,6 +1595,10 @@ def _lock(b, lk):
         if lk.get("tilt"):
             b.spec["lock"]["tilt"] = float(lk["tilt"])
             b.spec["lock"]["lean"] = [float(v) for v in lk.get("lean", [-1.0, 0.0])]
+        # `chimney: true` (Guillaume, 2027-01-01, LE TRAIN): the tube is the chimney of a locomotive
+        # that stands on the block, its front toward the player (Stage._loco)
+        if lk.get("chimney"):
+            b.spec["lock"]["chimney"] = True
     # `feed: <ramp>` (Guillaume, 2026-12-20, ENSEMBLE): at multiball the stored balls shoot up the
     # tube one by one onto that rail (a ramp `from: block` starting at the tube's top)
     if lk.get("feed") is not None:
