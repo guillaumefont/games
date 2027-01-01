@@ -571,6 +571,8 @@ func _init(seed_value: int = 1, board: Dictionary = {}) -> void:
 	if not table.spec.is_empty():
 		orders = ORDERS.duplicate(true)
 		orders[3] = {"name": "L'ADDITION", "hint": "SHOOT THE ORBITS", "what": "orbit", "goal": 4, "award": 125000}
+		if not table.spec.get("sensors", []).any(func(q): return q.kind == "orbit"):   # no lane up a side wall on this board
+			orders[3] = {"name": "L'ADDITION", "hint": "SHOOT THE HOLE", "what": "scoop", "goal": 3, "award": 125000}
 		if table.spec.get("banks", []).is_empty():
 			orders[1] = {"name": "UN CROISSANT", "hint": "HIT THE TARGETS", "what": "standup", "goal": 4, "award": 100000}
 	if not table.has_upper:
@@ -2858,6 +2860,7 @@ func _on(kind: String, id: int, value: float) -> void:
 		"scoop":
 			_count("scoop")
 			add_score(SCORES.scoop)
+			_order_progress("scoop", 1)
 			if id == 1:
 				return      # a ball stored in the lock (_lock_ball says so itself)
 			if table.has_crates and not crates_up and crate_rebuild <= 0.0:

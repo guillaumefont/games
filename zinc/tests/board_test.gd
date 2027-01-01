@@ -93,11 +93,15 @@ func _init() -> void:
 			secs += sim.t
 		var per_ball := secs / (3.0 * played.size() * Sim.BALLS_PER_GAME)
 		check(per_ball > 15.0, "balls last %.0f s on average" % per_ball)
+		var what: String = Sim.new(1, spec).orders[3].what
+		check(events.get(what, 0) > 0, "the last order can be filled here (%s)" % what)
 		for kind in ["ramp", "orbit", "bumper", "lane"]:
 			if kind == "lane" and not spec.has("lanes"):
 				continue     # no top lanes on this board (La Mezzanine's mezzanine stands there)
 			if kind == "bumper" and spec.get("bumpers", []).is_empty():
 				continue     # no pops on this board (board 3's first build: shots only)
+			if kind == "orbit" and not spec.get("sensors", []).any(func(q): return q.kind == "orbit"):
+				continue     # no lane up a side wall on this board (LE BOWLING, redrawn: the arch ramp starts there)
 			check(events.get(kind, 0) > 0, "%s made (%d)" % [kind, events.get(kind, 0)])
 		if spec.has("scoop"):
 			check(events.get("scoop", 0) > 0, "saucer made (%d)" % events.get("scoop", 0))
