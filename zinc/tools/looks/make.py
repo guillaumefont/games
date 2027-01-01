@@ -1140,26 +1140,35 @@ def baleine(spec):
 
 
 def mouton(spec):
-    """a summer night: soft hills, a few stars, and a moon asleep in its nightcap under the meadow where the real sheep walk"""
+    """a summer night: a few stars, the moon (a real block, round the hole) asleep in its nightcap under the hill where the real sheep
+    walk, and one more sheep that jumps the fence"""
     a, ink, cream, pink, moon, hill_ = Art(), "#322f66", "#fbf4e4", "#ef7d8e", "#ffd97a", "#67649f"
     a.shape(rect(0, 0, W, H), "#5d5aa6")
-    a.shape(blob(17.6, 23.8, 14.5, 14.0, 4, .05), "#6a67b2")                                                        # the meadow
-    for x, y in ((8, 20), (17.5, 23.5), (22.5, 29), (11.5, 30.5), (17, 11), (26.5, 21)):                                 # tufts of grass
+    a.shape(blob(21.5, 17.6, 18.5, 9.5, 4, .05), "#6a67b2")                                                        # the meadow
+    for x, y in ((11.5, 16), (19.6, 19.3), (29.5, 20.5), (35.5, 18), (20.2, 10.6), (28.8, 9.4)):                                 # tufts of grass
         a.shape(f"M{x - 1.1},{y}C{x - .9},{y - .9} {x - 1},{y - 1.3} {x - 1.4},{y - 1.8}M{x},{y}C{x},{y - 1.1} {x},{y - 1.7} {x + .1},{y - 2.3}M{x + 1.1},{y}C{x + .9},{y - .9} {x + 1.1},{y - 1.3} {x + 1.6},{y - 1.7}", "none", "#8683c8", .34)
-    for x, y, s in ((36, 62.5, 1.0), (11, 60.5, .8), (40.5, 54.5, .7), (14.5, 72, .9), (34.5, 73, .8), (21.5, 47, .65), (9, 69, .55)):   # stars
+    for x, y, s in ((13.2, 45.5, .5), (12, 38.5, .7), (37.0, 52.5, .7), (10.5, 52, .9), (12.8, 31.5, .55), (32.8, 30.2, .6)):   # stars
         a.shape("M0,-1.5Q.2,-.2 1.5,0Q.2,.2 0,1.5Q-.2,.2 -1.5,0Q-.2,-.2 0,-1.5Z", "#b9b6ea", tf=f"translate({x} {y}) scale({s})")
-    g = "translate(25 60) rotate(-12)"                                                                              # the moon
-    a.shape("M1.2,-8.6A8.6,8.6 0 1 0 7.2,5.0A7.0,7.0 0 0 1 1.2,-8.6Z", moon, tf=g)
-    a.shape("M-4.9,-.6q1.1,1.1 2.2,0", "none", ink, .42, tf=g)                                                       # its closed eye, cheek and smile
-    a.shape(disc(-4.1, 2.0, .85), "#f6b26b", tf=g)
-    a.shape("M-2.9,3.4q1.2,.9 2.1,-.2", "none", ink, .4, tf=g)
-    a.shape("M-7.9,-3.6C-7.2,-8.6 -2.4,-11.6 2.0,-9.0C5.6,-9.6 8.4,-7.6 9.0,-4.6C6.6,-6.4 4.4,-6.6 2.4,-6.0C-1.2,-7.2 -5.2,-6.0 -7.9,-3.6Z", pink, tf=g)
-    a.shape("M-8.6,-2.9C-6.0,-6.2 -1.6,-7.6 2.7,-6.3", "none", cream, 1.5, tf=g)
-    a.shape(disc(9.1, -3.9, 1.35), cream, tf=g)
-    for x, y, s in ((35.0, 52.4, .7), (36.6, 49.4, .95), (38.6, 45.9, 1.25)):                                          # zzz
+    wood = "#8f8cd0"
+    for x in (21.0, 27.0): a.shape(rect(x - .55, 62.4, 1.1, 7.0), wood, wood, .3)                                         # the fence
+    for y in (63.9, 66.6): a.shape(rect(18.6, y, 10.8, .95), wood, wood, .3)
+    a.shape("M10.6,68.6C12.0,58.0 15.5,53.6 19.4,52.9M29.6,54.5C34.0,57.4 36.6,62.0 37.4,68.6", "none", "#b9b6ea", .36, more='stroke-dasharray=".9 1.1"')
+    g = "translate(24.4 55.2) rotate(-8)"                                                                                # the sheep in the air
+    for d in ("M-2.2,1.6L-4.4,4.0", "M-1.3,2.0L-2.9,4.5", "M1.6,2.0L3.2,4.3", "M2.5,1.5L4.6,3.5"): a.shape(d, "none", ink, .7, tf=g)
+    for x, y, r in ((-2.5, -.2, 2.0), (-.9, -1.3, 2.1), (1.1, -1.4, 2.1), (2.5, -.1, 1.9), (.8, 1.0, 2.0), (-1.2, 1.0, 2.0)): a.shape(disc(x, y, r), cream, tf=g)
+    a.shape(disc(4.5, -1.5, 1.5, 1.25), ink, tf=g); a.shape("M3.9,-2.5L2.7,-3.4L4.5,-3.3Z", ink, ink, .3, tf=g)
+    a.shape(disc(5.0, -1.8, .26), cream, tf=g)
+    for x, y, s in ((33.2, 46.6, .6), (34.5, 44.0, .8), (36.3, 40.9, 1.05)):                                          # zzz
         a.shape("M-1,-1L1,-1L-1,1L1,1", "none", cream, .42, tf=f"translate({x} {y}) rotate(-8) scale({s})")
     marks(a, spec, moon, moon, cream, cream, "#3d3a7c")
-    return a, tops("#3f6b5a", ink, "#3d3a7c", "#4c7c69"), ((.86, .88, 1), (1.5, 1.49, 1.48), (.25, .25, .48), (.46, .46, .7))
+    top = tops("#3f6b5a", ink, "#3d3a7c", "#4c7c69")                                                          # the moon: its face, its nightcap
+    mo = next(b["pts"] for b in spec["blocks"] if b.get("name") == "moon"); top.shape(poly([(x, H - y) for x, y in mo]), moon)
+    g = "translate(23 40.5)"
+    top.shape("M-5.9,.2q1.2,1.2 2.4,0", "none", ink, .5, tf=g); top.shape("M3.6,.2q1.2,1.2 2.4,0", "none", ink, .5, tf=g)
+    for x in (-5.3, 5.4): top.shape(disc(x, 2.6, .9), "#f6b26b", tf=g)
+    top.shape("M-7.4,-3.0C-6.4,-7.4 -2.6,-8.3 .2,-8.1C4.0,-8.0 6.6,-5.8 7.4,-2.8C3.2,-4.5 -3.2,-4.6 -7.4,-3.0Z", pink, tf=g)
+    top.shape("M-7.2,-2.9C-3.0,-4.6 3.0,-4.5 7.2,-2.7", "none", cream, 1.1, tf=g)
+    return a, top, ((.86, .88, 1), (1.5, 1.49, 1.48), (.25, .25, .48), (.46, .46, .7))
 
 
 def kangourou(spec):
