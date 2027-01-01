@@ -447,6 +447,8 @@ def compile_board(desc, lenient=False):
         part("duck", _duck, desc["duck"])
     if "moles" in desc:
         part("moles", _moles, desc["moles"])
+    if "sheep" in desc:
+        part("sheep", _sheep, desc["sheep"])
     if "whale" in desc:
         part("whale", _whale, desc["whale"])
     if "dam" in desc:
@@ -1172,6 +1174,7 @@ def _holes(b, holes):
 DUCK_R = 1.7                   # the gliding target (Sim.DUCK_R)
 MONKEY_R, VINE_MAX = 1.9, 62.0      # Sim.MONKEY_R, Sim.VINE_MAX
 LOG_R, LODGE_R = 0.7, 2.1      # Sim.LOG_R, Sim.LODGE_R
+SHEEP_R = 2.0      # Sim.SHEEP_R
 MOLE_R = 1.9      # Sim.MOLE_R
 
 
@@ -1191,6 +1194,18 @@ def _moles(b, k):
     b.spec["moles"] = [list(p) for p in at]
     for i, p in enumerate(at):
         b.solid("target", f"mole {i + 1}", [p], MOLE_R)
+
+
+def _sheep(b, k):
+    """LE MOUTON (2027-01-01): `count` bumpers that walk from one of `spots` to the next, round and round. A ball fits
+    between any two neighbours and between their way and everything else, wherever they are."""
+    at, n = [cell(p) for p in k["spots"]], int(k.get("count", 4))
+    b.must(3 <= n < len(at), "Sheep", f"{n} sheep on {len(at)} spots (one free spot at least)")
+    for i, p in enumerate(at):
+        q = at[(i + 1) % len(at)]
+        b.must(dist(p, q) >= 2 * SHEEP_R + POP_GAP_MIN, "Sheep spots", f"{i + 1} and {(i + 1) % len(at) + 1}: {dist(p, q) - 2 * SHEEP_R:.1f} cm between two sheep (>= {POP_GAP_MIN:.1f})")
+    b.spec["sheep"] = {"spots": [list(p) for p in at], "count": n}
+    b.solid("target", "sheep", at + [at[0]], SHEEP_R)
 
 
 def _whale(b, k):

@@ -66,7 +66,7 @@ const SCORES := {
 	"bumper": 1000, "sling": 110, "lane": 500, "lane_lit": 5000, "spin": 100, "standup": 1500,
 	"drop": 2500, "bank": 25000, "ramp": 10000, "orbit": 5000, "inlane": 500, "outlane": 5000,
 	"scoop": 5000, "skill": 50000, "jackpot": 100000, "burst": 100000, "blast": 50000, "cellar": 150000, "stage": 75000, "loop": 15000, "disc": 1000, "cuplane": 5000, "tournee": 500000,
-	"deck": 20000, "bottle": 3000, "pin": 1000, "strike": 50000, "sail": 500, "gale": 50000, "duck": 5000, "ducks": 50000, "plate": 3000, "meal": 50000, "web": 5000, "webs": 50000, "gulp": 5000, "jonas": 50000, "log": 3000, "flood": 25000, "ride": 20000, "lodge": 500, "monkey": 1000, "banana": 5000, "feast": 50000, "mole": 5000, "moles": 50000, "hole": 3000, "holes": 50000, "captive": 1000, "bell": 50000, "champagne": 50000, "deckloop": 25000, "door": 250000,
+	"deck": 20000, "bottle": 3000, "pin": 1000, "strike": 50000, "sail": 500, "gale": 50000, "duck": 5000, "ducks": 50000, "plate": 3000, "meal": 50000, "web": 5000, "webs": 50000, "flock": 50000, "gulp": 5000, "jonas": 50000, "log": 3000, "flood": 25000, "ride": 20000, "lodge": 500, "monkey": 1000, "banana": 5000, "feast": 50000, "mole": 5000, "moles": 50000, "hole": 3000, "holes": 50000, "captive": 1000, "bell": 50000, "champagne": 50000, "deckloop": 25000, "door": 250000,
 }
 ## La caisse bursts every few visits in a ball and opens the secret door for a while.
 const CAISSE_BURST_EVERY := 3
@@ -227,6 +227,9 @@ var web_p := Vector2.ZERO      # where
 var web_t := 0.0               # since when
 var web_free := {}             # ball id -> seconds it can't be caught again
 var web_n := 0                 # catches towards the next bonus
+var sheep := []                # bumpers that walk (spec.sheep): {p, from, to (spots), t (0 to 1 on its way), rest (seconds)}
+var sheep_at := PackedVector2Array()
+var sheep_n := 0
 var whale := false             # a whale that swallows balls and blows them out (spec.whale)
 var whale_mouth := Vector2.ZERO
 var whale_hole := Vector2.ZERO
@@ -290,6 +293,9 @@ const WEB_CATCH := 70.0        # a ball slower than this sticks
 const WEB_HOLD := 1.3          # seconds until the spider has reached it and throws it
 const WEB_THROW := 230.0
 const WEBS := 6                # so many catches pay the bonus
+const SHEEP_R := 2.0
+const SHEEP_WALK := 0.9        # seconds from one spot to the next
+const FLOCK := 20              # so many hits pay the bonus
 const GULP := 1.1              # seconds in the whale's belly
 const SPOUT := 0.9             # seconds the fountain shows after the ball is out
 const JONAS := 3               # so many swallowed balls pay the bonus
@@ -363,6 +369,16 @@ func _init(seed_value: int = 1, board: Dictionary = {}) -> void:
 	pin_flash.fill(0.0)
 	holes.resize(table.spec.get("holes", []).size())
 	holes.fill(false)
+	sheep = []
+	if table.spec.has("sheep"):
+		sheep_at = PackedVector2Array()
+		for p in table.spec.sheep.spots:
+			sheep_at.append(Board.v2(p))
+		for i in int(table.spec.sheep.count):
+			var k := roundi(float(i) * sheep_at.size() / int(table.spec.sheep.count))
+			sheep.append({"p": sheep_at[k], "from": k, "to": k, "t": 1.0, "rest": 3.0 + 2.0 * i})
+		bumper_flash.resize(maxi(bumper_flash.size(), sheep.size()))
+		bumper_flash.fill(0.0)
 	whale = table.spec.has("whale")
 	if whale:
 		whale_mouth = Board.v2(table.spec.whale.mouth)
@@ -684,6 +700,8 @@ func step(input: Dictionary = {}) -> void:
 			_mill(h)
 		if zip_time > 0.0:
 			_zip(dt / SUB)
+		if not sheep.is_empty():
+			_sheep(dt / SUB)
 		if whale:
 			_whale(dt / SUB)
 		if dam:
@@ -1138,6 +1156,49 @@ func _zip(h: float) -> void:
 	zip_shut = move_toward(zip_shut, 1.0 if zip_t > 0.0 else 0.0, h / ZIP_MOVE)
 	for i in 2:
 		flippers[i].pivot = _zip_home[i] + Vector2(ZIP_SHIFT * zip_shut * (1.0 if i == 0 else -1.0), 0.0)
+
+
+## The sheep (spec.sheep): bumpers that walk. One that is hit trots on to the next spot as soon as that is free, and
+## now and then one goes by itself. Every FLOCK hits pay a bonus.
+func _sheep(real: float) -> void:
+	for s in sheep:
+		if s.t < 1.0:
+			s.t = minf(1.0, s.t + real / SHEEP_WALK)
+			s.p = sheep_at[s.from].lerp(sheep_at[s.to], smoothstep(0.0, 1.0, s.t))
+			if s.t >= 1.0:
+				s.from = s.to
+				s.rest = rng.randf_range(4.0, 9.0)
+		else:
+			s.rest -= real
+			if s.rest <= 0.0:
+				var next: int = (s.from + 1) % sheep_at.size()
+				if sheep.all(func(o): return o.to != next and o.from != next):
+					s.to = next
+					s.t = 0.0
+		var i: int = sheep.find(s)
+		for b in balls:
+			if b.state != "play" or b.layer != 0:
+				continue
+			var e: Vector2 = b.p - s.p
+			var gap := e.length()
+			if gap >= SHEEP_R + Table.BALL_R or gap < 1e-6:
+				continue
+			var n := e / gap
+			b.p = s.p + n * (SHEEP_R + Table.BALL_R)
+			var vn: float = b.v.dot(n)
+			if not tilted and _ready("bumper%d" % i, 0.06):
+				if vn < 0.0:
+					b.v -= 1.6 * vn * n
+				b.v += n * maxf(0.0, BUMPER_KICK - b.v.dot(n))
+				bumper_flash[i] = 0.15
+				s.rest = minf(s.rest, 0.15)
+				_event("bumper", i)
+				sheep_n += 1
+				if sheep_n >= FLOCK:
+					sheep_n = 0
+					_event("flock", 0)
+			elif vn < 0.0:
+				b.v -= 1.5 * vn * n
 
 
 ## The whale (spec.whale): it swallows a ball that gets into its mouth, one at a time, and blows it out of its
@@ -2083,6 +2144,10 @@ func _on(kind: String, id: int, value: float) -> void:
 				_count("meal")
 				say("BON APPÉTIT", _fmt(SCORES.meal), 2.0)
 				_event("meal", 0)
+		"flock":
+			add_score(SCORES.flock)
+			_count("flock")
+			say("20 MOUTONS... DODO !", _fmt(SCORES.flock), 2.0)
 		"gulp":
 			add_score(SCORES.gulp)
 			_count("gulp")

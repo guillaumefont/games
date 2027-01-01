@@ -68,6 +68,7 @@ extends RefCounted
 ##   zip:      {a, b, time}       a finished row of falling targets zips the flippers together for a while
 ##   belt:     {a, b, r, plates, lap}  an oval counter with plates going round on it, to be taken by hitting it
 ##   web:      {c, r}             a spider's web on the floor that slows balls and holds a slow one
+##   sheep:    {spots: [[x, y], ...], count}   bumpers that walk from spot to spot, round and round
 ##   whale:    {mouth, hole, kick}   a ball that gets into the mouth is blown out of the hole
 ##   dam:      {a, b, lodge, stream: [[x, y], ...], w}   logs from a to the round lodge: three hits break them, then water runs down the stream and carries slow balls
 ##   vine:     {at, length}       a monkey on a vine that a ball can swing out to the bananas on each side

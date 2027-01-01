@@ -138,6 +138,8 @@ func _init() -> void:
 		if spec.has("web"):
 			check(events.get("web", 0) > 0, "the web catches balls (%d), bonuses (%d)" % [events.get("web", 0), events.get("webs", 0)])
 			_web_rules(spec)
+		if spec.has("sheep"):
+			_sheep_rules(spec)
 		if spec.has("whale"):
 			check(events.get("gulp", 0) > 0 and events.get("spout", 0) > 0, "the whale swallows balls (%d) and blows them out (%d)" % [events.get("gulp", 0), events.get("spout", 0)])
 			_whale_rules(spec)
@@ -794,6 +796,50 @@ func _scoop_lost(spec: Dictionary) -> int:
 				lost += int(b.state == "play" and b.p.x > 22.0 and b.p.x < 26.0 and absf(b.v.y) > 60.0)
 				break
 	return lost
+
+
+## The sheep (LE MOUTON): one that is hit kicks the ball and walks on to the next spot; no two ever come closer than
+## a ball fits between; twenty hits pay the bonus.
+func _sheep_rules(spec: Dictionary) -> void:
+	var sim := Sim.new(1, spec)
+	sim.start_game()
+	var b: Sim.Ball = sim.balls[0]
+	var near := INF
+	var flocks := 0
+	var weak := 0
+	var walked := 0
+	for k in Sim.FLOCK:
+		var s: Dictionary = sim.sheep[k % sim.sheep.size()]
+		while s.t < 1.0:                                     # wait until it stands
+			b.p = Vector2(24, 45)
+			b.v = Vector2.ZERO
+			sim.step()
+		s.rest = 5.0
+		var was: int = s.to
+		b.state = "play"
+		b.layer = 0
+		b.p = s.p + Vector2(0, -(Sim.SHEEP_R + Table.BALL_R + 0.2))
+		b.v = Vector2(0, 120)
+		var away := 0.0
+		for i in 3:
+			sim.step()
+			away = minf(away, b.v.y)
+			flocks += sim.events.filter(func(e): return e[0] == "flock").size()
+		weak += int(away > -200.0)
+		b.p = Vector2(24, 45)
+		for i in 150:
+			b.p = Vector2(24, 45)
+			b.v = Vector2.ZERO
+			sim.step()
+			for x in sim.sheep:
+				for y in sim.sheep:
+					if x != y:
+						near = minf(near, x.p.distance_to(y.p))
+		walked += int(s.to != was)
+	check(weak == 0, "every sheep kicks the ball away (%d did not)" % weak)
+	check(walked >= Sim.FLOCK * 0.6, "a sheep that is hit walks on (%d of %d)" % [walked, Sim.FLOCK])
+	check(near >= 2.0 * (Sim.SHEEP_R + Table.BALL_R) + 0.1, "a ball always fits between two sheep (%.1f cm)" % (near - 2.0 * Sim.SHEEP_R))
+	check(flocks == 1, "twenty hits pay the bonus (%d)" % flocks)
 
 
 ## The whale (LA BALEINE): it swallows one ball at a time, holds it for a moment and blows it up to the top of the
