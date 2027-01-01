@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dn7q42thqgfxt"
-path="res://.godot/imported/jean_f0c800ce.png-c75832dabdbfc959e970ad5e5977bb66.ctex"
+uid="uid://dsbhfrldnsfdv"
+path="res://.godot/imported/jean_858f9eba.png-9bd018885d11dd90a8b5d6a3cb08802f.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://boards/light/jean_f0c800ce.png"
-dest_files=["res://.godot/imported/jean_f0c800ce.png-c75832dabdbfc959e970ad5e5977bb66.ctex"]
+source_file="res://boards/light/jean_858f9eba.png"
+dest_files=["res://.godot/imported/jean_858f9eba.png-9bd018885d11dd90a8b5d6a3cb08802f.ctex"]
 
 [params]
 

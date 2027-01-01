@@ -48,7 +48,7 @@ def table(specs):
             for m in(0,1):out.append((round((share(I[a],G[b],m)+share(I[b],G[a],m))/2,2),a,b,'mirrored' if m else ''))
     return sorted(out,reverse=True)
 # boards drawn before the rule that still share more than half their plan with another: redraw them and take them off; never add one
-OLD = 'baleine castor coucou hippodrome jean kangourou mouton papillon paquebot piquenique plongeoir rapide renard singe stade swing taupe toucan tournesol volcan'.split()
+OLD = 'baleine castor coucou hippodrome kangourou mouton papillon paquebot piquenique plongeoir rapide renard singe stade swing taupe toucan tournesol volcan'.split()
 if __name__=='__main__':
     sp=[json.load(open(f)) for f in sorted(glob.glob(os.path.join(os.path.dirname(os.path.abspath(__file__)),'../../boards/*.json')))]
     t=table([s for s in sp if isinstance(s,dict) and 'blocks' in s])
