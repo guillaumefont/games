@@ -69,6 +69,9 @@ func _ready() -> void:
 		if music.enabled and state == "play" and ev != null:
 			music.start_song(ev.kind, (ev as FloorEvent).beat if ev is FloorEvent else 0.0))
 	hud.choice_changed.connect(_on_choice)
+	hud.wardrobe_pressed.connect(func() -> void:
+		to_menu()
+		hud.menu.wardrobe.open())
 	hud.update_pressed.connect(refresh_game)
 	hud.update_check_pressed.connect(version_tap)
 	to_menu()
@@ -84,6 +87,8 @@ func _fit_window() -> void:
 
 
 func _kind() -> String:
+	if state == "menu" and hud.menu.wardrobe.visible:
+		return "vault"              # the run-up: nothing stands between her and the mirror's camera
 	return ev.kind if ev != null else app
 
 
@@ -106,6 +111,8 @@ func _on_choice(what: String, value: Variant) -> void:
 			save.diff = value
 		"color":
 			save.color = value
+		"outfit", "hair", "seen_stars":
+			save[what] = value
 	Rules.save_game(save, SAVE_PATH)
 	hud.show_menu(save, app, level)
 
@@ -149,6 +156,7 @@ func show_result() -> void:
 	var medal := "" if ev.fail != "" else Rules.medal(tot, ev.best_d + 10.0)
 	var n := Rules.levels_of(app).size()
 	var opens := Rules.unlocks(app, level, tot, ev.fail != "")
+	var stars_before := Wardrobe.stars(save)
 	if opens:
 		save.unlocked[app] = maxi(int(save.unlocked[app]), level + 2)
 	if ev.fail == "":
@@ -167,6 +175,9 @@ func show_result() -> void:
 		var need := Rules.target(app, level)
 		if opens:
 			goal = "Niveau %d débloqué !" % (level + 2)
+			var figs := Rules.new_figures(app, level + 1)
+			if not figs.is_empty():
+				goal += "\nNouvelle figure : " + ", ".join(figs)
 		elif int(save.unlocked[app]) >= level + 2:
 			goal = "Niveau %d déjà ouvert (objectif %s)" % [level + 2, Rules.fmt1(need)]
 		else:
@@ -174,7 +185,8 @@ func show_result() -> void:
 	hud.show_result(title, "—" if ev.fail != "" else Rules.fmt(tot),
 		"" if ev.fail != "" else "Difficulté " + Rules.fmt(ev.d_score),
 		"" if ev.fail != "" else "Exécution " + Rules.fmt(ev.e_score),
-		medal_text, medal_col, ev.notes, can_next, goal, opens)
+		medal_text, medal_col, ev.notes, can_next, goal, opens,
+		{"lit": Wardrobe.STARS[medal], "before": stars_before, "now": Wardrobe.stars(save)})
 	if medal != "":
 		music.sfx("fanfare")
 
@@ -202,12 +214,14 @@ func _process(dt: float) -> void:
 	var kind := _kind()
 	arena.show_only(kind)
 	arena.update(ev, t)
-	gymnast.set_color(Color(save.color))
+	Wardrobe.dress(gymnast, save)
 	gymnast.apply(ev.pose() if ev != null else _menu_pose(), dt * (time_scale if state == "play" else 1.0))
 	if state == "menu":
 		# the badge's photo: a close-up of the gymnast
 		var p := gymnast.pelvis_pos()
 		hud.menu.photo_cam.look_at_from_position(p + Vector3(0.8, 0.5, 1.25), p + Vector3(0, 0.32, 0))
+		if hud.menu.wardrobe.visible:
+			hud.menu.wardrobe.film(p, dt)
 	_update_camera(dt, kind)
 	_tick_strokes(dt)
 	hud.tick(dt)
@@ -227,6 +241,8 @@ func _tick_strokes(dt: float) -> void:
 
 
 func _menu_pose() -> Dictionary:
+	if hud.menu.wardrobe.visible:
+		return {"type": "feet", "x": 120.0, "y": Rules.GROUND, "arms": "side"}
 	match app:
 		"floor":
 			return {"type": "floor", "pos": FloorEvent.PATH[0], "yaw": -0.8, "flip": 0.0, "roll": 0.0, "twist": 0.0, "h": 0.0, "arms": "dance", "wave": sin(t * 3.0)}
@@ -406,6 +422,8 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
 		if state == "menu" and hud.menu.help_open():
 			hud.menu.close_help()
+		elif state == "menu" and hud.menu.wardrobe.visible:
+			hud.menu.wardrobe.close()
 		elif state == "menu":
 			get_tree().quit()
 		else:

@@ -16,6 +16,7 @@ signal training_pressed(kind: String)
 signal sound_pressed
 signal update_pressed
 signal update_check_pressed
+signal wardrobe_pressed
 signal choice_changed(what: String, value: Variant)
 
 const INK := Color("#1d2a4d")
@@ -224,7 +225,7 @@ func show_play() -> void:
 	leaving.clear()
 
 
-func show_result(title: String, score: String, d: String, e: String, medal: String, medal_color: Color, notes: PackedStringArray, can_next: bool, goal := "", opened := false) -> void:
+func show_result(title: String, score: String, d: String, e: String, medal: String, medal_color: Color, notes: PackedStringArray, can_next: bool, goal := "", opened := false, won := {}) -> void:
 	for c in _result_box.get_children():
 		c.queue_free()
 	_label(_result_box, title, 32, BLUE)
@@ -232,14 +233,23 @@ func show_result(title: String, score: String, d: String, e: String, medal: Stri
 	if d != "":
 		_label(_result_box, d + "      " + e, 18, MUTED)
 	_label(_result_box, medal, 22, medal_color)
+	if not won.is_empty() and medal_color != MUTED:
+		_result_box.add_child(Wardrobe.StarRow.new(3, won.lit, 46.0))
 	if goal != "":
 		_label(_result_box, goal, 20, Color("#2e9d4a") if opened else PINK)
+	var gifts: Array = [] if won.is_empty() else Wardrobe.opened(won.before, won.now)
+	for g: Dictionary in gifts:
+		_label(_result_box, "Nouveau dans ta garde-robe : %s !" % g.name, 20, Color("#2e9d4a"))
+	if gifts.is_empty() and not won.is_empty() and won.now > won.before:
+		_label(_result_box, Wardrobe.goal_text(won.now, Wardrobe.next_item(won.now)), 16, MUTED)
 	for i in mini(6, notes.size()):
 		_label(_result_box, notes[i], 15, MUTED)
 	var r := _row(_result_box)
 	_chip(r, "Recommencer", false, func() -> void: again_pressed.emit())
 	if can_next:
 		_go(r, "Niveau suivant", func() -> void: next_pressed.emit())
+	if not gifts.is_empty():
+		_chip(r, "Ma tenue", false, func() -> void: wardrobe_pressed.emit())
 	_chip(r, "Menu", false, func() -> void: menu_pressed.emit())
 	result.visible = true
 	menu.visible = false
