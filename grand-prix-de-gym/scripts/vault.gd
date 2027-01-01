@@ -18,6 +18,7 @@ var v := 0.0
 var board_q := 1.0
 var speed_q := 0.0
 var push_q := 1.0
+var phase_t := 0.0
 var flight_from := 0.0      ## clock at the push
 var flight_dur := 1.0
 var arc_h := 100.0
@@ -69,6 +70,11 @@ func _plan() -> void:
 				at += gap + (1.0 if c.key == "double" else 0.0)     # a loop takes longer to draw
 			"land":
 				c.time = ceilf(at) * beat
+
+
+## The run-up has its own drum roll; the song starts at the take-off.
+func song() -> String:
+	return "run" if phase in ["ready", "run"] else kind
 
 
 func timed_cards() -> int:
@@ -199,6 +205,7 @@ func _step(dt: float) -> void:
 				sound("bad")
 				finish(0.8)
 		"pre":
+			phase_t = 0.3 * clock / beat         # one beat from the springboard to the table
 			if clock >= beat:
 				phase = "push"
 				if cards[1].done:
@@ -251,7 +258,7 @@ func pose() -> Dictionary:
 		return {"type": "feet", "x": x, "y": Rules.GROUND, "run": phase == "run", "speed": v,
 			"arms": "swing" if phase == "run" else "down"}
 	if phase == "pre":
-		var k := clampf(clock / beat, 0.0, 1.0)
+		var k := clampf(phase_t / 0.3, 0.0, 1.0)
 		return {"type": "center", "x": lerpf(BOARD_X, TABLE_X, k),
 			"y": lerpf(Rules.GROUND - 39.0, TABLE_TOP - 39.0, k) - sin(k * PI) * 30.0, "a": PI * k}
 	if phase == "push":

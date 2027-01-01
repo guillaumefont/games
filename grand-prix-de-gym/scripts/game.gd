@@ -63,7 +63,7 @@ func _ready() -> void:
 		music.set_enabled(not music.enabled)
 		hud.set_sound(music.enabled)
 		if music.enabled and state == "play" and ev != null:
-			music.start_song(ev.kind if ev.musical() else "run", ev.beat))
+			music.start_song(ev.song(), ev.beat))
 	hud.choice_changed.connect(_on_choice)
 	hud.wardrobe_pressed.connect(func() -> void:
 		to_menu()
@@ -122,7 +122,7 @@ func begin() -> void:
 	trails.clear()
 	state = "play"
 	hud.show_play()
-	music.start_song(ev.kind if ev.musical() else "run", ev.beat)
+	music.start_song(ev.song(), ev.beat)
 
 
 func to_menu() -> void:

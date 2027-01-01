@@ -108,6 +108,11 @@ func musical() -> bool:
 	return true
 
 
+## What the music plays now (a key of Music.MOODS).
+func song() -> String:
+	return kind
+
+
 func window() -> float:
 	return WINDOW * tm()
 
