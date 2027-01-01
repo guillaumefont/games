@@ -81,8 +81,13 @@ static func _queue_text(ev: GymEvent, idle: String) -> String:
 
 # ------------------------------------------------------------------ floor
 
-## She dances on the spot; each figure takes her to the next point of the path.
+## She dances on the spot; each figure has its short run-up and takes her across the square.
 class FreeFloor extends FloorEvent:
+	const LEAD := 0.45              ## seconds of run-up (or arm swing) before the figure
+	var ahead: Dictionary = {}      ## the figure she is running for
+	var before := ""                ## the last one she did
+	var dir := Vector2.ZERO
+
 	func _init() -> void:
 		super(0, DIFF)
 		Training._setup(self)
@@ -93,15 +98,27 @@ class FreeFloor extends FloorEvent:
 	func hint() -> String:
 		return Training._queue_text(self, "Touche une figure")
 
+	func coming() -> Dictionary:
+		return ahead
+
 	func _step(dt: float) -> void:
 		clock += dt
 		if not anim.is_empty():
 			anim.t += dt
 			if anim.t >= anim.dur:
-				wp = anim.to
-				anim = {}
+				if anim.type == "run":
+					_start_move(ahead)
+					ahead = {}
+				else:
+					_end_figure()
 		if anim.is_empty() and not queue.is_empty():
-			_start_move(Training._pop(self))
+			ahead = Training._pop(self)
+			ahead.back = FloorEvent._backward(ahead.key, before)
+			dir = FloorEvent._line(pos, dir, float(FIGURES[ahead.key][3]) + (0.0 if ahead.back else RUN_UP))
+			FloorEvent._lay(ahead, pos, dir)
+			ahead.time = clock + LEAD
+			before = ahead.key
+			anim = {"type": "run", "t": 0.0, "dur": LEAD}
 
 
 # ------------------------------------------------------------------ beam

@@ -68,6 +68,45 @@ func _initialize() -> void:
 		var feet := minf((g.marks.ftL as Node3D).global_position.y, (g.marks.ftR as Node3D).global_position.y)
 		check(absf(feet - arena.ground_y(app, g.pelvis_pos().x, 0.0, 9.0)) < 0.08, app + ": she ends standing on the floor (feet at %.2f m)" % feet)
 
+	print("every figure, frame by frame")
+	kind = "floor"
+	for name: String in Moves.MOVES:
+		var rows: Array = Moves.MOVES[name]
+		var order := true
+		for i in range(1, rows.size()):
+			order = order and rows[i][0] > rows[i - 1][0]
+		check(order and rows[0][0] == 0.0 and rows[-1][0] == 1.0 and fposmod(rows[-1][2], 360.0) == 0.0, name + ": runs from 0 to 1 and ends upright")
+		var f := Gymnast.new()
+		root.add_child(f)
+		f.ground = g.ground
+		var hands := INF
+		var slide := 0.0
+		var held := -1
+		var last_at := Vector3.ZERO
+		for n in 61:
+			f.apply(Moves.ground(name, n / 60.0, Vector2.ZERO, Vector2(1.1, 0.0), 0.0), DT)
+			var pts := f.contacts()
+			hands = minf(hands, minf(pts[2].y, pts[3].y))
+			if f._mode == "Fplant":
+				if held == f._plant:
+					slide = maxf(slide, Vector2(pts[held].x - last_at.x, pts[held].z - last_at.z).length())
+				held = f._plant
+				last_at = pts[held]
+			else:
+				held = -1
+		if name in ["roundoff", "flicflac", "handspring", "cartwheel"]:
+			check(hands < 0.07, name + ": her hands are on the floor (%.3f m)" % hands)
+		check(slide < 0.03, name + ": the foot or hand that holds her doesn't slide (max %.3f m a frame)" % slide)
+		f.queue_free()
+
+	print("the floor routines stay on the square")
+	for lv in 10:
+		var fe := Game.make_event("floor", lv, 1) as FloorEvent
+		var out := 0.0
+		for c: Dictionary in fe.cards:
+			out = maxf(out, maxf(maxf(absf(c.at.x), absf(c.at.y)), maxf(absf(c.to.x), absf(c.to.y))))
+		check(out < FloorEvent.HALF * Gymnast.SF, "level %d: at most %.2f m from the centre" % [lv + 1, out])
+
 	print("a fall from the bars")
 	kind = "bars"
 	var bars := Game.make_event("bars", 0, 1) as BarsEvent
@@ -82,7 +121,7 @@ func _initialize() -> void:
 	var pel := g.pelvis_pos()
 	check(finite(pel) and pel.y < 0.45 and pel.y > 0.1, "the ragdoll comes to rest on the mat (pelvis at %.2f m, x %.2f, z %.2f, kind %s, ground %.2f)" % [pel.y, pel.x, pel.z, kind, arena.ground_y(kind, pel.x, pel.z, 9.0)])
 	check(not g.body.visible and g.rag.visible, "the ragdoll replaces the body")
-	g.apply({"type": "feet", "x": 120.0, "y": Rules.GROUND, "arms": "side"}, DT)
+	g.apply(Moves.still(Moves.shape("side"), Gymnast.x3(120.0), 0.0, 0.0), DT)
 	check(g.body.visible and not g.rag.visible, "and the body comes back after")
 
 	print("arena")

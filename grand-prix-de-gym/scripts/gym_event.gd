@@ -18,6 +18,7 @@ var fell := false
 var fail := ""              ## set when the try doesn't count at all
 var result_in := -1.0       ## > 0: seconds left before the result is shown
 var t := 0.0
+var land_t := 0.0           ## seconds since she landed (for the pose: bent knees, then the salute)
 ## Things the game should show or play this frame; it empties them.
 var said: Array[Dictionary] = []
 var sounds: PackedStringArray = []
@@ -192,6 +193,7 @@ func _tick_clock(dt: float) -> void:
 ## Ticks the routine. Subclasses do the apparatus part in _step().
 func update(dt: float) -> void:
 	t += dt
+	land_t = land_t + dt if phase in ["landed", "done"] else 0.0
 	for c: Dictionary in cards:
 		if c.flash > 0.0:
 			c.flash = maxf(0.0, c.flash - dt)
