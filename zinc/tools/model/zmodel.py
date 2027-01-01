@@ -1531,6 +1531,8 @@ def _gate(b, name, g):
     span = dist(a, e)
     b.must(span >= BALL + 0.3, f"Gate {name}", f"{span:.1f} cm wide (a ball needs {BALL + 0.3:.1f})")
     b.spec.setdefault("gates", []).append({"a": list(a), "b": list(e), "pass": [round(n[0], 4), round(n[1], 4)]})
+    if g.get("via"):     # one smooth curve that runs on from the walls at both ends
+        b.spec["gates"][-1]["via"] = [round(v, 2) for v in cell(g["via"])]
     b.ok(True, f"Gate {name}", f"one way, {span:.1f} cm across")
 
 

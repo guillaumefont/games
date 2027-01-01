@@ -87,7 +87,7 @@ extends RefCounted
 ##   blocks:   [{name, pts: [[x, y]...], style}]  solid islands filling dead space (a closed outline;
 ##             style "bank": the body of a standup bank, "fill": a small filler drawn like the walls; low: 1 cm tall wood beside the side wall,
 ##             under a ramp leaving the board)
-##   gates:    [{a, b, pass: [x, y]}]  one-way gates: a ball crossing along `pass` goes through
+##   gates:    [{a, b, pass: [x, y], via (default none: [x, y], the curve's corner)}]  one-way gates: a ball crossing along `pass` goes through
 ##   covers:   {res, z, runs: [[row, x0, x1]...], edge}  raised plastic panels over the dead zones (drawing only)
 ##   ramps_outside: true where ramps may ride outside the playfield (tests let balls on a ramp go 7 cm out)
 ##   ramps also take two_way: its far end (on the floor) is an entrance too ("ramp_back" sensor),
@@ -152,9 +152,16 @@ static func build(t: Table, spec: Dictionary) -> void:
 			bs.hidden = bl.get("style", "") == "hidden"   # a sealed pocket: its outline isn't drawn either
 			t.segs.append(bs)
 	for gt in spec.get("gates", []):
-		var gs := Table.Seg.new(v2(gt.a), v2(gt.b), 0.15, 0.3, "gate")
-		gs.one_way = v2(gt.pass).normalized()
-		t.segs.append(gs)
+		var way := v2(gt.pass).normalized()
+		var line := gate_line(gt)
+		for i in line.size() - 1:
+			var gs := Table.Seg.new(line[i], line[i + 1], 0.15, 0.3, "gate")
+			gs.one_way = way
+			if line.size() > 2:
+				var gn := (line[i + 1] - line[i]).orthogonal().normalized()
+				gs.one_way = gn if gn.dot(way) > 0.0 else -gn
+				gs.curve = line
+			t.segs.append(gs)
 	for q in spec.get("posts", []):
 		t.circles.append(Table.Circle.new(v2(q), 0.65, 0.7, "post"))
 	for sd in spec.get("sensors", []):
@@ -310,6 +317,21 @@ static func _walls_as_thick_as_pins(t: Table, spec: Dictionary) -> void:
 					and (c.c.distance_to(s.a) < 0.2 or c.c.distance_to(s.b) < 0.2):
 				c.r = s.r
 				break
+
+
+## A one-way gate's flap from `a` to `b`: straight, or (`via`) one smooth curve that leaves `a`
+## towards `via` and reaches `b` from it, so that it runs on from the walls at both its ends.
+static func gate_line(gt: Dictionary) -> PackedVector2Array:
+	var a := v2(gt.a)
+	var b := v2(gt.b)
+	if not gt.has("via"):
+		return PackedVector2Array([a, b])
+	var c := v2(gt.via)
+	var line := PackedVector2Array()
+	for i in 11:
+		var u := i / 10.0
+		line.append(a.lerp(c, u).lerp(c.lerp(b, u), u))
+	return line
 
 
 ## Cabinet walls, plunger, shooter lane and its gate, and the deflectors at the top of the arch

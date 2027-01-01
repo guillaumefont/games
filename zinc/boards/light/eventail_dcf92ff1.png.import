@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bs4363d07ibgi"
-path="res://.godot/imported/poule_f8e8fc48.png-781c2da90dcd7f625e96121aa32cca37.ctex"
+uid="uid://cls18iu4jccne"
+path="res://.godot/imported/eventail_dcf92ff1.png-7934d5bd4366b77198c15b275f1017de.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://boards/light/poule_f8e8fc48.png"
-dest_files=["res://.godot/imported/poule_f8e8fc48.png-781c2da90dcd7f625e96121aa32cca37.ctex"]
+source_file="res://boards/light/eventail_dcf92ff1.png"
+dest_files=["res://.godot/imported/eventail_dcf92ff1.png-7934d5bd4366b77198c15b275f1017de.ctex"]
 
 [params]
 

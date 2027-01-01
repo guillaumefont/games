@@ -174,6 +174,7 @@ class Seg:
 	var hidden := false    # solid but not drawn (a blocker under a ramp, Board: mouth_plastics false)
 	var id: int
 	var one_way := Vector2.ZERO   # if set: solid only from the side this normal points to
+	var curve := PackedVector2Array()   # a one-way gate's whole curved flap, when this is one piece of it
 	var along := -1.0      # a ramp's side wall: its distance along the ramp (only a ball near it there hits it)
 	var active := true
 	var front := Vector2.ZERO     # a target in a gate: a ball on its other side always knocks it down, so none stays shut in

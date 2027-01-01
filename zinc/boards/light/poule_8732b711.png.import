@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://brf2qlc0ly4vu"
-path="res://.godot/imported/kiosque_12f1466c.png-c81bf85e3e0212ebd8beb74c04a882f8.ctex"
+uid="uid://4skmnjxarfww"
+path="res://.godot/imported/poule_8732b711.png-430a9e4ee8a837a8c6d4db7b7f9a8aa7.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://boards/light/kiosque_12f1466c.png"
-dest_files=["res://.godot/imported/kiosque_12f1466c.png-c81bf85e3e0212ebd8beb74c04a882f8.ctex"]
+source_file="res://boards/light/poule_8732b711.png"
+dest_files=["res://.godot/imported/poule_8732b711.png-430a9e4ee8a837a8c6d4db7b7f9a8aa7.ctex"]
 
 [params]
 
