@@ -129,6 +129,9 @@ func _init() -> void:
 			check(events.get("zip", 0) > 0, "the flippers zip together (%d times)" % events.get("zip", 0))
 			_zip_rules(spec)
 			_sling_loop(spec)
+		if spec.has("belt"):
+			check(events.get("plate", 0) > 0, "plates are taken (%d), meals (%d)" % [events.get("plate", 0), events.get("meal", 0)])
+			_belt_rules(spec)
 		if spec.has("duck"):
 			check(events.get("duck", 0) > 0, "the gliding target is hit (%d), bonuses (%d)" % [events.get("duck", 0), events.get("ducks", 0)])
 			_duck_rules(spec)
@@ -657,6 +660,59 @@ func _zip_rules(spec: Dictionary) -> void:
 	sim.zip_t = 9.0
 	sim._new_ball(true)
 	check(sim.zip_t == 0.0, "the next ball starts with the flippers open")
+
+
+## The belt (LE SUSHI): its plates go round on the edge, a knock takes the one that is passing and only that one,
+## a knock between two takes none, the kitchen fills the places again, and no ball stays on the counter.
+func _belt_rules(spec: Dictionary) -> void:
+	var sim := Sim.new(1, spec)
+	sim.start_game()
+	var worst := 0.0
+	for i in 72:
+		var s := sim.belt_len * i / 72.0
+		var p := sim.belt_point(s)
+		worst = maxf(worst, absf(wrapf(sim.belt_at(p) - s, -sim.belt_len * 0.5, sim.belt_len * 0.5)))
+		worst = maxf(worst, absf(Geometry2D.get_closest_point_to_segment(p, sim.belt_a, sim.belt_b).distance_to(p) - sim.belt_r))
+	check(worst < 0.01, "a place on the belt and its point on the edge agree all the way round (%.3f)" % worst)
+	var b: Sim.Ball = sim.balls[0]
+	var knock := func(at: float) -> int:
+		var c := Geometry2D.get_closest_point_to_segment(sim.belt_point(at), sim.belt_a, sim.belt_b)
+		var n: Vector2 = (sim.belt_point(at) - c).normalized()
+		sim._cool.clear()
+		b.state = "play"
+		b.layer = 0
+		b.p = sim.belt_point(at) + n * (Table.BALL_R + 0.2)
+		b.v = -n * 150.0
+		var got := 0
+		for i in 5:
+			sim.step()
+			got += sim.events.filter(func(e): return e[0] == "plate").size()
+		b.p = Vector2(24, 40)
+		b.v = Vector2.ZERO
+		return got
+	var step := sim.belt_len / sim.plates.size()
+	check(knock.call(sim.belt_s) == 1 and not sim.plates[0] and sim.plates.count(false) == 1, "a knock takes the plate that is passing")
+	check(knock.call(sim.belt_s) == 0 and sim.plates.count(false) == 1, "where it was taken there is none to take")
+	check(knock.call(sim.belt_s + step * 3.5) == 0 and sim.plates.count(false) == 1, "a knock halfway between two plates takes neither")
+	for i in int(60.0 * float(spec.belt.lap)):
+		b.p = Vector2(24, 40)
+		b.v = Vector2.ZERO
+		sim.step()
+	check(sim.plates.count(false) == 0, "after a round the kitchen has filled every place")
+	var stuck := 0
+	for k in 12:
+		var one := Sim.new(k + 1, spec)
+		one.start_game()
+		one.ball_save = 0.0
+		var c: Sim.Ball = one.balls[0]
+		c.p = one.belt_point(one.belt_a.distance_to(one.belt_b) + PI * one.belt_r * (0.4 + 0.2 * k / 11.0)) + Vector2(0, Table.BALL_R + 0.2)
+		c.v = Vector2.ZERO
+		var i := 0
+		while i < 60 * 20 and c in one.balls and c.state == "play" and c.p.y > 20.0:
+			one.step()
+			i += 1
+		stuck += int(i >= 60 * 20)
+	check(stuck == 0, "a ball set down on top of the counter always comes down (%d of 12 did not)" % stuck)
 
 
 ## The gliding target (LE CANARD): it stays on its way and never stops for long, throws a ball back and counts

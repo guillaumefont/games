@@ -66,6 +66,7 @@ extends RefCounted
 ##   small_loop: [[a, b], [a, b]]  a horseshoe lane's two ends: up through one and down through the other is a "loop"
 ##   holes:    [{p, kick}...]    shallow holes in the floor: a slow ball drops in and is kicked out, all of them lit pay
 ##   zip:      {a, b, time}       a finished row of falling targets zips the flippers together for a while
+##   belt:     {a, b, r, plates, lap}  an oval counter with plates going round on it, to be taken by hitting it
 ##   moles:    [[x, y], ...]     targets that take turns to come up out of the floor
 ##   duck:     {a, b, period}     a target that glides to and fro between a and b
 ##   mill:     {c, r, wind}      four sails turning freely round c: a ball spins them, the wind never lets them stop
