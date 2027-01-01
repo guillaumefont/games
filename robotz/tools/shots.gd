@@ -38,7 +38,7 @@ func _initialize() -> void:
 	g.stock.gain({"fer": 30, "cuivre": 9, "cristal": 14})
 	for k in ["bras_petit", "bras_petit", "tete_antenne", "arme_fusil", "arme_fusil"]:
 		g.stock.build_part(k)
-	for i in 5:
+	for i in 6:
 		w.tab = i
 		w.refresh()
 		w.changed.emit([])
@@ -61,8 +61,8 @@ func _initialize() -> void:
 	await snap("glisser")
 	w.held = ""
 	w._ghost.visible = false
-	var big := Parts.make("grand", "jambes", "casque", ["grand", "grand"], ["roquettes", "minigun", "flammes", "pilon"])
-	var mid := Parts.make("moyen", "roues", "casque", ["moyen", "moyen"], ["minigun", "pistolet", "scie", "taser"])
+	var big := Parts.make("grand", "jambes", "casque", ["grand", "grand"], ["roquettes", "minigun", "flammes", "pilon"], [], "jetpack")
+	var mid := Parts.make("moyen", "roues", "casque", ["moyen", "moyen"], ["minigun", "pistolet", "scie", "taser"], [], "grappin")
 	for b in [mid, big]:
 		g.stock.grant(b)
 		w.build.merge(b, true)
@@ -70,7 +70,7 @@ func _initialize() -> void:
 		w.changed.emit([])
 		await wait(1.5)
 		await snap("atelier_" + b.corps)
-	w.tab = 5
+	w.tab = 6
 	for q in [["petit", "roues", "antenne", "petit"], ["moyen", "roues", "casque", "moyen"], ["grand", "jambes", "casque", "grand"]]:
 		var b := Parts.make(q[0], q[1], q[2], [q[3], q[3]], ["fusil", "fusil", "fusil", "fusil"], Parts.DECOS.keys())
 		g.stock.grant(b)
@@ -111,6 +111,8 @@ func _initialize() -> void:
 		while g.sim and not g.sim.over:
 			var r := g.sim.robots[0]
 			me.think(g.sim)
+			g.hud.use = r.use
+			r.use = false
 			g.hud._stick = 0
 			g.hud._home = g.hud._stick_rest()
 			g.hud.stick = Hud.screen(r.move, g.hud.yaw)

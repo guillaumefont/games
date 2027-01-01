@@ -37,6 +37,8 @@ var _over := 0.0
 var _cut := true             # the next view does not glide from the last one
 var _sky: MeshInstance3D
 var _side := INF             # from which side the winner is shown, INF before it is chosen
+var _eye := Vector3.ZERO     # follows the robot, smoothly when it is thrown or vanishes
+var _things := {}            # beacons and springboards on the ground, cables
 var _near := 1.0             # the camera comes closer when a wall stands behind the robot
 var _puffs := []
 var _next_puff := 0
@@ -184,6 +186,7 @@ func _clear() -> void:
 		for n in _beams[k]:
 			n.hide()
 	_shots.clear()
+	_things.clear()
 	_debris.clear()
 
 
@@ -250,6 +253,17 @@ func play(events: Array) -> void:
 					_puff(e.pos, 0.25, Color(0.95, 0.95, 0.95), 0.1)
 				else:
 					_puff(e.pos, 0.2, Color(0.8, 0.85, 0.9), 0.15)
+			"module":
+				for i in 4:
+					_puff(e.pos + Vector3(sin(i * 1.6) * 1.1, 0.4, cos(i * 1.6) * 1.1), 0.45, Color(0.9, 0.93, 0.97, 0.6), 0.4)
+			"teleport":
+				for at in [e.pos, e.fin]:
+					_puff(at, 1.5, Color(LASER, 0.7), 0.3)
+					_streak(at - Vector3(0, 1.5, 0), at + Vector3(0, 6, 0), 0.7, Color(LASER, 0.5), 0.35)
+			"atterrit", "rebond":
+				for i in 6:
+					_puff(e.pos + Vector3(sin(i * 1.05) * 1.5, 0.15, cos(i * 1.05) * 1.5), 0.5, Color(0.8, 0.82, 0.85, 0.55), 0.45)
+				_quake(e.pos, 0.18)
 			"mort":
 				_blow_up(e.robot)
 
@@ -477,6 +491,7 @@ func _fight(dt: float) -> void:
 			if d.vel.length() < 1.2:
 				d.up = false
 	_hold_beams(smoke)
+	_modules(smoke)
 	# smoke from robots in a bad way, but none in front of the last close view
 	if smoke and not sim.over:
 		for r in sim.robots:
@@ -491,7 +506,38 @@ func target() -> Array:
 		if w.foe >= 0:
 			return [sim.robots[w.foe].heart(), true]
 	var f := Sim.dir(yaw)
-	return [Vector3(me.pos.x + f.x * 17.0, 2.0, me.pos.y + f.y * 17.0), false]
+	return [Vector3(me.pos.x + f.x * 17.0, 2.0 + _eye.y * 0.9, me.pos.y + f.y * 17.0), false]
+
+
+## What the movement modules leave around: exhaust, cable, beacon, springboards.
+func _modules(smoke: bool) -> void:
+	var now := {}
+	for r in sim.robots:
+		if r.out or r.module == "":
+			continue
+		if smoke and r.mod_t > 0.0 and r.module in ["jetpack", "turbo", "ruee", "esquive", "coussin"]:
+			var back := Sim.dir(r.torso) * -1.3
+			var at := Vector3(r.pos.x + back.x, r.y + r.base_h() + 0.9, r.pos.y + back.y)
+			if r.module == "coussin":
+				_puff(Vector3(r.pos.x, r.y + 0.15, r.pos.y), 0.9, Color(0.85, 0.95, 1.0, 0.5), 0.4)
+			else:
+				_puff(at, 0.34, Color(1.0, 0.72, 0.25, 0.9), 0.16)
+				_puff(at - Vector3(0, 0.5, 0), 0.3, Color(0.85, 0.87, 0.9, 0.5), 0.4)
+		if r.on("balise"):
+			now["balise%d" % r.id] = ["balise_sol", r.mod_to]
+		if r.on("grappin"):
+			now["crochet%d" % r.id] = ["crochet", r.mod_to]
+			_streak(r.heart() + Vector3(0, 1.2, 0), r.mod_to, 0.045, Color(0.16, 0.17, 0.2), 0.05)
+	for p in sim.pads:
+		now["tremplin%s" % p.pos] = ["tremplin_sol", Vector3(p.pos.x, 0, p.pos.y)]
+	for k in now:
+		if not _things.has(k):
+			_things[k] = RobotView.piece(now[k][0], _fx)
+		_things[k].position = now[k][1]
+	for k in _things.keys():
+		if not now.has(k):
+			_things[k].queue_free()
+			_things.erase(k)
 
 
 ## Who the camera follows: the player's robot, then a team mate still up once it is destroyed.
@@ -517,26 +563,29 @@ func _clear_view(r: Sim.Robot) -> Vector3:
 				_side = k * 0.5
 				break
 	var p := r.pos + Sim.dir(face + _side + 0.3 * (_over - 0.9)) * 9.5
-	return Vector3(p.x, 10.5 if Sim.blocked(r.pos, p, 0.3) else 4.4, p.y)
+	return Vector3(p.x, r.y + (10.5 if Sim.blocked(r.pos, p, 0.3) and r.y < 1.0 else 4.4), p.y)
 
 
 ## Behind the robot and over its head, closer when a wall stands there. Puts the camera at once: the view must
 ## turn with the thumb.
 func _behind(r: Sim.Robot, dt: float) -> void:
 	var f := Sim.dir(yaw)
-	var high := r.top + 3.1
+	var at := Vector3(r.pos.x, r.y, r.pos.y)
+	_eye = at if _cut else at + (_eye - at) * exp(-dt * 13.0)
+	var pos := Vector2(_eye.x, _eye.z)
+	var high := _eye.y + r.top + 3.1
 	var back := 5.0 + r.top * 0.5
 	var free := 1.0
-	var to := r.pos - f * (back + 0.5)
+	var to := pos - f * (back + 0.5)
 	for i in Sim.walls.size():
-		var t := Sim.enters(r.pos, to, Sim.walls[i].grow(0.35))
-		if t < free and float(Sim.HALF[i % Sim.HALF.size()][4]) + 0.3 > lerpf(r.top, high, t):
+		var t := Sim.enters(pos, to, Sim.walls[i].grow(0.35))
+		if t < free and Sim.height(i) + 0.3 > lerpf(_eye.y + r.top, high, t):
 			free = t
 	_near = minf(_near, free) if free < _near else move_toward(_near, free, dt * 1.5)
 	back *= maxf(_near, 0.25)
 	high += (1.0 - _near) * 1.6
-	_from = Vector3(r.pos.x - f.x * back, high, r.pos.y - f.y * back)
-	_look = Vector3(r.pos.x + f.x * 14.0, 2.4, r.pos.y + f.y * 14.0)
+	_from = Vector3(pos.x - f.x * back, high, pos.y - f.y * back)
+	_look = Vector3(pos.x + f.x * 14.0, 2.4 + _eye.y * 0.85, pos.y + f.y * 14.0)
 	for i in views.size():
 		if i != r.id and not sim.robots[i].out:
 			views[i].visible = Vector2(_from.x, _from.z).distance_to(sim.robots[i].pos) > sim.robots[i].r + 1.3
@@ -554,7 +603,7 @@ func _camera(dt: float) -> void:
 		cam.fov = 58.0
 		if sim.over and _over > 0.9 and sim.winner >= 0:
 			# comes round to the face of the winner
-			look = Vector3(r.pos.x, 2.0, r.pos.y)
+			look = Vector3(r.pos.x, r.y + 2.0, r.pos.y)
 			from = _clear_view(r)
 			speed = 3.0
 			for v in views:

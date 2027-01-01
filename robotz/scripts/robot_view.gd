@@ -103,7 +103,7 @@ func setup(b: Dictionary) -> void:
 	if not own_paint:
 		# ten robots in a fight: what hides under the body or against it does without a shadow, phones draw much less
 		for n in find_children("*", "MeshInstance3D", true, false):
-			if String(n.get_meta("id", "")).get_slice("_", 0) in ["avant", "roue", "base", "tibia", "ailes", "cornes", "pointes", "epauliere"]:
+			if String(n.get_meta("id", "")).get_slice("_", 0) in ["avant", "roue", "base", "tibia", "ailes", "cornes", "pointes", "epauliere", "dos", "planeur"]:
 				n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
@@ -122,6 +122,13 @@ func _make_top(b: Dictionary) -> void:
 		var arm := piece("bras_" + b.bras[i] + side, torso, Parts.shoulder(b, i), p.paint)
 		_arms[i] = piece("avant_" + b.bras[i] + side, arm, Vector3.ZERO, p.paint)
 		p.nodes.append(arm)
+	if b.dos != "":
+		var back := _part("dos")
+		for id in ["dos_" + b.dos] + (["planeur_ouvert"] if b.dos == "planeur" else []):
+			var n := piece(id, torso, PartData.PORTS["dos_" + b.corps], back.paint)
+			n.scale = Vector3.ONE * GUN[b.corps]
+			n.visible = id.begins_with("dos")
+			back.nodes.append(n)
 	# the same order as in the fight
 	for place: String in Parts.weapon_places(b):
 		var w := Parts.at(b, place)
@@ -246,11 +253,20 @@ func follow(r: Sim.Robot, sim: Sim, dt: float) -> void:
 	var now := Vector3(r.pos.x, 0, r.pos.y)
 	var travel := now - _last if _last != Vector3.ZERO else Vector3.ZERO
 	_last = now
-	position = now
+	position = now + Vector3(0, r.y, 0)
+	if _ring:
+		# on the ground: it shows where the robot comes down
+		_ring.position.y = sim._ground(r) - r.y + 0.03
+	if r.module == "planeur":
+		var open := r.on("planeur")
+		for p in parts:
+			if p.place == "dos":
+				p.nodes[0].visible = not open
+				p.nodes[1].visible = open
 	bottom.rotation.y = r.heading
 	torso.rotation.y = r.torso
 	var fwd := travel.dot(Vector3(sin(r.heading), 0, cos(r.heading)))
-	_walk(fwd, travel.length(), dt)
+	_walk(fwd, travel.length() if r.y <= 0.0 or r.vy == 0.0 else 0.0, dt)
 	_tint(r, dt)
 	for i in weapons.size():
 		var w: Dictionary = weapons[i]

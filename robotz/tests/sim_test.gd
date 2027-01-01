@@ -25,6 +25,13 @@ func bearer(weapons: Array, head := "casque") -> Dictionary:
 	return Parts.make("petit", "pattes", head, ["", ""], weapons)
 
 
+## A robot with a movement module, and an opponent far away.
+func mover(module: String, at: Vector2) -> Sim:
+	var s := Sim.new(Parts.make("petit", "pattes", "casque", ["", ""], ["fusil"], [], module), Parts.starter())
+	s.robots[0].pos = at
+	return s
+
+
 ## Two robots face to face, the second one only stands there. weapon: "" for none.
 func duel(weapon: String, dist: float, facing := 0.0, arm := "") -> Sim:
 	var s := Sim.new(Parts.make("petit", "pattes", "casque", [arm, arm], [weapon]), Parts.make("grand", "jambes", "casque", ["moyen", "moyen"], ["fusil", "fusil"]))
@@ -264,6 +271,88 @@ func _initialize() -> void:
 		s.step()
 		out = out or absf(s.robots[0].pos.x) > Sim.WIDE or absf(s.robots[0].pos.y) > Sim.LONG or Sim.in_wall(s.robots[0].pos)
 	check(not out, "a robot never leaves the arena nor enters a wall")
+
+	print("Movement modules")
+	for m in Parts.MODULES:
+		s = mover(m, Vector2(-6, 30))
+		var foe := s.robots[1]
+		foe.pos = Vector2(-6, 22)
+		s.robots[0].move = Vector2(0, -1)
+		s.robots[0].use = true
+		var moved := [foe.pos, foe.hp]
+		var harm := false
+		var high := 0.0
+		for i in 60 * 16:
+			if i == 120:
+				s.robots[0].use = m == "balise"
+			s.step()
+			high = maxf(high, s.robots[0].y)
+			harm = harm or s.robots[0].carried() and foe.pos != moved[0] or foe.hp != moved[1]
+			if not s.robots[0].carried() and i > 30:
+				s.robots[0].move = Vector2.ZERO   # from here on it only walks
+		check(not harm, "%s does no harm to an opponent on its way" % m)
+		check(s.robots[0].mod_t == 0.0 and s.robots[0].mod_cd < float(Parts.MODULES[m].recharge), "%s stops by itself, then recharges" % m)
+		check(s.robots[0].y == 0.0 or Sim.in_wall(s.robots[0].pos), "and the robot is back on something solid")
+		check((high > 1.0) == (m in ["saut", "jetpack", "planeur", "tremplin"]), "%s goes up to %.1f m" % [m, high])
+	var plain_ := mover("", Vector2(0, 36))
+	plain_.robots[0].move = Vector2(0, -1)
+	run(plain_, 1.0, false)
+	for m in ["saut", "ruee", "turbo", "coussin", "planeur", "teleport"]:
+		s = mover(m, Vector2(0, 36))
+		s.robots[0].move = Vector2(0, -1)
+		s.robots[0].use = true
+		run(s, 1.0, false)
+		check(s.robots[0].pos.y < plain_.robots[0].pos.y - 1.5, "%s takes it further than walking (%.1f m more)" % [m, plain_.robots[0].pos.y - s.robots[0].pos.y])
+	s = mover("esquive", Vector2(0, 30))
+	s.robots[0].move = Vector2(1, 0)
+	s.robots[0].use = true
+	run(s, 0.4, false)
+	check(s.robots[0].pos.x > 4.0, "the side thrusters dodge %.1f m" % s.robots[0].pos.x)
+	# the stack at (13, 13.5) is 5.2 m high
+	for m in ["saut", "jetpack", "semelles", "grappin"]:
+		s = mover(m, Vector2(13, 27))
+		s.robots[0].move = Vector2(0, -1)
+		s.robots[0].torso = PI
+		if m == "semelles":
+			s.robots[0].pos = Vector2(13, 22)
+		s.robots[0].use = true
+		var top := 0.0
+		for i in 150:
+			s.step()
+			if s.robots[0].y > 5.0 and Sim.in_wall(s.robots[0].pos):
+				s.robots[0].move = Vector2.ZERO
+			top = maxf(top, s.robots[0].y)
+		run(s, 2.0, false)
+		check(absf(s.robots[0].y - 5.2) < 0.01, "%s gets on top of the containers (%.1f m)" % [m, s.robots[0].y])
+	s.robots[1].pos = Vector2(13, 1)
+	s.robots[0].torso = PI
+	s.robots[0].aim = Vector2(0, -1)
+	run(s, 2.0)
+	check(s.robots[1].life() < 1.0 or Sim.hidden(s.robots[0], s.robots[1]), "from up there it shoots down, unless the edge hides the target")
+	s.robots[0].move = Vector2(0, -1)
+	run(s, 4.0, false)
+	check(s.robots[0].y == 0.0, "and it walks off the edge")
+	s = mover("balise", Vector2(0, 30))
+	s.robots[0].use = true
+	s.robots[0].move = Vector2(1, 0)
+	run(s, 1.5, false)
+	s.robots[0].move = Vector2.ZERO
+	s.robots[0].use = true
+	run(s, 0.1, false)
+	check(s.robots[0].pos.distance_to(Vector2(0, 30)) < 0.5, "the beacon brings it back")
+	s = Sim.new([Parts.make("petit", "pattes", "casque", ["", ""], ["fusil"], [], "tremplin"), Parts.starter()], Parts.starter())
+	s.robots[0].pos = Vector2(0, 34)
+	s.robots[1].pos = Vector2(0, 37)
+	s.robots[0].torso = 0.0
+	s.robots[2].pos = Vector2(0, 30)
+	s.robots[0].use = true
+	s.step()
+	s.robots[1].pos = s.pads[0].pos
+	s.robots[2].pos = s.pads[0].pos + Vector2(0.5, 0)
+	s.robots[1].move = Vector2(1, 0)
+	s.robots[2].move = Vector2(1, 0)
+	run(s, 0.3, false)
+	check(s.robots[1].y > 2.0 and s.robots[2].y == 0.0, "the springboard throws team mates, not opponents")
 
 	print("Whole fights")
 	var foes := Parts.opponents()

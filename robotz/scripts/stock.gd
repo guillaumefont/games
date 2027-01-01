@@ -9,6 +9,9 @@ const MATIERES := ["fer", "cuivre", "cristal"]
 const FER := {"bas_pattes": 6, "bas_roues": 8, "bas_jambes": 20, "corps_petit": 4, "corps_moyen": 8, "corps_grand": 14}
 const CUIVRE := {"petit": 2, "moyen": 4, "grand": 7}
 const TETE := 2
+## Modules for the back: two sizes, by how far they take the robot (Claude's choice).
+const MODULE := {"cuivre": 2, "cristal": 1}
+const MODULE_GROS := {"cuivre": 3, "cristal": 2}
 const DECOS := {"epaulieres": {"fer": 4}, "ailes": {"cuivre": 3}, "cornes": {"cuivre": 2}, "pointes": {"fer": 3}}
 ## Nothing is given: these materials are just enough for a first simple robot, on legs or on wheels
 ## (validated 2026-12-29).
@@ -32,6 +35,8 @@ static func cost(key: String) -> Dictionary:
 		return {"cuivre": CUIVRE[name_]}
 	if key.begins_with("tete_"):
 		return {"cristal": TETE}
+	if key.begins_with("dos_"):
+		return MODULE_GROS if float(Parts.MODULES[name_].poids) > 1.0 else MODULE
 	if key.begins_with("deco_"):
 		return DECOS[name_]
 	return {"cristal": int(Parts.ARMES[name_].force)}
@@ -40,7 +45,7 @@ static func cost(key: String) -> Dictionary:
 ## Every part of a robot, one entry each.
 static func parts_of(b: Dictionary) -> Array:
 	var out := []
-	for k in ["bas", "corps", "tete"]:
+	for k in ["bas", "corps", "tete", "dos"]:
 		if b[k] != "":
 			out.append(k + "_" + b[k])
 	for a in b.bras:
@@ -69,7 +74,7 @@ static func loot(b: Dictionary) -> Dictionary:
 
 static func exists(key: String) -> bool:
 	var n := key.get_slice("_", 1)
-	return {"corps": Parts.CORPS, "bas": Parts.BAS, "tete": Parts.TETES, "bras": Parts.BRAS, "arme": Parts.ARMES, "deco": Parts.DECOS}.get(key.get_slice("_", 0), {}).has(n)
+	return {"corps": Parts.CORPS, "bas": Parts.BAS, "tete": Parts.TETES, "bras": Parts.BRAS, "arme": Parts.ARMES, "deco": Parts.DECOS, "dos": Parts.MODULES}.get(key.get_slice("_", 0), {}).has(n)
 
 
 func owned(key: String) -> int:

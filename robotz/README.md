@@ -13,7 +13,8 @@ can be turned back into its materials.
 
 - **Left thumb**: joystick, the robot moves all the time.
 - **Right thumb**: joystick to aim. The robot and the view turn towards where it points, and every weapon fires as long as it is
-  held. Pushed straight up, it fires ahead. There is no button.
+  held. Pushed straight up, it fires ahead. 
+- **Round button**: the movement module on the robot's back, for a few seconds, then it recharges. Key: space.
 - Both follow the view, which is behind the robot: up is always straight ahead.
 - Workshop: build a part, then drag it onto the robot. Drag it off to put it back in stock, drag beside the robot to turn it.
 - Keys: WASD / ZQSD to move, arrows to aim and fire.
@@ -26,6 +27,9 @@ can be turned back into its materials.
 - Shots go through team mates. A light aim assist corrects a shot that is a few degrees off. No luck anywhere.
 - Four weapons on every robot: two on the shoulders, two a little below. Arms carry none, they make the weapons hit harder: 3, 6
   or 10 % for each small, medium or big arm.
+- One movement module on the back, out of twelve: big jump, side thrusters, rush, turbo, hover cushion, grappling hook, jetpack, glider
+  wings, magnetic soles, teleporter, return beacon, springboard. They move the robot and never touch an opponent. Some lead to
+  the top of the containers.
 - Small body: small arms; 6 insect legs or 4 wheels. Medium body: up to medium arms; any bottom. Big body: up to big arms;
   4 wheels or 2 mechanical legs.
 - Decorations (shoulder plates, wings, horns, spikes) are only for looks.

@@ -41,6 +41,12 @@ func _initialize() -> void:
 			RobotView.piece(m, n, {"lame": Vector3(0, 0.32, 0.62), "minigun_canons": Vector3(0, 0.38, 0)}.get(m, Vector3.ZERO))
 		n.rotation.y = -0.95 if k.begins_with("arme") else 0.5
 		await snap(vp, cam, n, "res://icons/pieces/%s.png" % k, 256, 1.04 if k.begins_with("arme") or k.begins_with("tete") else {"petit": 1.5, "moyen": 1.25}.get(k.get_slice("_", 1), 1.04))
+	for m in Parts.MODULES:
+		var n := Node3D.new()
+		vp.add_child(n)
+		RobotView.piece("dos_" + m, n)
+		n.rotation.y = PI - 0.6
+		await snap(vp, cam, n, "res://icons/pieces/dos_%s.png" % m, 256, 1.04)
 	for b in Parts.BAS:
 		var v := RobotView.new()
 		vp.add_child(v)

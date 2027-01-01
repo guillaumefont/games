@@ -3,8 +3,8 @@ class_name Parts
 ## the tests all read this file.
 ##
 ## A build is a Dictionary, "" where nothing is mounted yet:
-##   {"bas": "pattes", "corps": "petit", "tete": "antenne", "bras": ["petit", ""], "armes": ["fusil", "", "", ""], "deco": []}
-## Places have a name: "bas", "corps", "tete", "bras_0", "bras_1" for parts, "arme_0" to "arme_3" for weapons: on top of
+##   {"bas": "pattes", "corps": "petit", "tete": "antenne", "bras": ["petit", ""], "armes": ["fusil", "", "", ""], "deco": [], "dos": ""}
+## Places have a name: "bas", "corps", "tete", "bras_0", "bras_1" for parts, "dos" for the movement module on the back, "arme_0" to "arme_3" for weapons: on top of
 ## the shoulders, then a little below them (Guillaume, 2027-01-01). Even numbers are on the -X side.
 
 const BAS := {
@@ -74,6 +74,22 @@ const ARMES := {
 	"mega": {"nom": "Méga-laser", "court": "Méga-laser", "info": "Rayon continu, ralentit celui qui tire", "force": 5, "poids": 9.0, "genre": "rayon",
 		"degats": 7.2, "rythme": 0.1, "portee": 15.0, "vitesse": 0.0, "tenue": 1.6, "repos": 2.4, "frein": 0.45},
 }
+## Movement modules for the back, one on a robot (Guillaume, 2027-01-01): switched on with one button, for a few seconds, then it
+## has to recharge. None of them touches an opponent in any way. duree and recharge are in seconds.
+const MODULES := {
+	"saut": {"nom": "Grand saut", "court": "Saut", "info": "Bondit haut et loin, jusque sur les conteneurs", "poids": 1.0, "duree": 0.0, "recharge": 5.0},
+	"esquive": {"nom": "Propulseurs latéraux", "court": "Esquive", "info": "Esquive éclair sur le côté", "poids": 1.0, "duree": 0.3, "recharge": 3.5},
+	"ruee": {"nom": "Ruée", "court": "Ruée", "info": "Accélération très courte vers l’avant", "poids": 1.0, "duree": 0.5, "recharge": 5.0},
+	"turbo": {"nom": "Turbo", "court": "Turbo", "info": "Pointe de vitesse en ligne droite", "poids": 1.0, "duree": 2.0, "recharge": 7.0},
+	"coussin": {"nom": "Coussin d’air", "court": "Coussin", "info": "Glisse vite, mais tourne moins bien", "poids": 1.0, "duree": 2.5, "recharge": 8.0},
+	"grappin": {"nom": "Lance-grappin", "court": "Grappin", "info": "S’accroche au décor visé et t’y tire", "poids": 1.0, "duree": 2.0, "recharge": 6.0, "portee": 26.0},
+	"jetpack": {"nom": "Jetpack", "court": "Jetpack", "info": "Monte et vole quelques secondes", "poids": 2.0, "duree": 3.0, "recharge": 9.0},
+	"planeur": {"nom": "Ailes de planeur", "court": "Planeur", "info": "Saute et plane, loin si tu pars de haut", "poids": 1.0, "duree": 3.5, "recharge": 7.0},
+	"semelles": {"nom": "Semelles magnétiques", "court": "Semelles", "info": "Grimpe sur les conteneurs", "poids": 1.0, "duree": 3.0, "recharge": 7.0},
+	"teleport": {"nom": "Téléporteur", "court": "Téléport", "info": "Réapparaît un peu plus loin", "poids": 2.0, "duree": 0.0, "recharge": 7.0, "portee": 11.0},
+	"balise": {"nom": "Balise de retour", "court": "Balise", "info": "Pose-la, puis reviens dessus d’un coup", "poids": 1.0, "duree": 12.0, "recharge": 9.0},
+	"tremplin": {"nom": "Tremplin", "court": "Tremplin", "info": "Posé au sol, lance toute ton équipe", "poids": 1.0, "duree": 10.0, "recharge": 12.0},
+}
 ## Decorations Guillaume chose on images (2026-12-29). They weigh nothing and change nothing in a fight. One of each on a robot.
 ## `sur` is what has to be on the robot first.
 const DECOS := {
@@ -101,8 +117,8 @@ static func weapon_places(b: Dictionary) -> Array:
 static func at(b: Dictionary, place: String) -> String:
 	var n := place.split("_")
 	match n[0]:
-		"bas", "corps", "tete":
-			return b[place]
+		"bas", "corps", "tete", "dos":
+			return b[n[0]]
 		"bras":
 			return b.bras[int(n[1])]
 		"arme":
@@ -114,8 +130,8 @@ static func at(b: Dictionary, place: String) -> String:
 static func put(b: Dictionary, place: String, what: String) -> void:
 	var n := place.split("_")
 	match n[0]:
-		"bas", "corps", "tete":
-			b[place] = what
+		"bas", "corps", "tete", "dos":
+			b[n[0]] = what
 		"bras":
 			b.bras[int(n[1])] = what
 		"arme":
@@ -134,6 +150,7 @@ static func _tidy(b: Dictionary) -> void:
 		b.tete = ""
 		b.bras = ["", ""]
 		b.armes.fill("")
+		b.dos = ""
 	for i in 2:
 		if b.bras[i] != "" and int(BRAS[b.bras[i]].taille) > int(CORPS[b.corps].bras):
 			b.bras[i] = ""
@@ -175,7 +192,7 @@ static func why_not(b: Dictionary, key: String) -> String:
 				return "Pose d’abord un corps."
 			if int(BRAS[name_].taille) > int(CORPS[b.corps].bras):
 				return "Ce bras est trop gros pour le %s." % CORPS[b.corps].nom.to_lower()
-		"arme":
+		"arme", "dos":
 			if b.corps == "":
 				return "Pose d’abord un corps."
 		"deco":
@@ -196,6 +213,8 @@ static func spot(b: Dictionary, place: String) -> Vector3:
 			return Vector3(0, h + tall * 0.55, 0)
 		"tete":
 			return Vector3(0, h + tall + 0.5, 0)
+		"dos":
+			return Vector3(0, h, 0) + PartData.PORTS["dos_" + b.corps] if b.corps != "" else Vector3(0, h + 0.8, -1)
 		"bras":
 			return Vector3(0, h, 0) + shoulder(b, int(n[1])) + Vector3((-0.3 if n[1] == "0" else 0.3), -0.4, 0.2)
 		"deco":
@@ -257,6 +276,8 @@ static func weight(b: Dictionary) -> float:
 			p += BRAS[a].poids
 	for w in weapons_of(b):
 		p += ARMES[w].poids
+	if b.dos != "":
+		p += MODULES[b.dos].poids
 	return p
 
 
@@ -309,8 +330,8 @@ static func sharing(b: Dictionary) -> float:
 
 
 ## armes: the weapons of the four places, in order. The last ones can be left out.
-static func make(corps: String, bas: String, tete: String, bras := ["", ""], armes := [], deco := []) -> Dictionary:
-	var b := {"corps": corps, "bas": bas, "tete": tete, "bras": bras.duplicate(), "armes": armes.duplicate(), "deco": deco.duplicate()}
+static func make(corps: String, bas: String, tete: String, bras := ["", ""], armes := [], deco := [], dos := "") -> Dictionary:
+	var b := {"corps": corps, "bas": bas, "tete": tete, "bras": bras.duplicate(), "armes": armes.duplicate(), "deco": deco.duplicate(), "dos": dos}
 	while b.armes.size() < PLACES.size():
 		b.armes.append("")
 	_tidy(b)
@@ -332,15 +353,15 @@ static func opponents() -> Array:
 		{"nom": "Boulon", "niveau": 0.0, "robot": make("petit", "roues", "antenne", ["petit", "petit"], ["pistolet"])},
 		{"nom": "Cisaille", "niveau": 0.15, "robot": make("petit", "pattes", "antenne", ["petit", "petit"], ["fusil", "", "", "scie"])},
 		{"nom": "Étincelle", "niveau": 0.25, "robot": make("petit", "pattes", "antenne", ["petit", "petit"], ["pistolet", "pistolet", "taser"])},
-		{"nom": "Braise", "niveau": 0.35, "robot": make("moyen", "roues", "casque", ["moyen", "petit"], ["fusil", "fusil", "flammes"])},
-		{"nom": "Mandibule", "niveau": 0.45, "robot": make("moyen", "pattes", "casque", ["moyen", "moyen"], ["mitraillette", "", "scie", "scie"], ["cornes"])},
-		{"nom": "Artificier", "niveau": 0.5, "robot": make("moyen", "roues", "casque", ["moyen", "moyen"], ["roquettes", "", "fusil", "fusil"])},
-		{"nom": "Rivet", "niveau": 0.6, "robot": make("moyen", "roues", "casque", ["moyen", "moyen"], ["mitraillette", "mitraillette", "pilon", "pistolet"])},
-		{"nom": "Mistral", "niveau": 0.7, "robot": make("moyen", "jambes", "antenne", ["moyen", "moyen"], ["minigun", "fusil", "fusil", "minigun"])},
-		{"nom": "Enclume", "niveau": 0.75, "robot": make("grand", "roues", "casque", ["grand", "moyen"], ["canon", "", "pilon", "taser"])},
-		{"nom": "Goliath", "niveau": 0.85, "robot": make("grand", "jambes", "casque", ["grand", "grand"], ["rail", "", "flammes", "mitraillette"], ["epaulieres"])},
-		{"nom": "Titan", "niveau": 0.95, "robot": make("grand", "jambes", "casque", ["grand", "grand"], ["mega", "", "mitraillette", "minigun"], ["epaulieres", "pointes"])},
-		{"nom": "Zénith", "niveau": 1.0, "robot": make("grand", "jambes", "casque", ["grand", "grand"], ["mega", "rail", "pistolet", "minigun"], ["ailes", "cornes"])},
+		{"nom": "Braise", "niveau": 0.35, "robot": make("moyen", "roues", "casque", ["moyen", "petit"], ["fusil", "fusil", "flammes"], [], "esquive")},
+		{"nom": "Mandibule", "niveau": 0.45, "robot": make("moyen", "pattes", "casque", ["moyen", "petit"], ["mitraillette", "", "scie", "scie"], ["cornes"], "ruee")},
+		{"nom": "Artificier", "niveau": 0.5, "robot": make("moyen", "roues", "casque", ["moyen", "moyen"], ["roquettes", "", "fusil", "fusil"], [], "saut")},
+		{"nom": "Rivet", "niveau": 0.6, "robot": make("moyen", "roues", "casque", ["moyen", "moyen"], ["mitraillette", "mitraillette", "pilon", "pistolet"], [], "turbo")},
+		{"nom": "Mistral", "niveau": 0.7, "robot": make("moyen", "jambes", "antenne", ["moyen", "moyen"], ["minigun", "fusil", "fusil", "minigun"], [], "jetpack")},
+		{"nom": "Enclume", "niveau": 0.75, "robot": make("grand", "roues", "casque", ["grand", "moyen"], ["canon", "", "pilon", "taser"], [], "coussin")},
+		{"nom": "Goliath", "niveau": 0.85, "robot": make("grand", "jambes", "casque", ["grand", "grand"], ["rail", "", "flammes", "mitraillette"], ["epaulieres"], "saut")},
+		{"nom": "Titan", "niveau": 0.95, "robot": make("grand", "jambes", "casque", ["grand", "grand"], ["mega", "", "mitraillette", "minigun"], ["epaulieres", "pointes"], "esquive")},
+		{"nom": "Zénith", "niveau": 1.0, "robot": make("grand", "jambes", "casque", ["grand", "grand"], ["mega", "rail", "pistolet", "minigun"], ["ailes", "cornes"], "jetpack")},
 	]
 
 

@@ -131,6 +131,8 @@ func _process(dt: float) -> void:
 			me.move = hud.move
 			me.aim = hud.aim
 			me.fire = hud.fire
+			me.use = hud.use
+			hud.use = false
 		for b in bots:
 			b.think(sim)
 		sim.step()
@@ -155,6 +157,9 @@ func _feel(events: Array) -> void:
 					hud.hurt = clampf(hud.hurt + e.degats / 70.0, 0.0, 1.0)
 					if e.degats >= 30.0:
 						Input.vibrate_handheld(35)
+			"refus":
+				if e.robot == 0:
+					hud.tell("Rien à accrocher par là" if sim.robots[0].module == "grappin" else "Pas de place par là", false)
 			"mort":
 				if e.robot == 0:
 					_stop = 0.2
@@ -187,6 +192,13 @@ func _sounds(events: Array) -> void:
 			"touche":
 				if e.par in ["fusil", "pistolet", "minigun", "mitraillette"]:
 					sfx.play("touche", [0.9, 1.0, 1.12][e.robot % 3], -13.0 + db)
+			"module": sfx.play({"grappin": "touche", "teleport": "pistolet", "balise": "pose", "tremplin": "pose"}.get(e.quoi, "roquettes"), 0.8, -9.0 + db)
+			"teleport": sfx.play("rail", 1.7, -12.0 + db)
+			"atterrit": sfx.play("chute", 0.8, -7.0 + db)
+			"rebond": sfx.play("pilon", 1.4, -9.0 + db)
+			"refus":
+				if e.robot == 0:
+					sfx.play("non")
 			"impact":
 				if e.arme in ["roquettes", "canon"]:
 					sfx.play("explosion", 1.1 if e.arme == "roquettes" else 1.4, -5.0 + db)
@@ -288,6 +300,8 @@ func _load() -> void:
 static func _update(b: Dictionary) -> void:
 	if not b.has("deco"):
 		b.deco = []
+	if not b.has("dos"):
+		b.dos = ""
 	var old = b.get("armes")
 	if not old is Dictionary:
 		return
@@ -302,11 +316,11 @@ static func _update(b: Dictionary) -> void:
 
 ## A saved robot from another version may name parts that no longer exist, or places it does not have.
 static func _known(b: Dictionary) -> bool:
-	if not b.has_all(["corps", "bas", "tete", "bras", "armes", "deco"]) or not (b.deco is Array and b.bras is Array and b.armes is Array):
+	if not b.has_all(["corps", "bas", "tete", "bras", "armes", "deco", "dos"]) or not (b.deco is Array and b.bras is Array and b.armes is Array):
 		return false
 	if b.bras.size() != 2 or b.armes.size() != Parts.PLACES.size():
 		return false
-	for q in [[b.bas, Parts.BAS], [b.corps, Parts.CORPS], [b.tete, Parts.TETES], [b.bras[0], Parts.BRAS], [b.bras[1], Parts.BRAS]]:
+	for q in [[b.bas, Parts.BAS], [b.corps, Parts.CORPS], [b.tete, Parts.TETES], [b.bras[0], Parts.BRAS], [b.bras[1], Parts.BRAS], [b.dos, Parts.MODULES]]:
 		if q[0] != "" and not q[1].has(q[0]):
 			return false
 	if b.bas != "" and b.corps != "" and not b.bas in Parts.CORPS[b.corps].bas:
