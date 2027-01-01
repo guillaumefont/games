@@ -749,26 +749,26 @@ def paquebot(spec):
 
 
 def renard(spec):
-    """a fox's head; the slim blocks are fir trees seen in layers"""
+    """a fox's head; the three slim blocks are fir trees seen in layers, the tallest one has the den at its foot"""
     a, ink, cream, fox, deep = Art(), "#26402f", "#fbf8ee", "#e8743a", "#c9582a"
     a.shape(rect(0, 0, W, H), "#b8c2a0")
     for m in (1, -1):
-        tf = f"translate(24 58.9) scale({m * .82} .82)"
+        tf = f"translate(24 61.7) scale({m * .82} .82)"
         a.shape("M1.2,-5.4L8.6,-12.6L9.6,-1.2Z", fox, fox, .9, tf=tf)                   # ear
         a.shape("M4.0,-5.2L7.7,-9.3L8.2,-3.4Z", ink, ink, .5, tf=tf)
         a.shape("M0,-6.2L6.2,-4.9L9.8,-.6L5.6,5.4L0,9.6Z", fox, fox, .9, tf=tf)          # half a face
         a.shape("M9.9,-.5L5.6,5.5L0,9.7L-.6,9.3L-.6,4.6L0,4.6C2.6,3.9 4.0,.2 9.9,-.5Z", cream, cream, .8, tf=tf)
         a.shape(disc(3.9, -.2, .72, .95), ink, tf=tf)
-    a.shape("M22.8,65.7H25.2L24,67.4Z", ink, ink, .8)
+    a.shape("M22.8,68.5H25.2L24,70.2Z", ink, ink, .8)
     marks(a, spec, fox, fox, cream, ink, "#2f4a3a")
     top = tops("#3f6149", ink, "#2f4a3a", "#3f6149")
     for b in spec["blocks"]:
         xs, ys = [p[0] for p in b["pts"]], [p[1] for p in b["pts"]]
-        if max(xs) - min(xs) > 5 or min(ys) < 64 or max(xs) > 20:
+        if not (b["name"].startswith("fir") or b["name"] == "den"):
             continue
         cx, y0, h = (min(xs) + max(xs)) / 2, min(ys), max(ys) - min(ys)
         for k, c in enumerate(("#2f4a3a", "#55805f", "#2f4a3a", "#55805f", "#2f4a3a")):     # five layers of branches
-            lo, hw = y0 + h * k / 5 - .3, 3.2 * (1 - k / 6.5)
+            lo, hw = y0 + h * k / 5 - .3, (max(xs) - min(xs)) * .62 * (1 - k / 6.5)
             top.shape(poly([(cx - hw, H - lo + 1.1), (cx, H - lo - h * .4), (cx + hw, H - lo + 1.1), (cx, H - lo - .7)]), c)
     return a, top, ((.95, .97, .9), (1.5, 1.5, 1.45), (.34, .4, .32), (.62, .68, .52))
 
