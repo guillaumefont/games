@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://berkropf0oi0a"
-path="res://.godot/imported/glacier_0c26bf96.png-5313bf9fa704f0db55a877fb4893806c.ctex"
+uid="uid://dc7r2mdh30q0r"
+path="res://.godot/imported/ensemble_8d5e7e20.png-9a1d2ad8a24b8704a6b8eace94bd0971.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://boards/light/glacier_0c26bf96.png"
-dest_files=["res://.godot/imported/glacier_0c26bf96.png-5313bf9fa704f0db55a877fb4893806c.ctex"]
+source_file="res://boards/light/ensemble_8d5e7e20.png"
+dest_files=["res://.godot/imported/ensemble_8d5e7e20.png-9a1d2ad8a24b8704a6b8eace94bd0971.ctex"]
 
 [params]
 

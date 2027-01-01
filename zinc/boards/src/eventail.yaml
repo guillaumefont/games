@@ -410,8 +410,9 @@ standup_banks:
 standups: {}
 gates:
   start lane flap:
-    a: [52, 71]
+    a: [51.9, 71.5]
     b: [47.9, 66.5]
+    via: [51.9, 69.9]
     pass: [-0.746, 0.665]
 scoop:
   at: [30.3, 80.4]

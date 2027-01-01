@@ -1101,6 +1101,14 @@ func _lift_step(b: Ball, dt: float) -> void:
 	b.lift_r = -1
 
 
+## Whether no other piece of a curved flap is nearer the ball than this one.
+func _nearest_piece(p: Vector2, s: Table.Seg, dist: float) -> bool:
+	for i in s.curve.size() - 1:
+		if p.distance_to(Geometry2D.get_closest_point_to_segment(p, s.curve[i], s.curve[i + 1])) < dist - 0.0001:
+			return false
+	return true
+
+
 func _hit_seg(b: Ball, s: Table.Seg) -> void:
 	if not s.active:
 		return
@@ -1114,6 +1122,8 @@ func _hit_seg(b: Ball, s: Table.Seg) -> void:
 		return
 	var n := d / dist
 	if s.one_way != Vector2.ZERO:
+		if s.curve.size() > 0 and not _nearest_piece(b.p, s, dist):
+			return     # a curved flap answers as one: only its piece nearest the ball counts
 		if (b.p - s.a).dot(s.one_way) < 0.0:
 			return
 		n = s.one_way if n.dot(s.one_way) < 0.3 else n

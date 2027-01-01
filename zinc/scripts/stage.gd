@@ -95,6 +95,7 @@ var _ball_mesh: SphereMesh
 var _ball_mat: StandardMaterial3D
 var _time := 0.0
 var _mats := {}
+var _flaps := []                 # one-way gates: [mesh, line, the way a ball passes] (_flap)
 var _wall_ends := {}             # wall ends already drawn (wall())
 var _shadows := {}              # ball id -> MeshInstance3D: a soft dark spot where the ball sits
 var _shadow_mesh: QuadMesh
@@ -958,6 +959,58 @@ func _playfield() -> void:
 	add_child(mi)
 
 
+## A one-way gate: the wall it stands on simply runs on, as high and as round on top, and sinks into
+## the board for a ball that comes its way (Guillaume, 2027-01-01: backstops "smooth with the board design").
+func _flap(line: PackedVector2Array, way: Vector2, m: Material) -> void:
+	var r: float = minf(sim.table.wall_r, 0.25)
+	var side := PackedVector2Array()       # the section: up one side, round the top, down the other
+	side.append(Vector2(-r, 0.0))
+	for i in 9:
+		var a := PI - PI * i / 8.0
+		side.append(Vector2(cos(a) * r, 2.6 - r + sin(a) * r))
+	side.append(Vector2(r, 0.0))
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var n := line.size()
+	for i in n:
+		var d := (line[mini(i + 1, n - 1)] - line[maxi(i - 1, 0)]).normalized()
+		var o := d.orthogonal()
+		for k in side.size():
+			var out := Vector2(signf(side[k].x), 0.0)
+			if k > 0 and k < side.size() - 1:
+				out = (side[k] - Vector2(0.0, 2.6 - r)).normalized()
+			st.set_normal(v3(o * out.x, out.y))
+			st.add_vertex(v3(line[i] + o * side[k].x, side[k].y))
+	var w := side.size()
+	for i in n - 1:
+		for k in w - 1:
+			var q := i * w + k
+			for v in [q, q + w, q + 1, q + 1, q + w, q + w + 1]:
+				st.add_index(v)
+	var mesh := st.commit()
+	var two := m.duplicate() as StandardMaterial3D
+	if two != null:
+		two.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var flap := add_mesh(mesh, two if two != null else m, Vector3.ZERO)
+	flap.name = "flap%d" % _flaps.size()
+	_flaps.append([flap, line, way])
+
+
+func _flap_step(delta: float) -> void:
+	for f in _flaps:
+		var down := false
+		var line: PackedVector2Array = f[1]
+		for b in sim.balls:
+			if b.layer != 0 or b.state != "play":
+				continue
+			for i in line.size() - 1:
+				if b.p.distance_to(Geometry2D.get_closest_point_to_segment(b.p, line[i], line[i + 1])) < 2.6 and b.v.dot(f[2]) > 5.0:
+					down = true
+					break
+		var node: MeshInstance3D = f[0]
+		node.position.y = move_toward(node.position.y, -2.7 if down else 0.0, delta * (90.0 if down else 16.0))
+
+
 func _walls() -> void:
 	var white := mat(GREEN, 0.7)
 	var rubber := mat(Color("f7f6f1"), 0.9)
@@ -969,7 +1022,10 @@ func _walls() -> void:
 				if s.r > 0.0:
 					wall(s.a, s.b, maxf(2.0 * sim.table.wall_r, s.r * 2.0), 2.6, white)
 			"gate":
-				wall(s.a, s.b, 0.3, 1.8, mat(ZINC, 0.3, 0.7), 0.9, false)
+				if s.curve.is_empty():
+					_flap(PackedVector2Array([s.a, s.b]), s.one_way, white)
+				elif s.a == s.curve[0]:
+					_flap(s.curve, s.one_way, white)
 			"plunger":
 				pass
 			"toy", "espresso", "crate", "stagewall", "toggle", "rampside":
@@ -2912,7 +2968,8 @@ func _ramp() -> void:
 			var k := _ramp_index(r, r.plastic_to)
 			_plastic_ramp(r, 0, mini(k, last))
 			if k < last:
-				_wire_ramp(r, k, last)
+				# the rods start under the plastic's end, so that the two meet (no gap between them)
+				_wire_ramp(r, _ramp_index(r, r.plastic_to - 1.6), last)
 		else:
 			_plastic_ramp(r, 0, last)
 
@@ -3043,8 +3100,11 @@ func _wire_ramp(r: Table.Ramp, i0: int, i1: int) -> void:
 	for i in range(i0, i1 + 1):
 		var keep := 0.0 if r.two_way else 0.4 * smoothstep(l - 7.0, l - 2.0, r.cum[i])
 		var ex := gap - r.half_at(r.cum[i]) if i0 > 0 else keep - r.half * 0.55
-		rails[0].append(_ramp_edge(r, i, -1.0, ex, -Table.BALL_R * 0.55))
-		rails[1].append(_ramp_edge(r, i, 1.0, ex, -Table.BALL_R * 0.55))
+		var low := Table.BALL_R * 0.55
+		if i0 > 0:      # up against the plastic's floor where they meet it
+			low = lerpf(0.5, low, smoothstep(r.cum[i0], r.cum[i0] + 4.0, r.cum[i]))
+		rails[0].append(_ramp_edge(r, i, -1.0, ex, -low))
+		rails[1].append(_ramp_edge(r, i, 1.0, ex, -low))
 	if ring:
 		# and end exactly on the ring's rim
 		var e := r.pts[r.pts.size() - 1]
@@ -3743,6 +3803,8 @@ func _process(delta: float) -> void:
 	if sim == null:
 		return
 	_time += delta
+	if not _flaps.is_empty():
+		_flap_step(delta)
 	if not _puffs.is_empty():
 		_smoke_step(delta)
 	if _hen_node != null:
