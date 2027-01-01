@@ -1308,10 +1308,12 @@ func _sheep(real: float) -> void:
 		else:
 			s.rest -= real
 			if s.rest <= 0.0:
-				var next: int = (s.from + 1) % sheep_at.size()
-				if sheep.all(func(o): return o.to != next and o.from != next):
-					s.to = next
-					s.t = 0.0
+				for way in [1, sheep_at.size() - 1]:     # on to the next spot, or back to the last one if another sheep stands there
+					var next: int = (s.from + way) % sheep_at.size()
+					if sheep.all(func(o): return o.to != next and o.from != next):
+						s.to = next
+						s.t = 0.0
+						break
 		var i: int = sheep.find(s)
 		for b in balls:
 			if b.state != "play" or b.layer != 0:

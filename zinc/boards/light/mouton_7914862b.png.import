@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dbhwkqmol005"
-path="res://.godot/imported/mouton_e349020a.png-992213ca2e775c0397369c5ac96818d0.ctex"
+uid="uid://cn25sroe82cad"
+path="res://.godot/imported/mouton_7914862b.png-d949a948b348bafc93d90833a1f8dc62.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://boards/light/mouton_e349020a.png"
-dest_files=["res://.godot/imported/mouton_e349020a.png-992213ca2e775c0397369c5ac96818d0.ctex"]
+source_file="res://boards/light/mouton_7914862b.png"
+dest_files=["res://.godot/imported/mouton_7914862b.png-d949a948b348bafc93d90833a1f8dc62.ctex"]
 
 [params]
 
