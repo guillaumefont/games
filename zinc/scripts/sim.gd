@@ -576,7 +576,7 @@ func step(input: Dictionary = {}) -> void:
 		if mill:
 			_mill(h)
 		if moles:
-			_moles(h)
+			_moles(dt / SUB)
 		if duck:
 			_glide(dt / SUB)
 			_hit_duck()
