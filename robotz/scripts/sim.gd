@@ -1,7 +1,8 @@
 class_name Sim
 extends RefCounted
 ## The fight between two teams, with no node and no randomness: same builds and same inputs give the same fight.
-## No time limit: it ends when every robot of a team is destroyed. Robot 0 is the player's.
+## No time limit. Two modes: destroy every robot of the other team, or hold the zones A, B and C, where a destroyed robot
+## comes back after a while and the first team with enough points wins. Robot 0 is the player's.
 ## A robot has one life for all of it: no part breaks or falls off before the end.
 ## Ground plane is Vector2(x, z); heights are y. Angle a faces Vector2(sin a, cos a), like the models (+Z).
 
@@ -15,9 +16,13 @@ const LONG := 42.0
 const HALF := [[-13.0, 10.0, 3.1, 2.7, 5.2, "stack"], [13.0, 13.5, 2.7, 6.1, 5.2, "stack"], [0.0, 16.0, 4.6, 1.35, 3.4, "barrier"],
 	[-19.6, 25.0, 2.7, 3.1, 7.8, "stack"], [17.5, 29.0, 3.1, 2.7, 5.2, "stack"], [8.5, 20.5, 1.7, 1.7, 4.6, "tank"],
 	[-20.5, 4.5, 1.7, 3.1, 5.2, "stack"], [10.0, 2.5, 1.35, 3.0, 3.4, "barrier"], [-9.0, 20.5, 1.7, 1.7, 3.0, "crate"]]
-## Free ground for the capture zones of the mode to come: A, B and C.
+## Free ground for the capture zones: A, B and C.
 const ZONES := [Vector2(0, 27), Vector2(0, 0), Vector2(0, -27)]
 const ZONE_R := 5.0
+const GOAL := 150.0          # points to win: one a second for each zone held
+const TAKE := 3.0            # seconds for one robot to take a free zone, twice that from the other team
+const BACK := 6.0            # seconds before a destroyed robot is back, in the zones mode
+const SAFE := 2.0            # seconds during which nothing hurts it then
 static var walls: Array[Rect2] = _walls()
 static var _grid: AStarGrid2D
 const GRAVITY := 22.0
@@ -41,6 +46,9 @@ class Robot:
 	var id := 0
 	var team := 0
 	var out := false          # destroyed
+	var back := 0.0           # zones mode: seconds before it returns
+	var safe := 0.0           # just back: nothing hurts it
+	var home := Vector2.ZERO
 	var build := {}
 	var pos := Vector2.ZERO
 	var vel := Vector2.ZERO
@@ -90,6 +98,14 @@ class Robot:
 		var q := v.rotated(Vector3.UP, a)
 		return Vector3(pos.x + q.x, q.y, pos.y + q.z)
 
+class Zone:
+	var pos := Vector2.ZERO
+	var team := -1            # who holds it, -1 for nobody
+	var own := 0.0            # 1 all for team 0, -1 all for team 1
+	var near := [0, 0]        # robots of each team in it
+	## Two opponents in it: nobody takes it.
+	func fought() -> bool: return near[0] > 0 and near[1] > 0
+
 class Shot:
 	var owner := 0
 	var type := ""
@@ -102,6 +118,8 @@ class Shot:
 var robots: Array[Robot] = []
 var shots: Array[Shot] = []
 var pads := []         # springboards on the ground: {"pos", "team", "t"}
+var zones: Array[Zone] = []   # empty when the aim is to destroy the other team
+var score := [0.0, 0.0]
 var time := 0.0
 var over := false
 var winner := -1       # team 0 or 1, or -1 for a draw
@@ -110,7 +128,7 @@ var _next := 1
 
 
 ## a and b: one robot, or the list of the robots of a team.
-func _init(a: Variant, b: Variant) -> void:
+func _init(a: Variant, b: Variant, with_zones := false) -> void:
 	var teams := [a if a is Array else [a], b if b is Array else [b]]
 	for t in 2:
 		var side := 1.0 if t == 0 else -1.0
@@ -120,7 +138,13 @@ func _init(a: Variant, b: Variant) -> void:
 			var r := _robot(teams[t][i], Vector2(x, side * (34.0 + absf(x) * 0.15)), PI if t == 0 else 0.0)
 			r.id = robots.size()
 			r.team = t
+			r.home = r.pos
 			robots.append(r)
+	if with_zones:
+		for p in ZONES:
+			var z := Zone.new()
+			z.pos = p
+			zones.append(z)
 
 
 func _robot(b: Dictionary, pos: Vector2, facing: float) -> Robot:
@@ -338,6 +362,7 @@ func step() -> void:
 	for i in n:
 		if not robots[i].out:
 			_burn(i)
+	_hold()
 	_check_end()
 
 
@@ -812,7 +837,7 @@ func _burn(i: int) -> void:
 
 func _hurt(who: int, amount: float, by: String, from := -1) -> void:
 	var r := robots[who]
-	if r.out or over:
+	if r.out or over or r.safe > 0.0:
 		return
 	if from >= 0:
 		amount *= robots[from].strength
@@ -823,6 +848,7 @@ func _hurt(who: int, amount: float, by: String, from := -1) -> void:
 		return
 	r.hp = 0.0
 	r.out = true
+	r.back = BACK
 	r.beaten = true
 	r.fire = false
 	r.vel = Vector2.ZERO
@@ -833,14 +859,84 @@ func _hurt(who: int, amount: float, by: String, from := -1) -> void:
 	events.append({"t": "mort", "robot": who, "de": from})
 
 
+## The zones: who takes them, what they bring, and the destroyed robots that come back.
+func _hold() -> void:
+	if zones.is_empty():
+		return
+	for r in robots:
+		r.safe = maxf(0.0, r.safe - DT)
+		if r.out:
+			r.back -= DT
+			if r.back <= 0.0:
+				_return(r)
+	for k in zones.size():
+		var z := zones[k]
+		z.near = [0, 0]
+		for r in robots:
+			if not r.out and r.pos.distance_to(z.pos) < ZONE_R:
+				z.near[r.team] += 1
+		if (z.near[0] > 0) != (z.near[1] > 0):
+			var t := 0 if z.near[0] > 0 else 1
+			var side := 1.0 if t == 0 else -1.0
+			# two robots go faster than one, more than two do not
+			z.own = move_toward(z.own, side, DT / TAKE * (1.0 if z.near[t] == 1 else 1.5))
+			if z.team == 1 - t and z.own * side >= 0.0:
+				z.team = -1
+				events.append({"t": "zone", "zone": k, "team": -1, "de": 1 - t})
+			if z.own == side and z.team != t:
+				z.team = t
+				events.append({"t": "zone", "zone": k, "team": t})
+		elif z.near[0] == 0:
+			# left alone, it goes back to whoever holds it
+			z.own = move_toward(z.own, [1.0, -1.0, 0.0][z.team], DT / TAKE * 0.5)
+		if z.team >= 0:
+			score[z.team] = minf(GOAL, score[z.team] + DT)
+
+
+func _return(r: Robot) -> void:
+	r.out = false
+	r.beaten = false
+	r.hp = r.max_hp
+	r.safe = SAFE
+	r.pos = r.home
+	r.heading = PI if r.team == 0 else 0.0
+	r.torso = r.heading
+	r.vel = Vector2.ZERO
+	r.push = Vector2.ZERO
+	r.leap = Vector2.ZERO
+	r.y = 0.0
+	r.vy = 0.0
+	r.burn = 0.0
+	r.slow = 0.0
+	r.mod_t = 0.0
+	r.mod_cd = 0.0
+	for w in r.weapons:
+		w.cd = 0.0
+		w.spin = 0.0
+	events.append({"t": "retour", "robot": r.id})
+
+
 func _check_end() -> void:
+	if not zones.is_empty():
+		if score.max() >= GOAL:
+			_finish(0 if score[0] > score[1] else 1 if score[1] > score[0] else -1)
+		return
 	var left := [0, 0]
 	for r in robots:
 		left[r.team] += 0 if r.out else 1
 	if left[0] > 0 and left[1] > 0:
 		return
-	winner = 0 if left[0] > 0 else 1 if left[1] > 0 else -1
+	_finish(0 if left[0] > 0 else 1 if left[1] > 0 else -1)
+
+
+func _finish(who: int) -> void:
+	winner = who
 	over = true
+	# the winners are all there at the end
+	if not zones.is_empty():
+		for r in robots:
+			if r.out and r.team == who:
+				_return(r)
 	for r in robots:
 		r.beaten = true
 	events.append({"t": "fin"})

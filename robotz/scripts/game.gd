@@ -20,6 +20,7 @@ var _end := 0.0
 var _count := 0.0
 var _stop := 0.0          # the fight holds its breath when a part breaks
 var _turn: ColorRect
+var _zones := false       # mode of the saved game
 var _moved := false       # the save was from before 2026-12-29
 
 
@@ -37,6 +38,7 @@ func _ready() -> void:
 	workshop.stock = stock
 	workshop.opponent = opponent
 	workshop.unlocked = unlocked
+	workshop.zones = _zones
 	workshop.arena = arena
 	workshop.first = fights == 0
 	layer.add_child(workshop)
@@ -81,7 +83,7 @@ func start_fight() -> void:
 	_save()
 	var teams := Parts.teams(opponent)
 	var others: Array = teams.allies + teams.foes
-	sim = Sim.new([build] + teams.allies.map(func(x): return x.robot), teams.foes.map(func(x): return x.robot))
+	sim = Sim.new([build] + teams.allies.map(func(x): return x.robot), teams.foes.map(func(x): return x.robot), workshop.zones)
 	bots.clear()
 	for i in others.size():
 		bots.append(Bot.new(i + 1, others[i].niveau))
@@ -112,6 +114,9 @@ func _process(dt: float) -> void:
 		_count -= dt
 		if _count <= 0.0:
 			hud.say("Combat !", 0.7)
+			if not sim.zones.is_empty():
+				hud.tell("Tiens les zones A, B et C : %d points pour gagner" % int(Sim.GOAL), true)
+				hud._news[0][2] = 5.0
 			sfx.play("depart")
 		return
 	if sim.over:
@@ -160,6 +165,13 @@ func _feel(events: Array) -> void:
 			"refus":
 				if e.robot == 0:
 					hud.tell("Rien à accrocher par là" if sim.robots[0].module == "grappin" else "Pas de place par là", false)
+			"zone":
+				if e.team >= 0:
+					hud.tell("Zone %s %s" % ["ABC"[e.zone], "prise !" if e.team == 0 else "prise par l’adversaire"], e.team == 0)
+			"retour":
+				if e.robot == 0:
+					hud.yaw = PI
+					arena.yaw = PI
 			"mort":
 				if e.robot == 0:
 					_stop = 0.2
@@ -195,6 +207,10 @@ func _sounds(events: Array) -> void:
 			"module": sfx.play({"grappin": "touche", "teleport": "pistolet", "balise": "pose", "tremplin": "pose"}.get(e.quoi, "roquettes"), 0.8, -9.0 + db)
 			"teleport": sfx.play("rail", 1.7, -12.0 + db)
 			"atterrit": sfx.play("chute", 0.8, -7.0 + db)
+			"zone":
+				if e.team >= 0:
+					sfx.play("gagne" if e.team == 0 else "non", 1.3 if e.team == 0 else 0.8, -8.0)
+			"retour": sfx.play("rail", 1.7, -14.0 + db)
 			"rebond": sfx.play("pilon", 1.4, -9.0 + db)
 			"refus":
 				if e.robot == 0:
@@ -245,6 +261,8 @@ func _finish() -> void:
 		color = Ui.ORANGE
 		title = "Perdu" if s.winner == 1 else "Égalité"
 		text = "Ton équipe est détruite. Abrite-toi derrière les conteneurs et reste près des autres."
+		if not s.zones.is_empty():
+			text = "%d points à %d. Deux zones tenues sur trois suffisent pour gagner." % [int(s.score[0]), int(s.score[1])]
 	workshop.opponent = opponent
 	workshop.unlocked = unlocked
 	to_workshop()
@@ -274,6 +292,7 @@ func _load() -> void:
 		return
 	fights = int(d.get("fights", 0))
 	Sfx.set_mute(d.get("muet", false) == true)
+	_zones = d.get("zones", false) == true
 	unlocked = clampi(int(d.get("unlocked", 0)), 0, Parts.opponents().size() - 1)
 	var old: Dictionary = d.stock if d.get("stock") is Dictionary else {}
 	if int(d.get("v", 1)) >= 2:
@@ -341,4 +360,4 @@ func _save() -> void:
 	# a part in the player's hand is not lost: it is in stock either way
 	var f := FileAccess.open(SAVE, FileAccess.WRITE)
 	if f:
-		f.store_string(JSON.stringify({"v": 2, "build": build, "opponent": opponent, "unlocked": unlocked, "fights": fights, "stock": stock.to_dict(), "muet": Sfx.muted}))
+		f.store_string(JSON.stringify({"v": 2, "build": build, "opponent": opponent, "unlocked": unlocked, "fights": fights, "stock": stock.to_dict(), "muet": Sfx.muted, "zones": workshop.zones if workshop else _zones}))

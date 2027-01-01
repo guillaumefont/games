@@ -27,6 +27,8 @@ can be turned back into its materials.
 - Shots go through team mates. A light aim assist corrects a shot that is a few degrees off. No luck anywhere.
 - Four weapons on every robot: two on the shoulders, two a little below. Arms carry none, they make the weapons hit harder: 3, 6
   or 10 % for each small, medium or big arm.
+- Two modes: destroy the other team, or hold the zones A, B and C. There, destroyed robots come back after 6 s and the first
+  team with 150 points wins.
 - One movement module on the back, out of twelve: big jump, side thrusters, rush, turbo, hover cushion, grappling hook, jetpack, glider
   wings, magnetic soles, teleporter, return beacon, springboard. They move the robot and never touch an opponent. Some lead to
   the top of the containers.

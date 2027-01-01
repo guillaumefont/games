@@ -11,6 +11,7 @@ var _fire := false
 var _t := 0.0
 var _use := false
 var foe := -1         # who it is after
+var zone := -1        # zones mode: where it goes
 
 
 func _init(who: int, lvl: float) -> void:
@@ -62,9 +63,33 @@ func _choose(sim: Sim) -> int:
 	return best
 
 
+## The zone to go to: near, not ours yet or attacked, and not the one where the others of the team already go.
+func _post(sim: Sim) -> int:
+	var r := sim.robots[me]
+	var best := -1
+	var score := INF
+	for k in sim.zones.size():
+		var z := sim.zones[k]
+		var d := r.pos.distance_to(z.pos) - (4.0 if k == zone else 0.0)
+		if z.team == r.team and z.near[1 - r.team] == 0:
+			d += 22.0
+		for o in sim.robots:
+			if o.id != me and o.team == r.team and not o.out and o.pos.distance_to(z.pos) < Sim.ZONE_R + 2.0:
+				d += 11.0
+		if d < score:
+			score = d
+			best = k
+	return best
+
+
 func _decide(sim: Sim) -> void:
 	var r := sim.robots[me]
 	foe = _choose(sim)
+	zone = _post(sim)
+	if foe < 0 and zone >= 0:
+		_move = (sim.way(r.pos, sim.zones[zone].pos) - r.pos).limit_length(1.0)
+		_fire = false
+		return
 	if foe < 0:
 		_move = Vector2.ZERO
 		_fire = false
@@ -83,6 +108,12 @@ func _decide(sim: Sim) -> void:
 	var side := Vector2(-n.y, n.x) * _side
 	var push := 1.0 if hidden else clampf((g - want) / 2.0, -1.0, 1.0)
 	var m := n * push + side * (1.0 - 0.6 * absf(push) if g < 14.0 and not hidden else 0.0)
+	if zone >= 0:
+		# the zone first, the opponent from there
+		var z := sim.zones[zone]
+		var d := r.pos.distance_to(z.pos)
+		if d > Sim.ZONE_R * 0.65:
+			m = (sim.way(r.pos, z.pos) - r.pos).normalized() * 1.6 + m * (0.25 if d > Sim.ZONE_R else 0.5)
 	# keeps away from its team mates, so they do not walk in one heap
 	for o in sim.robots:
 		if o.id != me and o.team == r.team and not o.out:

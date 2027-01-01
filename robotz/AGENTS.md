@@ -13,6 +13,7 @@ suggestions. The look is the "Mécha blindé" style: white, dark blue and orange
   counts for each body, the head and the arms). Arms stay, without weapons. The bigger the arm the more damage (2026-12-29).
 - One movement module on the back (2027-01-01): his list of twelve is `Parts.MODULES`. It only moves the robot: no damage and no push
   on opponents, ever. Never permanent: switched on with the one button of the fight, it lasts a few seconds, then recharges.
+- Two modes, chosen over the fight button: destroy the other team, or the zones A, B and C (2027-01-01, in addition, never instead).
 - No fists: the saw and the hammer ("piston" in his words) replace them (2026-12-30).
 - The look is that of the screenshot he sent on 2027-01-01 (another mech game): industrial platform in the sky, low camera behind
   the robot, map at the top left, life at the bottom. Everything here is original: copy nothing of that game.
@@ -35,9 +36,10 @@ suggestions. The look is the "Mécha blindé" style: white, dark blue and orange
   (2026-12-29): `Parts.DECOS`, no effect in a fight. Add no other before he says yes to its image.
 
 Asked for and not built yet (2027-01-01): a super weapon on the back under the module, 5 shots a fight, that locks several targets (he
-has to choose which); a mode with the capture zones A, B and C beside this one (`Sim.ZONES` is the free ground for them).
+has to choose which).
 
-Claude's choices, told to him, that he may change: durations, recharge times and prices of the modules; each arm adds 3, 6 or 10 % to the damage of the weapons; each new team beaten
+Claude's choices, told to him, that he may change: in the zones mode, a point a second for each zone held, 150 to win, a destroyed robot is back after 6 s;
+  durations, recharge times and prices of the modules; each arm adds 3, 6 or 10 % to the damage of the weapons; each new team beaten
 unlocks the weapon of its leader (`Parts.ORDRE`); the medium body takes any bottom; a big body also takes smaller arms; a spare part can be taken apart and gives all its materials back, so nobody
 gets stuck; the computer plays the team mates; decorations are built with a few materials (iron or copper), one of each kind, and
 four opponents wear some.

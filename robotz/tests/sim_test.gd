@@ -272,6 +272,61 @@ func _initialize() -> void:
 		out = out or absf(s.robots[0].pos.x) > Sim.WIDE or absf(s.robots[0].pos.y) > Sim.LONG or Sim.in_wall(s.robots[0].pos)
 	check(not out, "a robot never leaves the arena nor enters a wall")
 
+	print("Zones A, B and C")
+	s = Sim.new(Parts.starter(), Parts.starter(), true)
+	var z := s.zones[1]
+	s.robots[0].pos = z.pos
+	for i in 60 * 2:
+		s.step()
+	check(z.team == -1 and s.score == [0.0, 0.0], "a zone takes a few seconds, and brings nothing before")
+	s.robots[1].pos = z.pos + Vector2(3.5, 0)
+	var part := z.own
+	for i in 60:
+		s.step()
+	check(z.fought() and z.own == part, "nobody takes a zone with two opponents in it")
+	s.robots[1].pos = Vector2(0, -40)
+	for i in 120:
+		s.step()
+	check(z.team == 0 and s.score[0] > 0.5 and s.score[1] == 0.0, "alone in it, the robot takes it and it brings points")
+	s.robots[0].pos = Vector2(0, 40)
+	part = s.score[0]
+	for i in 60:
+		s.step()
+	check(z.team == 0 and is_equal_approx(s.score[0] - part, 1.0), "it stays ours once left: one point a second")
+	s.robots[1].pos = z.pos
+	for i in 60 * 7:
+		s.step()
+	check(z.team == 1, "the other team can take it back")
+	s._hurt(0, 99999, "test")
+	check(s.robots[0].out and not s.over, "a destroyed robot does not end this fight")
+	for i in int(Sim.BACK * 60) + 2:
+		s.step()
+	var b0 := s.robots[0]
+	check(not b0.out and b0.hp == b0.max_hp and b0.pos.distance_to(b0.home) < 0.5, "it comes back to its side, as new")
+	s._hurt(0, 50, "test")
+	check(b0.hp == b0.max_hp, "nothing hurts it for a moment")
+	s._hurt(0, 99999, "test")
+	for i in int(Sim.SAFE * 60) + 1:
+		s.step()
+	s._hurt(0, 99999, "test")
+	s.score[0] = Sim.GOAL - 0.001
+	z.team = 0
+	z.own = 1.0
+	s.robots[1].pos = Vector2(0, -40)
+	s.step()
+	check(s.over and s.winner == 0 and not b0.out, "the first team with enough points wins, and all its robots are there")
+	for i in [0, 7]:
+		var team := Parts.teams(i)
+		var y := Sim.new([Parts.starter()] + team.allies.map(func(q): return q.robot), team.foes.map(func(q): return q.robot), true)
+		var crew := range(10).map(func(q): return Bot.new(q, 0.6))
+		var held := 0
+		while not y.over and y.time < 400.0:
+			for q in crew:
+				q.think(y)
+			y.step()
+			for q in y.zones:
+				held += 1 if q.team >= 0 else 0
+		check(y.over and y.time > 45.0 and held > y.time * 60.0, "five against five fight for the zones to the end (%.0f s, %d to %d)" % [y.time, y.score[0], y.score[1]])
 	print("Movement modules")
 	for m in Parts.MODULES:
 		s = mover(m, Vector2(-6, 30))
