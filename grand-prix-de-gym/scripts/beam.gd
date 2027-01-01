@@ -6,6 +6,8 @@ extends GymEvent
 ## that is longer than the beam she goes there and back in three shorter passes, and at each end the
 ## player draws a U for her half-turn (if not, she turns by herself, a little late).
 ## Guillaume, 2026-12-01: the beam was too long.
+## In music: every spot is reached on a beat (`_plan`), and she walks a little faster or slower to be
+## there on time.
 ## (No balance to keep: Constance, 2026-11-28. Passes only for long routines and the half-turn
 ## gesture: Guillaume, 2026-11-30.)
 
@@ -21,7 +23,7 @@ const GAP := 150.0                  ## between figures (and from the last one to
 const MARGIN := 60.0                ## no figure this close to a turn
 const LAND_X := 760.0
 const TURN_TIME := 0.5
-const TURN_WAIT := 1.4              ## seconds she waits at the end for the half-turn gesture
+const INTRO := 3                    ## beats before the first figure
 
 var s := 0.0                        ## distance walked along the passes
 var x := 0.0
@@ -72,6 +74,24 @@ func _init(level: int, difficulty: int) -> void:
 	cards.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.s < b.s)
 	for c: Dictionary in cards:
 		c.at = x_at(c.s)
+	beat = 55.0 / speed
+	_plan()
+
+
+## Puts every figure on a beat: as many beats after the previous one as her usual walk takes, with
+## enough time to finish the figure before.
+func _plan() -> void:
+	var at := INTRO
+	for i in cards.size():
+		var c := cards[i]
+		if i > 0:
+			var before := cards[i - 1]
+			var busy: float = TURN_TIME if before.key == "demitour" else DUR.get(before.anim, 0.6)
+			if Gestures.is_shape(before.dir):
+				busy += 0.3          # it takes a moment to draw
+			var walk: float = (c.s - before.s - MOVE.get(before.anim, 0.0)) / speed
+			at += maxi(ceili((busy + window() + 0.1) / beat), roundi((busy + walk) / beat))
+		c.time = at * beat
 
 
 func pass_len() -> float:
@@ -109,16 +129,13 @@ func zone_half(cd: Dictionary) -> float:
 	return ZONE_HALF * tm() + (22.0 if is_dismount(cd.key) else 0.0)
 
 
+## The current figure can be done now: its spot is green.
 func on_mark(cd: Dictionary) -> bool:
-	if cd.key == "demitour":
-		return waiting >= 0.0 or (s <= cd.s and cd.s - s <= zone_half(cd))
-	return absf(s - cd.s) <= zone_half(cd)
+	return phase == "walk" and is_same(cd, current()) and near_beat()
 
 
-## True while a gesture is due right now (the game slows time down a little).
-func in_window() -> bool:
-	var cd := current()
-	return phase == "walk" and anim.is_empty() and not cd.is_empty() and on_mark(cd)
+func timing_ok() -> bool:
+	return phase == "walk" and anim.is_empty() and near_beat()
 
 
 func air_k() -> float:
@@ -131,12 +148,8 @@ func can_arm() -> bool:
 	return phase == "walk"
 
 
-## Near the middle of the spot (or as soon as she waits at the end, for the half-turn).
 func perfect_now() -> bool:
-	var cd := current()
-	if not in_window():
-		return false
-	return cd.key == "demitour" or s >= cd.s - zone_half(cd) * 0.3
+	return anim.is_empty() and super.perfect_now()
 
 
 func gesture(dir: String) -> void:
@@ -147,25 +160,26 @@ func gesture(dir: String) -> void:
 		wrong(cd)
 		return
 	if not on_mark(cd) and not stroke_in:
-		wrong(cd, "Pas au bon endroit")
+		wrong(cd, "Pas au bon moment")
 		return
+	var perfect := judge()
 	cd.done = true
 	idx += 1
 	stroke_in = false
 	d_score += float(cd.val)
 	if cd.key == "demitour":
-		good("Demi-tour !")
+		cheer("Demi-tour", perfect)
 		if waiting >= 0.0:
 			_turn(true)
 		return
-	good(cd.name + " !")
+	cheer(cd.name, perfect)
 	_start_move(cd)
 
 
 ## Starts a figure or a dismount where she is (a card: an entry of Rules.BEAM_EL with its key).
 func _start_move(cd: Dictionary) -> void:
 	var style: String = cd.get("style", "")
-	var dur: float = DISMOUNT_DUR.get(style, 1.0) if cd.anim == "dismount" else DUR.get(cd.anim, 0.6)
+	var dur: float = to_beat(DISMOUNT_DUR.get(style, 1.0)) if cd.anim == "dismount" else DUR.get(cd.anim, 0.6)
 	anim = {"type": cd.anim, "t": 0.0, "dur": dur, "x0": x, "dir": dir_at(s), "s0": s, "plain": false, "key": cd.key, "style": style}
 
 
@@ -198,8 +212,9 @@ func _step(dt: float) -> void:
 		return
 	if waiting >= 0.0:
 		waiting += dt
-		if waiting > TURN_WAIT * tm() and not stroke_in:
-			var cd := current()
+		var cd := current()
+		if clock > cd.time + window() and not stroke_in:
+			streak = 0
 			cd.done = true
 			cd.missed = true
 			idx += 1
@@ -208,12 +223,12 @@ func _step(dt: float) -> void:
 			_turn(false)
 		return
 	var before := s
-	s += speed * dt
+	s += _stride(dt)
 	# reached the end of a pass: turn round at once if the U was drawn, else stop and wait for it
 	var pl := pass_len()
 	for k in range(1, passes):
 		var b := k * pl
-		if before < b and s >= b:
+		if before < b and s >= b - 0.001:
 			s = b
 			x = x_at(s)
 			var cd := current()
@@ -224,23 +239,39 @@ func _step(dt: float) -> void:
 			return
 	x = x_at(s)
 	var cd := current()
-	if not cd.is_empty() and cd.key != "demitour" and not is_dismount(cd.key) and s > cd.s + ZONE_HALF * tm() and not stroke_in:
+	if not cd.is_empty() and cd.key != "demitour" and not is_dismount(cd.key) and clock > cd.time + window() and not stroke_in:
 		cd.done = true
 		cd.missed = true
 		idx += 1
+		streak = 0
 		penalty(0.3, cd.name + " oublié")
 		say("Oublié !", Rules.BAD)
 		sound("bad")
-	if s >= path_len():
+	if s >= path_len() - 0.001:
 		s = path_len()
 		x = x_at(s)
 		var last := current()
 		if not last.is_empty():
+			if clock <= last.time + window() or stroke_in:
+				return                  # at the end, ready: the dismount's beat is now
+			streak = 0
 			last.done = true
 			last.missed = true
 			idx += 1
 		penalty(0.5, "Pas de sortie")
 		anim = {"type": "dismount", "t": 0.0, "dur": 0.8, "x0": x, "dir": 1, "plain": true}
+
+
+## How far she walks in this step: just what it takes to be on the next spot on its beat.
+func _stride(dt: float) -> float:
+	var cd := current()
+	if cd.is_empty():
+		return speed * dt
+	var left: float = cd.s - s
+	var rem: float = cd.time - clock
+	if rem > 0.0:
+		return clampf(left * dt / (rem + dt), 0.0, 3.0 * speed * dt)
+	return minf(left, 3.0 * speed * dt) if left > 0.0 else speed * dt
 
 
 ## Facing: 0 looking right, PI looking left.
@@ -274,6 +305,6 @@ func pose() -> Dictionary:
 	if phase != "walk":
 		var at := Vector2(Gymnast.x3(LAND_X), 0.0)
 		return Moves.ground("stick", land_t / 1.2, at, at, 0.0)
-	if waiting >= 0.0:
+	if waiting >= 0.0 or (not free and s >= path_len()):
 		return Moves.still(Moves.shape("side"), px, 0.0, yaw_for(dir_at(s - 1.0)))
 	return Moves.walk_pose(px * dir_at(s), px, 0.0, yaw_for(dir_at(s)))

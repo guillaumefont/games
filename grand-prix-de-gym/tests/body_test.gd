@@ -48,21 +48,7 @@ func _initialize() -> void:
 					v.tap(400.0)
 					if v.phase == "run" and absf(v.x - VaultEvent.BOARD_X) < 8.0:
 						v.gesture("U")
-				elif v.phase == "push":
-					v.gesture("U")
-				elif v.phase == "flight" and not cd.is_empty():
-					if cd.kind == "skill" and v.anim.is_empty():
-						v.gesture(cd.dir)
-					elif cd.kind == "land" and (1.0 - v.u) * v.flight_dur < 0.2:
-						v.gesture("D")
-			elif ev is BarsEvent:
-				var b := ev as BarsEvent
-				if b.phase == "swing" and b.in_zone():
-					b.gesture(cd.dir)
-			elif ev is FloorEvent:
-				if not cd.is_empty() and absf((ev as FloorEvent).clock - cd.time) < 0.02:
-					ev.gesture(cd.dir)
-			elif not cd.is_empty() and absf((ev as BeamEvent).s - cd.s) < 4.0:
+			if ev.musical() and not cd.is_empty() and not cd.done and ev.timing_ok() and ev.clock >= cd.time - 0.01:
 				ev.gesture(cd.dir)
 			ev.update(DT)
 			arena.update(ev, steps * DT)
@@ -160,6 +146,9 @@ func _initialize() -> void:
 	m.start_song("floor", 0.5)
 	check(m.step_frame(2) - m.step_frame(0) == int(0.5 * Music.RATE), "two eighths = one beat at the floor's tempo")
 	check(Music.step_notes(Music.MOODS.beam, 0).size() >= 1 and Music.step_notes(Music.MOODS.floor, 0).size() > Music.step_notes(Music.MOODS.beam, 0).size(), "the beam's music has no drums")
+	var thin := Music.step_notes(Music.MOODS.beam, 0, 0).size()
+	check(Music.step_notes(Music.MOODS.beam, 0, 1).size() > thin and Music.step_notes(Music.MOODS.beam, 0, 2).size() > Music.step_notes(Music.MOODS.beam, 0, 1).size(), "moves in rhythm add instruments")
+	check(Music.step_notes(Music.MOODS.run, 0).size() > 0, "a drum roll for the vault's run-up")
 	m.set_enabled(false)
 	check(not m.song, "sound off stops the music")
 
