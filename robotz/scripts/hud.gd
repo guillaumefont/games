@@ -1,17 +1,30 @@
 class_name Hud
 extends Control
-## Fight screen: two joysticks and nothing else (Guillaume, 2026-12-30). Left thumb: move. Right thumb: aim, and every weapon
-## fires that way as long as it is held. The robot keeps facing the last aim for a moment.
+## Fight screen: two joysticks and nothing else (Guillaume, 2026-12-30), seen from behind the robot (2027-01-01).
+## Both follow the view: up is straight ahead. Left thumb: move. Right thumb: the robot and the view turn towards
+## where it points, faster the further it is from straight ahead, and every weapon fires as long as it is held.
 
 signal quit
 signal said(sound: String)
 
 const STICK_R := 92.0
-const HOLD := 2.5          # seconds the aim holds after the thumb leaves
+const MAP := Vector2(214, 176)
+const MAP_SCALE := 2.5         # pixels for a metre
+const BLUE := Color("58b4ff")   # the joysticks
+const MATE := Color("4b9dff")
+const HEADS := {"casque": preload("res://icons/pieces/tete_casque.png"), "antenne": preload("res://icons/pieces/tete_antenne.png")}
+const FOE := Color("ff4a36")
+const TURN := 1.75         # turning speed for one radian between the thumb and straight ahead
+const TURN_MAX := 3.3
+const MAGNET := 0.24       # how near the middle an opponent pulls the aim, radians
 
 var sim: Sim
-var move := Vector2.ZERO
+var move := Vector2.ZERO         # on the ground of the arena, like aim
 var aim := Vector2.ZERO
+var yaw := PI                    # way the view looks
+var stick := Vector2.ZERO        # left thumb, as on the screen
+var turn_stick := Vector2.ZERO   # right thumb
+var _side := 0.0                 # side it turns to when the thumb points behind
 var aiming := false
 var fire := false
 var help := false
@@ -24,10 +37,10 @@ var _home := Vector2.ZERO
 var _knob := Vector2.ZERO
 var _aim_home := Vector2.ZERO
 var _aim_knob := Vector2.ZERO
-var _held := 0.0
 var _seen := {}                  # robot -> shown life, eased towards the real one
 var _pause: Button
 var _menu: Control
+var _map: Control                # clips what is drawn on it
 var _mute: Button
 var hurt := 0.0                  # red edges, after a hit
 var tapped := false              # a touch once the fight is over: go on
@@ -41,9 +54,16 @@ func _ready() -> void:
 	mouse_filter = MOUSE_FILTER_IGNORE
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_pause = Ui.button("II", 22, Color(Ui.NAVY, 0.85))
-	Ui.place(_pause, PRESET_CENTER_TOP, -28, 74, 28, 126)
+	Ui.place(_pause, PRESET_TOP_RIGHT, -84, 20, -28, 74)
 	_pause.pressed.connect(func(): pause(true))
 	add_child(_pause)
+	_map = Control.new()
+	_map.position = Vector2(28, 20)
+	_map.size = MAP
+	_map.clip_contents = true
+	_map.mouse_filter = MOUSE_FILTER_IGNORE
+	_map.draw.connect(_draw_map)
+	add_child(_map)
 	_menu = ColorRect.new()
 	_menu.color = Color(Ui.NAVY, 0.7)
 	_menu.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
@@ -80,6 +100,8 @@ func start(s: Sim, who: Array, first: bool) -> void:
 	_news.clear()
 	hurt = 0.0
 	tapped = false
+	yaw = PI
+	aim = Sim.dir(yaw)
 	release()
 	pause(false)
 
@@ -92,10 +114,10 @@ func release() -> void:
 	_stick = -1
 	_aim = -1
 	move = Vector2.ZERO
-	aim = Vector2.ZERO
+	stick = Vector2.ZERO
+	turn_stick = Vector2.ZERO
 	fire = false
 	aiming = false
-	_held = 0.0
 
 
 func pause(on: bool) -> void:
@@ -138,7 +160,7 @@ func _input(e: InputEvent) -> void:
 	if e is InputEventScreenTouch:
 		if e.pressed:
 			tapped = true
-			if e.position.y < 140 and absf(e.position.x - size.x / 2) < 80:
+			if e.position.y < 90 and e.position.x > size.x - 110:
 				return
 			if sim.robots[0].out:
 				arena.watch += 1
@@ -152,7 +174,7 @@ func _input(e: InputEvent) -> void:
 				_steer()
 		elif e.index == _stick:
 			_stick = -1
-			move = Vector2.ZERO
+			stick = Vector2.ZERO
 		elif e.index == _aim:
 			_aim = -1
 	elif e is InputEventScreenDrag and e.index == _stick:
@@ -168,7 +190,52 @@ func _steer() -> void:
 	if d.length() > STICK_R * 1.35:
 		_home = _knob - d.normalized() * STICK_R * 1.35
 	d = (d / STICK_R).limit_length(1.0)
-	move = Vector2.ZERO if d.length() < 0.12 else d
+	stick = Vector2.ZERO if d.length() < 0.12 else d
+
+
+## From the screen to the ground: up is the way the view looks.
+static func world(v: Vector2, angle: float) -> Vector2:
+	var f := Sim.dir(angle)
+	return Vector2(-f.y, f.x) * v.x - f * v.y
+
+
+## The other way round.
+static func screen(v: Vector2, angle: float) -> Vector2:
+	var f := Sim.dir(angle)
+	return Vector2(v.dot(Vector2(-f.y, f.x)), -v.dot(f))
+
+
+func _turn(dt: float) -> void:
+	if sim.over or sim.robots[0].out:
+		return
+	var rate := 0.0
+	if aiming:
+		var off := atan2(turn_stick.x, -turn_stick.y)    # 0 straight ahead, to the right is positive
+		if absf(off) > 2.5 and _side != 0.0:
+			off = absf(off) * _side       # behind: keeps turning the same way
+		else:
+			_side = signf(off)
+		var far := absf(off)
+		rate = -signf(off) * minf(maxf(0.0, far - 0.06) * TURN, TURN_MAX) * smoothstep(0.15, 0.8, turn_stick.length())
+		rate += _pull() * 3.0 * (1.0 - smoothstep(0.35, 0.8, far))
+	else:
+		_side = 0.0
+		# one thumb is enough to go round: walking sideways turns the view a little
+		rate = -stick.x * 0.85 * (1.0 if stick.y < 0.3 else 0.5)
+	yaw = wrapf(yaw + rate * dt, -PI, PI)
+
+
+## Angle to the opponent nearest to the middle of the view, 0 when none is close to it or in sight.
+func _pull() -> float:
+	var me := sim.robots[0]
+	var best := 0.0
+	var near := MAGNET
+	for e in sim.enemies(0):
+		var off := wrapf(Sim.angle_of(e.pos - me.pos) - yaw, -PI, PI)
+		if absf(off) < near and e.pos.distance_to(me.pos) < 24.0 and not Sim.blocked(me.pos, e.pos):
+			near = absf(off)
+			best = off
+	return best
 
 
 static func _keys(left: Key, right: Key, up: Key, down: Key) -> Vector2:
@@ -181,21 +248,18 @@ func _process(dt: float) -> void:
 		return
 	var keys := _keys(KEY_A, KEY_D, KEY_W, KEY_S)
 	if keys != Vector2.ZERO:
-		move = keys
+		stick = keys
 	elif _stick < 0:
-		move = Vector2.ZERO
-	var d := _keys(KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_DOWN)
+		stick = Vector2.ZERO
+	turn_stick = _keys(KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_DOWN)
 	if _aim >= 0:
-		d = ((_aim_knob - _aim_home) / STICK_R).limit_length(1.0)
-	aiming = d.length() > 0.15
+		turn_stick = ((_aim_knob - _aim_home) / STICK_R).limit_length(1.0)
+	aiming = turn_stick.length() > 0.15
 	fire = aiming
-	if aiming:
-		aim = d
-		_held = HOLD
-	else:
-		_held -= dt
-		if _held <= 0.0:
-			aim = Vector2.ZERO
+	if not paused:
+		_turn(dt)
+	move = world(stick, yaw)
+	aim = Sim.dir(yaw)
 	if not paused:
 		_big_t = maxf(0.0, _big_t - dt)
 		hurt = maxf(0.0, hurt - dt * 2.2)
@@ -204,6 +268,8 @@ func _process(dt: float) -> void:
 		_news = _news.filter(func(n): return n[2] > 0.0)
 	for r in sim.robots:
 		_seen[r.id] = move_toward(_seen.get(r.id, 1.0), r.life(), dt * 0.7)
+	_map.visible = not sim.over
+	_map.queue_redraw()
 	queue_redraw()
 
 
@@ -223,40 +289,28 @@ func _draw() -> void:
 	_tags()
 	for i in _news.size():
 		var a := minf(1.0, _news[i][2] * 3.0)
-		var at := Vector2(0, 172 + i * 34)
+		var at := Vector2(0, 122 + i * 34)
 		draw_string_outline(Ui.bold(), at, _news[i][0], HORIZONTAL_ALIGNMENT_CENTER, size.x, 27, 10, Color(Ui.NAVY, a))
 		_text(at, _news[i][0], 27, Color(Ui.GREEN if _news[i][1] else Ui.ORANGE, a), HORIZONTAL_ALIGNMENT_CENTER, size.x)
-	# robots still up on each side
-	draw_style_box(Ui.box(Color(Ui.NAVY, 0.88), Color.TRANSPARENT, 14), Rect2(size.x / 2 - 66, 14, 132, 54))
-	var up := [0, 0]
-	for r in sim.robots:
-		up[r.team] += 0 if r.out else 1
-	_text(Vector2(size.x / 2 - 66, 53), str(up[0]), 34, Ui.CYAN, HORIZONTAL_ALIGNMENT_CENTER, 56)
-	_text(Vector2(size.x / 2 - 20, 49), "–", 26, Ui.SOFT, HORIZONTAL_ALIGNMENT_CENTER, 40)
-	_text(Vector2(size.x / 2 + 10, 53), str(up[1]), 34, Ui.ORANGE, HORIZONTAL_ALIGNMENT_CENTER, 56)
+	_teams()
 	if sim.over:
 		_result()
 		return
 	if sim.robots[0].out:
 		_text(Vector2(0, size.y - 70), "Ton robot est détruit, ton équipe continue", 28, Ui.WHITE, HORIZONTAL_ALIGNMENT_CENTER, size.x)
-		if up[0] > 1:
+		if sim.robots.filter(func(r): return r.team == 0 and not r.out).size() > 1:
 			_text(Vector2(0, size.y - 36), "Touche pour suivre l’autre robot", 20, Ui.SOFT, HORIZONTAL_ALIGNMENT_CENTER, size.x)
 		return
-	# joystick
-	var base := _home if _stick >= 0 else _stick_rest()
-	draw_circle(base, STICK_R, Color(Ui.NAVY, 0.35), true, -1, true)
-	draw_circle(base, STICK_R, Color(Ui.WHITE, 0.7), false, 4, true)
-	draw_circle(base + move * STICK_R * 0.75, 40, Color(Ui.WHITE, 0.95), true, -1, true)
-	# aim stick
-	var c := _aim_home if _aim >= 0 else _aim_rest()
-	draw_circle(c, STICK_R, Color(Ui.NAVY, 0.4), true, -1, true)
-	draw_circle(c, STICK_R, Color(Ui.ORANGE, 0.95), false, 4, true)
-	var k := c + (aim * STICK_R * 0.75 if aiming else Vector2.ZERO)
-	draw_circle(k, 40, Ui.WHITE, true, -1, true)
-	draw_circle(k, 14, Ui.ORANGE, false, 4, true)
-	for a in 4:
-		var q := Vector2.from_angle(a * PI / 2)
-		draw_line(k + q * 10, k + q * 23, Ui.ORANGE, 4, true)
+	_sight()
+	_my_life()
+	# joysticks
+	for q in [[_home if _stick >= 0 else _stick_rest(), stick], [_aim_home if _aim >= 0 else _aim_rest(), turn_stick if aiming else Vector2.ZERO]]:
+		draw_circle(q[0], STICK_R, Color(BLUE, 0.2), true, -1, true)
+		draw_circle(q[0], STICK_R, Color(BLUE, 0.75), false, 3, true)
+		draw_circle(q[0] + q[1] * STICK_R * 0.75, 42, Color(BLUE, 0.55), true, -1, true)
+		draw_circle(q[0] + q[1] * STICK_R * 0.75, 42, Color(Ui.WHITE, 0.9), false, 3, true)
+	var k := (_aim_home if _aim >= 0 else _aim_rest()) + (turn_stick * STICK_R * 0.75 if aiming else Vector2.ZERO)
+	_cross(k, 13, Ui.WHITE, 3)
 	if help and sim.time < 12.0:
 		_tip(Vector2(_stick_rest().x, size.y - 292), "Glisse pour bouger")
 		_tip(Vector2(_aim_rest().x, size.y - 292), "Vise ici : tes armes tirent")
@@ -277,47 +331,134 @@ func _edges(c: Color) -> void:
 
 
 static func team_color(r: Sim.Robot) -> Color:
-	return Ui.CYAN if r.id == 0 else Color("6aa8ff") if r.team == 0 else Color("ff5a3a")
+	return Ui.CYAN if r.id == 0 else MATE if r.team == 0 else FOE
 
 
-## In the arena: the life of each robot over it, and arrows on the edge towards the ones out of sight.
-func _tags() -> void:
-	if arena == null or sim.over:
+func _cross(at: Vector2, r: float, c: Color, w: float) -> void:
+	draw_circle(at, r, c, false, w, true)
+	for a in 4:
+		var q := Vector2.from_angle(a * PI / 2)
+		draw_line(at + q * r * 0.65, at + q * r * 1.6, c, w, true)
+
+
+## Where the shots go. It jumps on an opponent when the weapons can hit it.
+func _sight() -> void:
+	if arena == null or paused:
 		return
+	var t := arena.target()
+	if arena.cam.is_position_behind(t[0]):
+		return
+	var at := arena.cam.unproject_position(t[0])
+	var c := FOE if t[1] else Ui.WHITE
+	_cross(at, 23, Color(Ui.NAVY, 0.55), 7)
+	_cross(at, 23, c, 3)
+	draw_circle(at, 3.5, c, true, -1, true)
+
+
+func _my_life() -> void:
+	var r := sim.robots[0]
+	var box := Rect2(size.x / 2 - 170, size.y - 52, 340, 28)
+	draw_style_box(Ui.box(Color(Ui.NAVY, 0.85), Color.TRANSPARENT, 8), box.grow(4))
+	draw_rect(Rect2(box.position, Vector2(box.size.x * _seen.get(0, 1.0), box.size.y)), Color(1, 1, 1, 0.85))
+	draw_rect(Rect2(box.position, Vector2(box.size.x * r.life(), box.size.y)), Color("4fc64a") if r.life() > 0.35 else Color("f0a02c") if r.life() > 0.18 else FOE)
+	var n := str(ceili(r.hp))
+	draw_string_outline(Ui.bold(), box.position + Vector2(0, 22), n, HORIZONTAL_ALIGNMENT_CENTER, box.size.x, 22, 6, Color(Ui.NAVY, 0.9))
+	_text(box.position + Vector2(0, 22), n, 22, Ui.WHITE, HORIZONTAL_ALIGNMENT_CENTER, box.size.x)
+
+
+## The five robots of each team: a head, and its life under it.
+func _teams() -> void:
+	const W := 46.0
+	for t in 2:
+		var x0 := size.x / 2 + (12.0 if t else -12.0 - W * 5 - 12.0)
+		draw_style_box(Ui.box(Color("7d1d1c", 0.85) if t else Color("143f7d", 0.85), Color.TRANSPARENT, 10), Rect2(x0, 16, W * 5 + 12, 60))
+		var n := 0
+		for r in sim.robots:
+			if r.team != t:
+				continue
+			# the first of each team next to the middle
+			var at := Vector2(x0 + 6 + W * (n if t else 4 - n), 18)
+			n += 1
+			draw_texture_rect(HEADS[r.build.tete], Rect2(at + Vector2(4, 0), Vector2(38, 38)), false, Color(0, 0, 0, 0.45) if r.out else Color.WHITE)
+			var bar := Rect2(at + Vector2(4, 43), Vector2(38, 6))
+			draw_rect(bar.grow(1.5), Color(Ui.NAVY, 0.8))
+			if r.out:
+				draw_line(at + Vector2(12, 9), at + Vector2(34, 31), Color(1, 1, 1, 0.75), 4, true)
+				draw_line(at + Vector2(34, 9), at + Vector2(12, 31), Color(1, 1, 1, 0.75), 4, true)
+			else:
+				draw_rect(Rect2(bar.position, Vector2(38 * r.life(), 6)), Ui.GREEN if r.id == 0 else Color.WHITE)
+
+
+## The map turns with the view: up is straight ahead. The robot the camera follows stays at the same place on it.
+func _draw_map() -> void:
+	if sim == null or arena == null:
+		return
+	_map.draw_rect(Rect2(Vector2.ZERO, MAP), Color("0d2a45", 0.55))
+	var me := sim.robots[arena.watched()].pos
+	var on := func(p: Vector2) -> Vector2: return Vector2(MAP.x / 2, MAP.y * 0.62) + screen(p - me, arena.yaw) * MAP_SCALE
+	var shape := func(a: Array) -> PackedVector2Array: return PackedVector2Array(a.map(func(p): return on.call(p)))
+	var w := Sim.WIDE
+	var l := Sim.LONG
+	var edge: PackedVector2Array = shape.call([Vector2(-w, -l + 5), Vector2(-w + 5, -l), Vector2(w - 5, -l), Vector2(w, -l + 5), Vector2(w, l - 5), Vector2(w - 5, l), Vector2(-w + 5, l), Vector2(-w, l - 5)])
+	_map.draw_colored_polygon(edge, Color("8fa2b8", 0.55))
+	edge.append(edge[0])
+	_map.draw_polyline(edge, Color(Ui.WHITE, 0.9), 2.5, true)
+	for z in Sim.ZONES:
+		_map.draw_circle(on.call(z), Sim.ZONE_R * MAP_SCALE, Color(Ui.WHITE, 0.45), false, 1.5, true)
+	for q in Sim.walls:
+		_map.draw_colored_polygon(shape.call([q.position, Vector2(q.end.x, q.position.y), q.end, Vector2(q.position.x, q.end.y)]), Color("26364d", 0.95))
 	for r in sim.robots:
 		if r.out:
 			continue
-		var top := Vector3(r.pos.x, r.top + 0.9, r.pos.y)
+		var at: Vector2 = on.call(r.pos)
+		if r.id == arena.watched():
+			_map.draw_colored_polygon(PackedVector2Array([at, at + Vector2(-34, -62), at + Vector2(34, -62)]), Color(Ui.WHITE, 0.16))
+			_map.draw_colored_polygon(PackedVector2Array([at + Vector2(0, -10), at + Vector2(8, 8), at + Vector2(0, 4), at + Vector2(-8, 8)]), Ui.WHITE)
+			continue
+		# those further away wait on the edge of the map
+		at = at.clamp(Vector2(7, 7), MAP - Vector2(7, 7))
+		_map.draw_circle(at, 6.5, Ui.NAVY, true, -1, true)
+		_map.draw_circle(at, 5, team_color(r), true, -1, true)
+	_map.draw_rect(Rect2(Vector2.ONE, MAP - Vector2.ONE * 2), Color(Ui.WHITE, 0.35), false, 2)
+
+
+## In the arena: the life of the robots in sight over them, and arrows on the edge towards the opponents behind.
+func _tags() -> void:
+	if arena == null or sim.over:
+		return
+	var eye := Vector2(arena.cam.position.x, arena.cam.position.z)
+	for r in sim.robots:
+		if r.out or r.id == arena.watched():
+			continue
+		var top := Vector3(r.pos.x, r.top + 1.3, r.pos.y)
 		var c := team_color(r)
 		var at := arena.cam.unproject_position(top)
-		var ground := arena.cam.unproject_position(Vector3(r.pos.x, 1.0, r.pos.y))
-		if not arena.cam.is_position_behind(top) and Rect2(Vector2.ZERO, size).grow(20).has_point(ground):
-			var w := 124.0 if r.id == 0 else 92.0
-			var h := 14.0 if r.id == 0 else 10.0
+		if not arena.cam.is_position_behind(top) and at.x > -30 and at.x < size.x + 30:
+			if Sim.blocked(eye, r.pos) and Sim.blocked(sim.robots[arena.watched()].pos, r.pos):
+				continue
+			var k := clampf(20.0 / eye.distance_to(r.pos), 0.5, 1.1)
+			at.y = maxf(at.y, 110.0)
+			var w := 92.0 * k
+			var h := 10.0 * k
 			var box := Rect2(at.x - w / 2, at.y - h, w, h)
-			draw_rect(box.grow(3), Color(Ui.NAVY, 0.9))
+			draw_rect(box.grow(2), Color(Ui.NAVY, 0.85))
 			draw_rect(Rect2(box.position, Vector2(w * _seen.get(r.id, 1.0), h)), Color.WHITE)
-			draw_rect(Rect2(box.position, Vector2(w * r.life(), h)), Ui.GREEN if r.id == 0 else c)
-			draw_string_outline(Ui.bold(), Vector2(at.x - 70, at.y - h - 7), names[r.id], HORIZONTAL_ALIGNMENT_CENTER, 140, 16, 6, Color(Ui.NAVY, 0.8))
-			_text(Vector2(at.x - 70, at.y - h - 7), names[r.id], 16, Ui.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 140)
+			draw_rect(Rect2(box.position, Vector2(w * r.life(), h)), c)
+			if k > 0.62:
+				draw_string_outline(Ui.bold(), Vector2(at.x - 70, at.y - h - 6), names[r.id], HORIZONTAL_ALIGNMENT_CENTER, 140, 16, 6, Color(Ui.NAVY, 0.8))
+				_text(Vector2(at.x - 70, at.y - h - 6), names[r.id], 16, Ui.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 140)
 			continue
-		if r.id == arena.watched():
+		if r.team == 0:
 			continue
 		var from := sim.robots[arena.watched()].pos
-		var way := (r.pos - from).normalized()
+		var way := screen((r.pos - from).normalized(), arena.yaw)
 		var mid := size / 2
 		var box := size / 2 - Vector2(46, 46)
 		var k := minf(box.x / maxf(absf(way.x), 0.001), box.y / maxf(absf(way.y), 0.001))
 		var p := mid + way * k
-		# not under the thumbs
-		if p.x < 300 or p.x > size.x - 300:
-			p.y = minf(p.y, size.y - 300)
-		elif absf(p.x - size.x / 2) < 120:
-			p.y = maxf(p.y, 165)
+		# not under the thumbs nor on the map
+		p.y = clampf(p.y, 230.0, size.y - 300.0) if p.x < 300 or p.x > size.x - 300 else clampf(p.y, 120.0, size.y - 110.0)
 		var side := way.orthogonal()
-		if r.team == 0:
-			draw_colored_polygon(PackedVector2Array([p + way * 15, p - way * 8 + side * 12, p - way * 8 - side * 12]), Color(c, 0.8))
-			continue
 		draw_colored_polygon(PackedVector2Array([p + way * 24, p - way * 14 + side * 19, p - way * 14 - side * 19]), c)
 		draw_string_outline(Ui.bold(), p - way * 34 + Vector2(-30, 7), "%d m" % from.distance_to(r.pos), HORIZONTAL_ALIGNMENT_CENTER, 60, 18, 6, Ui.NAVY)
 		_text(p - way * 34 + Vector2(-30, 7), "%d m" % from.distance_to(r.pos), 18, Ui.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 60)

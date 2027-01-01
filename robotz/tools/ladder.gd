@@ -16,8 +16,7 @@ func builds() -> Array:
 								var b := Parts.make(c, bas, t, [arm, arm])
 								for p in Parts.weapon_places(b):
 									var it: String = w if Parts.weapons_of(b).count(w) < n else more
-									if it == "" or Parts.fits(b, p, it):
-										Parts.put(b, p, it)
+									Parts.put(b, p, it)
 								if Parts.weight(b) <= Parts.BAS[bas].charge:
 									out.append(b)
 	return out

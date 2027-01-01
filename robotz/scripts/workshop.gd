@@ -65,8 +65,12 @@ func _ready() -> void:
 	add_child(_canvas)
 	var title := Ui.label("ROBOTZ", 40, Ui.WHITE, true)
 	title.position = Vector2(36, 22)
+	title.add_theme_color_override("font_outline_color", Ui.NAVY)
+	title.add_theme_constant_override("outline_size", 12)
 	add_child(title)
-	var v := Ui.label(version, 15, Color(Ui.WHITE, 0.5))
+	var v := Ui.label(version, 15, Ui.WHITE)
+	v.add_theme_color_override("font_outline_color", Ui.NAVY)
+	v.add_theme_constant_override("outline_size", 6)
 	v.position = Vector2(38, 70)
 	add_child(v)
 	var pp := PanelContainer.new()
@@ -292,7 +296,8 @@ func _stats() -> void:
 	var f := 0
 	for x in Parts.weapons_of(build):
 		f += int(Parts.ARMES[x].force)
-	_bar("Force", f / 20.0, str(f), Ui.CYAN)
+	var hard := f * Parts.strength(build)
+	_bar("Force", hard / 20.0, _num(hard), Ui.CYAN)
 	if _note.text != "":
 		return
 	var share := Parts.sharing(build)
@@ -438,7 +443,7 @@ func _choices(set_: Dictionary, prefix: String) -> void:
 		if d.has("charge"):
 			facts = "Solidité %d   Porte %d" % [roundi(float(d.pv) * d.nombre * Parts.LIFE), int(d.charge)]
 		elif prefix == "bras_":
-			facts = "Solidité %d   Poids %s" % [roundi(d.pv * Parts.LIFE), _num(d.poids)]
+			facts = "Solidité %d   Poids %s   Dégâts +%d %%" % [roundi(d.pv * Parts.LIFE), _num(d.poids), roundi(d.force * 100)]
 		var info: String = d.info
 		if prefix == "corps_":
 			info += ". Sur " + ", ".join(d.bas.map(func(x): return x))
@@ -556,7 +561,7 @@ func _on_robot(at: Vector2) -> String:
 	var near := 1.0
 	for p in _mounted():
 		# a weapon is small, but it wins over the part behind it
-		var d := at.distance_to(_spot(p)) / (34.0 if p.begins_with("torse") or p.begins_with("arme") or p.begins_with("main") or p.begins_with("deco") else 52.0)
+		var d := at.distance_to(_spot(p)) / (34.0 if p.begins_with("arme") or p.begins_with("deco") else 52.0)
 		if d < near:
 			near = d
 			best = p
@@ -604,7 +609,7 @@ func _lift() -> void:
 	if what.begins_with("@"):
 		_from = what.substr(1)
 		var kind := _from.get_slice("_", 0)
-		held = ("arme" if kind in ["torse", "arme", "main"] else kind) + "_" + Parts.at(build, _from)
+		held = kind + "_" + Parts.at(build, _from)
 		_before = build.duplicate(true)
 		Parts.put(build, _from, "")
 		refresh()
@@ -697,12 +702,11 @@ func _restore() -> void:
 	refresh()
 
 
-## An arm moved to the other side changes places with the one there, each with its own weapons.
+## An arm moved to the other side changes places with the one there.
 func _swap_arms(_place: String) -> void:
 	build.clear()
 	build.merge(_before.duplicate(true))
 	build.bras.reverse()
-	build.armes.bras.reverse()
 
 
 ## Opens the drawer of the next part to put, from the ground up.

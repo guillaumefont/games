@@ -12,19 +12,22 @@ can be turned back into its materials.
 ## Controls
 
 - **Left thumb**: joystick, the robot moves all the time.
-- **Right thumb**: joystick to aim. Every weapon fires that way as long as it is held. There is no button.
+- **Right thumb**: joystick to aim. The robot and the view turn towards where it points, and every weapon fires as long as it is
+  held. Pushed straight up, it fires ahead. There is no button.
+- Both follow the view, which is behind the robot: up is always straight ahead.
 - Workshop: build a part, then drag it onto the robot. Drag it off to put it back in stock, drag beside the robot to turn it.
 - Keys: WASD / ZQSD to move, arrows to aim and fire.
 
 ## Rules
 
-- Five robots against five, in a wide arena with pillars for cover. No time limit: a team loses when its five robots are
+- Five robots against five, on a platform in the sky with containers for cover. No time limit: a team loses when its five robots are
   destroyed. The computer plays the other nine.
-- One life for each robot, shown over it. No part breaks before the end.
+- One life for each robot, at the bottom of the screen for yours. No part breaks before the end.
 - Shots go through team mates. A light aim assist corrects a shot that is a few degrees off. No luck anywhere.
-- Small body: two small arms, 2 weapons on the torso; 6 insect legs or 4 wheels. Medium body: two medium arms, 3 weapons; any
-  bottom. Big body: two big arms, 4 weapons; 4 wheels or 2 mechanical legs. One more weapon goes on the head.
-- Small arms hold 1 close weapon (saw or hammer), medium ones 1 of any kind, big ones 2. There are no fists: the saw and the hammer are the close weapons.
+- Four weapons on every robot: two on the shoulders, two a little below. Arms carry none, they make the weapons hit harder: 3, 6
+  or 10 % for each small, medium or big arm.
+- Small body: small arms; 6 insect legs or 4 wheels. Medium body: up to medium arms; any bottom. Big body: up to big arms;
+  4 wheels or 2 mechanical legs.
 - Decorations (shoulder plates, wings, horns, spikes) are only for looks.
 - Any weapon fits any place, and reaches every height from there. The weight is the limit: an overloaded robot is slow.
 - Weapons share the robot's power: each one beyond two slows them all down a little.

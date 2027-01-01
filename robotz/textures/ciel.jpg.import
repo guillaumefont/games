@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://ir3pqwpif26k"
-path="res://.godot/imported/plaques.png-c253e52a9efabb8b4badeb97f5d15607.ctex"
+uid="uid://csxinon13qwyv"
+path="res://.godot/imported/ciel.jpg-9b4d75809a72e482cbae6ebd36436098.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://textures/plaques.png"
-dest_files=["res://.godot/imported/plaques.png-c253e52a9efabb8b4badeb97f5d15607.ctex"]
+source_file="res://textures/ciel.jpg"
+dest_files=["res://.godot/imported/ciel.jpg-9b4d75809a72e482cbae6ebd36436098.ctex"]
 
 [params]
 
@@ -37,4 +37,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

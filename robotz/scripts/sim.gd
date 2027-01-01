@@ -6,11 +6,20 @@ extends RefCounted
 ## Ground plane is Vector2(x, z); heights are y. Angle a faces Vector2(sin a, cos a), like the models (+Z).
 
 const DT := 1.0 / 60.0
-const ARENA := 36.0
-const PILLARS := [Vector2(9, 5), Vector2(-9, 5), Vector2(9, -5), Vector2(-9, -5), Vector2(0, 12.5), Vector2(0, -12.5),
-	Vector2(18.5, 0), Vector2(-18.5, 0), Vector2(14, 14.5), Vector2(-14, 14.5), Vector2(14, -14.5), Vector2(-14, -14.5),
-	Vector2(27, 9), Vector2(-27, 9), Vector2(27, -9), Vector2(-27, -9), Vector2(7, 23), Vector2(-7, 23), Vector2(7, -23), Vector2(-7, -23)]
-const PILLAR_R := 1.25
+## The platform: half its width (x) and half its length (z).
+const WIDE := 24.0
+const LONG := 42.0
+## What gives cover: [middle x, middle z, half width, half depth, height, look]. Each one also stands on the other half,
+## turned half a turn, so both teams have the same ground. The height is for the eye: everything stops shots.
+const HALF := [[-13.0, 10.0, 3.1, 2.7, 5.2, "stack"], [13.0, 13.5, 2.7, 6.1, 5.2, "stack"], [0.0, 16.0, 4.6, 1.35, 3.4, "barrier"],
+	[-19.6, 25.0, 2.7, 3.1, 7.8, "stack"], [17.5, 29.0, 3.1, 2.7, 5.2, "stack"], [8.5, 20.5, 1.7, 1.7, 4.6, "tank"],
+	[-20.5, 4.5, 1.7, 3.1, 5.2, "stack"], [10.0, 2.5, 1.35, 3.0, 3.4, "barrier"], [-9.0, 20.5, 1.7, 1.7, 3.0, "crate"]]
+## Free ground for the capture zones of the mode to come: A, B and C.
+const ZONES := [Vector2(0, 27), Vector2(0, 0), Vector2(0, -27)]
+const ZONE_R := 5.0
+static var walls: Array[Rect2] = _walls()
+static var _grid: AStarGrid2D
+const CELL := 1.5
 ## Aim assist: how far beside an opponent the aim can be and still hit it (radians). The player aims.
 const ASSIST := 0.14
 
@@ -53,6 +62,7 @@ class Robot:
 	var top_speed := 5.0
 	var turn := 4.0
 	var rate := 1.0
+	var strength := 1.0       # of its arms, on the damage of its weapons
 	func base_h() -> float: return Parts.BAS[build.bas].hauteur
 	## Where weapons aim: the middle of the body.
 	func heart() -> Vector3: return Vector3(pos.x, base_h() + float(Parts.CORPS[build.corps].hauteur) * 0.5, pos.y)
@@ -88,7 +98,7 @@ func _init(a: Variant, b: Variant) -> void:
 		for i in teams[t].size():
 			# the first one in the middle, the others beside it
 			var x: float = [0.0, -7.0, 7.0, -14.0, 14.0][i]
-			var r := _robot(teams[t][i], Vector2(x, side * (17.0 + absf(x) * 0.25)), PI if t == 0 else 0.0)
+			var r := _robot(teams[t][i], Vector2(x, side * (34.0 + absf(x) * 0.15)), PI if t == 0 else 0.0)
 			r.id = robots.size()
 			r.team = t
 			robots.append(r)
@@ -107,6 +117,7 @@ func _robot(b: Dictionary, pos: Vector2, facing: float) -> Robot:
 	r.top_speed = bas.vitesse * f
 	r.turn = {"pattes": 4.6, "roues": 3.4, "jambes": 3.0}[b.bas] * sqrt(f) * 1.7
 	r.rate = Parts.rhythm(b)
+	r.strength = Parts.strength(b)
 	var h: float = corps.hauteur
 	r.max_hp = Parts.solidity(b)
 	r.hp = r.max_hp
@@ -144,12 +155,84 @@ static func angle_of(v: Vector2) -> float:
 	return atan2(v.x, v.y)
 
 
-## True when a pillar stands between two points on the ground.
-func blocked(a: Vector2, b: Vector2) -> bool:
-	for p in PILLARS:
-		if Geometry2D.get_closest_point_to_segment(p, a, b).distance_to(p) < PILLAR_R:
+static func _walls() -> Array[Rect2]:
+	var out: Array[Rect2] = []
+	for side in [1.0, -1.0]:
+		for h in HALF:
+			out.append(Rect2(h[0] * side - h[2], h[1] * side - h[3], h[2] * 2.0, h[3] * 2.0))
+	return out
+
+
+## Where a segment enters a wall, 0 to 1, or 2 when it misses it.
+static func enters(a: Vector2, b: Vector2, wall: Rect2) -> float:
+	var d := b - a
+	var from := 0.0
+	var to := 1.0
+	for k in 2:
+		if absf(d[k]) < 0.00001:
+			if a[k] < wall.position[k] or a[k] > wall.end[k]:
+				return 2.0
+			continue
+		var t0 := (wall.position[k] - a[k]) / d[k]
+		var t1 := (wall.end[k] - a[k]) / d[k]
+		from = maxf(from, minf(t0, t1))
+		to = minf(to, maxf(t0, t1))
+	return from if from <= to else 2.0
+
+
+## True when a wall stands between two points on the ground.
+static func blocked(a: Vector2, b: Vector2, room := 0.0) -> bool:
+	for w in walls:
+		if enters(a, b, w.grow(room)) <= 1.0:
 			return true
 	return false
+
+
+static func in_wall(p: Vector2) -> bool:
+	for w in walls:
+		if w.has_point(p):
+			return true
+	return false
+
+
+## The next point to walk to on the way from a to b, round the walls.
+static func way(a: Vector2, b: Vector2) -> Vector2:
+	if not blocked(a, b, 1.5):
+		return b
+	if _grid == null:
+		_grid = AStarGrid2D.new()
+		_grid.region = Rect2i(-int(WIDE / CELL), -int(LONG / CELL), int(WIDE / CELL) * 2 + 1, int(LONG / CELL) * 2 + 1)
+		_grid.cell_size = Vector2(CELL, CELL)
+		_grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
+		_grid.update()
+		for x in range(_grid.region.position.x, _grid.region.end.x):
+			for y in range(_grid.region.position.y, _grid.region.end.y):
+				var p := Vector2(x, y) * CELL
+				if absf(p.x) > WIDE - 1.3 or absf(p.y) > LONG - 1.3 or walls.any(func(w): return w.grow(1.4).has_point(p)):
+					_grid.set_point_solid(Vector2i(x, y))
+	var path := _grid.get_point_path(_open(a), _open(b))
+	if path.size() < 2:
+		return b
+	var to := path[1]
+	for k in range(2, mini(path.size(), 14)):
+		if blocked(a, path[k], 1.2):
+			break
+		to = path[k]
+	return to
+
+
+## The nearest free square of the grid.
+static func _open(p: Vector2) -> Vector2i:
+	var c := Vector2i((p / CELL).round()).clamp(_grid.region.position, _grid.region.end - Vector2i.ONE)
+	var best := c
+	var near := INF
+	for x in range(-3, 4):
+		for y in range(-3, 4):
+			var q := c + Vector2i(x, y)
+			if _grid.is_in_boundsv(q) and not _grid.is_point_solid(q) and p.distance_to(Vector2(q) * CELL) < near:
+				near = p.distance_to(Vector2(q) * CELL)
+				best = q
+	return best
 
 
 func gap(i := 0, j := 1) -> float:
@@ -254,12 +337,17 @@ func _separate() -> void:
 				a.pos -= n * over_by * wb / (wa + wb)
 				b.pos += n * over_by * wa / (wa + wb)
 	for r in robots:
-		for p in PILLARS:
-			var q: Vector2 = r.pos - p
-			var m := PILLAR_R + r.r * 0.8
-			if q.length() < m:
-				r.pos = p + (q.normalized() if q.length() > 0.01 else Vector2(1, 0)) * m
-		r.pos = r.pos.limit_length(ARENA - r.r)
+		for w in walls:
+			var near := r.pos.clamp(w.position, w.end)
+			var q := r.pos - near
+			if near == r.pos:
+				# pushed inside: out by the nearest side
+				var outs := [Vector2(w.position.x - r.pos.x, 0), Vector2(w.end.x - r.pos.x, 0), Vector2(0, w.position.y - r.pos.y), Vector2(0, w.end.y - r.pos.y)]
+				outs.sort_custom(func(x, y): return x.length() < y.length())
+				r.pos += outs[0] + outs[0].normalized() * r.r * 0.8
+			elif q.length() < r.r * 0.8:
+				r.pos = near + q.normalized() * r.r * 0.8
+		r.pos = r.pos.clamp(-Vector2(WIDE - r.r, LONG - r.r), Vector2(WIDE - r.r, LONG - r.r))
 
 
 func _shoot(i: int) -> void:
@@ -343,17 +431,14 @@ func _ahead(r: Robot, w: Weapon) -> Vector3:
 	return Vector3(sin(r.torso) * reach, minf(0.0, 1.6 - r.muzzle(w).y), cos(r.torso) * reach).normalized()
 
 
-## First pillar (as high as needed, so it always gives cover), wall or ground a ray meets.
+## First wall (as high as needed, so it always gives cover) or ground a ray meets.
 func ray_end(from: Vector3, d: Vector3, reach: float) -> Vector3:
 	var n := int(reach / 0.25)
 	for k in n:
 		var q := from + d * 0.25 * (k + 1)
 		var g := Vector2(q.x, q.z)
-		if q.y <= 0.05 or g.length() > ARENA + 0.5:
+		if q.y <= 0.05 or in_wall(g):
 			return q
-		for p in PILLARS:
-			if g.distance_to(p) < PILLAR_R:
-				return q
 	return from + d * reach
 
 
@@ -432,11 +517,7 @@ func _fly() -> void:
 			if d < o.r + 2.0 and d < best and touches(o, a, b, 0.15 if s.type == "roquettes" else 0.05):
 				best = d
 				e = o
-		var stop := e != null or s.life <= 0.0 or b.y <= 0.05 or Vector2(b.x, b.z).length() > ARENA + 0.6
-		if not stop:
-			for p in PILLARS:
-				if Vector2(b.x, b.z).distance_to(p) < PILLAR_R:
-					stop = true
+		var stop := e != null or s.life <= 0.0 or b.y <= 0.05 or in_wall(Vector2(b.x, b.z))
 		s.pos = b
 		if not stop:
 			kept.append(s)
@@ -466,6 +547,8 @@ func _hurt(who: int, amount: float, by: String, from := -1) -> void:
 	var r := robots[who]
 	if r.out or over:
 		return
+	if from >= 0:
+		amount *= robots[from].strength
 	r.hp -= amount
 	if by != "brulure":
 		events.append({"t": "touche", "robot": who, "par": by, "degats": amount, "de": from})

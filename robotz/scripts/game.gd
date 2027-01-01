@@ -122,6 +122,7 @@ func _process(dt: float) -> void:
 	if _stop > 0.0:
 		_stop -= dt
 		return
+	arena.yaw = hud.yaw if not sim.robots[0].out else arena.yaw
 	_acc = minf(_acc + dt, 0.1)
 	while _acc >= Sim.DT and not sim.over:
 		_acc -= Sim.DT
@@ -133,19 +134,16 @@ func _process(dt: float) -> void:
 		for b in bots:
 			b.think(sim)
 		sim.step()
-	arena.aiming = hud.aim != Vector2.ZERO or hud.fire
 	arena.play(sim.events)
 	_sounds(sim.events)
 	_feel(sim.events)
 	sim.events.clear()
 	if sim.over:
 		_quiet()
-		sfx.loop("foule", true)
 		hud.tapped = false
 		hud.say(["Gagné !", "Perdu", "Égalité"][sim.winner], 3.4)
 		sfx.play("explosion", 0.7, -2.0)
 		sfx.play("gagne" if sim.winner == 0 else "perdu")
-		sfx.play("clameur", 1.0, -8.0)
 
 
 ## Short freeze, vibration and message when something big happens.
@@ -195,9 +193,8 @@ func _sounds(events: Array) -> void:
 			"mort":
 				sfx.play("explosion", 0.7, -2.0 + db)
 				sfx.play("casse", 1.0, -4.0 + db)
-				sfx.play("clameur", 1.0, -10.0)
 	for type in Sfx.LOOPS:
-		var on: bool = type == "foule"
+		var on := false
 		for r in sim.robots:
 			if _far(r.pos) > -8.0:
 				for w in r.weapons:
@@ -235,7 +232,7 @@ func _finish() -> void:
 	else:
 		color = Ui.ORANGE
 		title = "Perdu" if s.winner == 1 else "Égalité"
-		text = "Ton équipe est détruite. Abrite-toi derrière les piliers et reste près des autres."
+		text = "Ton équipe est détruite. Abrite-toi derrière les conteneurs et reste près des autres."
 	workshop.opponent = opponent
 	workshop.unlocked = unlocked
 	to_workshop()
@@ -269,8 +266,8 @@ func _load() -> void:
 	var old: Dictionary = d.stock if d.get("stock") is Dictionary else {}
 	if int(d.get("v", 1)) >= 2:
 		stock = Stock.from_dict(old)
-		if d.get("build") is Dictionary and not d.build.has("deco"):
-			d.build.deco = []   # before the decorations
+		if d.get("build") is Dictionary:
+			_update(d.build)
 		if d.get("build") is Dictionary and _known(d.build):
 			build = d.build
 			stock.grant(build)
@@ -286,29 +283,40 @@ func _load() -> void:
 	opponent = unlocked if old.is_empty() else clampi(int(d.get("opponent", 0)), 0, unlocked)
 
 
+## Robots saved before 2027-01-01 had weapons on the torso, the arms and the head: the first four go to the new places, the
+## others wait in stock. Before 2026-12-30 there were no decorations.
+static func _update(b: Dictionary) -> void:
+	if not b.has("deco"):
+		b.deco = []
+	var old = b.get("armes")
+	if not old is Dictionary:
+		return
+	var all := []
+	var arms = old.get("bras")
+	for a in [old.get("torse"), [old.get("tete")]] + (arms if arms is Array else []):
+		if a is Array:
+			all += a.filter(func(w): return w is String and w != "")
+	all.resize(maxi(all.size(), Parts.PLACES.size()))
+	b.armes = all.slice(0, Parts.PLACES.size()).map(func(w): return w if w else "")
+
+
 ## A saved robot from another version may name parts that no longer exist, or places it does not have.
 static func _known(b: Dictionary) -> bool:
-	if not b.has_all(["corps", "bas", "tete", "bras", "armes", "deco"]) or not (b.deco is Array) or not (b.armes is Dictionary) or not b.armes.has_all(["torse", "tete", "bras"]):
+	if not b.has_all(["corps", "bas", "tete", "bras", "armes", "deco"]) or not (b.deco is Array and b.bras is Array and b.armes is Array):
 		return false
-	if not (b.bras is Array and b.armes.torse is Array and b.armes.bras is Array and b.bras.size() == 2 and b.armes.bras.size() == 2):
+	if b.bras.size() != 2 or b.armes.size() != Parts.PLACES.size():
 		return false
 	for q in [[b.bas, Parts.BAS], [b.corps, Parts.CORPS], [b.tete, Parts.TETES], [b.bras[0], Parts.BRAS], [b.bras[1], Parts.BRAS]]:
 		if q[0] != "" and not q[1].has(q[0]):
 			return false
-	if not (b.armes.bras[0] is Array and b.armes.bras[1] is Array):
-		return false
 	if b.bas != "" and b.corps != "" and not b.bas in Parts.CORPS[b.corps].bas:
 		return false
-	for w in b.armes.torse + b.armes.bras[0] + b.armes.bras[1] + [b.armes.tete]:
+	for w in b.armes:
 		if not w is String or w != "" and not Parts.ARMES.has(w):
 			return false
 	for x in b.deco:
 		if not x is String or not Parts.DECOS.has(x) or b.deco.count(x) > 1:
 			return false
-	# small arms held nothing before 2026-12-30: the robot stays, with an empty place more
-	for i in 2:
-		if b.bras[i] == "petit" and b.armes.bras[i].is_empty():
-			b.armes.bras[i].append("")
 	# trims what does not fit
 	var c := b.duplicate(true)
 	Parts._tidy(c)
