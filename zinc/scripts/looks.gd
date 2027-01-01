@@ -96,6 +96,15 @@ const ALL := {
 		"floor": {"rough": 0.85, "spec": 0.1}, "tops": {"rough": 0.55, "spec": 0.22},
 		"mats": {"wall": {"color": "5a8ba6", "rough": 0.6, "spec": 0.25}, "cabinet": {"color": "35607a"}, "wood": {"color": "5a8ba6"}, "lip": {"color": "fff8ea", "rough": 0.5}, "drain": {"color": "2c4f66"}},
 	},
+	# the lagoon: an open shell with pearls, white coral walls and coral targets on turquoise water
+	"lagon": {
+		"word": "AZUR",
+		"palette": {"cream": "86cfd0", "paper": "fffaf0", "green": "1f5f6b", "green_dark": "f6efe2", "red": "ee7a5f", "amber": "ffd27a", "navy": "1c4a57", "sand": "5faeb2"},
+		"label": "1f5f6b", "lane_letters": "1f5f6b", "sign": "1f5f6b",
+		"target": "ee7a5f", "caps": ["ee7a5f", "fffaf0"], "rings": ["fffaf0", "ee7a5f", "fffaf0"],
+		"floor": {"rough": 0.6, "spec": 0.25}, "tops": {"rough": 0.6, "spec": 0.2},
+		"mats": {"wall": {"color": "ece2d0", "rough": 0.6, "spec": 0.25}, "cabinet": {"color": "e9dfcd"}, "wood": {"color": "f6efe2"}, "lip": {"color": "ffffff", "rough": 0.4}, "drain": {"color": "1c4a57"}},
+	},
 }
 
 ## Parts drawn the same on every board that has a look.

@@ -215,7 +215,11 @@ static func build(t: Table, spec: Dictionary) -> void:
 			continue             # nothing behind it: the way to the scoop
 		# shallow behind a drop bank: a dropped target must not leave a pocket a ball can sit in
 		# when the bank comes back up (a bot game rattled there for 20 minutes)
+		var first := t.segs.size()
 		_backing(t, c, n, half, 1.2)
+		if bank.get("flush", false):     # inside the block behind it: solid, but not drawn over the block's top
+			for i in range(first, t.segs.size()):
+				t.segs[i].hidden = true
 	var standups: Array = spec.get("standups", [])
 	for i in standups.size():
 		var c := v2(standups[i].c)

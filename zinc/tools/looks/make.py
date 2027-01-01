@@ -258,6 +258,16 @@ def poule(spec):
     return a, tops("#46748f", "#d9584c", "#5a8ba6", "#73a0b8"), ((.9, .95, .98), (1.45, 1.42, 1.3), (.24, .32, .38), (.6, .58, .46))
 
 
+def lagon(spec):
+    """the lagoon: small fish, tone on tone, under the turquoise water; the one shell sits on the island with the kept balls"""
+    a, ink = Art(), "#1f5f6b"
+    a.shape(rect(0, 0, W, H), "#86cfd0")
+    for x, y, s, t in ((19.5, 69.5, 1.5, -18), (23.6, 72.2, 1.2, -18), (20.4, 74.0, 1.0, -18), (30.4, 63.4, 1.3, 160), (27.6, 65.6, 1.0, 160), (17.4, 62.6, 1.0, -18)):
+        a.shape("M-1.3,0C-.7,-.75 .7,-.75 1.25,0C.7,.75 -.7,.75 -1.3,0ZM-1.1,0L-2,-.62C-1.75,-.2 -1.75,.2 -2,.62Z", "#6dbcbf", tf=f"translate({x},{y}) rotate({t}) scale({s})")
+    marks(a, spec, "#ee7a5f", "#ee7a5f", "#fffaf0", ink, "#73c0c3")
+    return a, tops("#e6dac6", "#ee7a5f", "#f0e7d8", "#fbf6ec"), ((.88, .97, 1.0), (1.45, 1.42, 1.34), (.2, .38, .42), (.5, .68, .68))
+
+
 def studio(path, top, box, horizon, floor, w=256, h=128):
     """a sky of the look's colours with three soft boxes, as a flat RGBE file"""
     el, az = 90 - 180 * (np.arange(h) + .5) / h, np.arange(w) / w * 360
@@ -293,7 +303,7 @@ const {chromium} = require('playwright'), fs = require('fs');
 })();
 """
 
-BOARDS = {f.__name__: f for f in (ensemble, carrefour, eventail, kiosque, relais, train, glacier, poule)}
+BOARDS = {f.__name__: f for f in (ensemble, carrefour, eventail, kiosque, relais, train, glacier, poule, lagon)}
 
 
 def main(ids):
