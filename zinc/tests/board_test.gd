@@ -132,6 +132,9 @@ func _init() -> void:
 		if spec.has("belt"):
 			check(events.get("plate", 0) > 0, "plates are taken (%d), meals (%d)" % [events.get("plate", 0), events.get("meal", 0)])
 			_belt_rules(spec)
+		if spec.has("web"):
+			check(events.get("web", 0) > 0, "the web catches balls (%d), bonuses (%d)" % [events.get("web", 0), events.get("webs", 0)])
+			_web_rules(spec)
 		if spec.has("duck"):
 			check(events.get("duck", 0) > 0, "the gliding target is hit (%d), bonuses (%d)" % [events.get("duck", 0), events.get("ducks", 0)])
 			_duck_rules(spec)
@@ -713,6 +716,48 @@ func _belt_rules(spec: Dictionary) -> void:
 			i += 1
 		stuck += int(i >= 60 * 20)
 	check(stuck == 0, "a ball set down on top of the counter always comes down (%d of 12 did not)" % stuck)
+
+
+## The web (L'ARAIGNEE): a fast ball crosses it and loses speed, a slow one is held and then thrown at a flipper
+## (never down the middle, not always the same way), from wherever it stuck.
+func _web_rules(spec: Dictionary) -> void:
+	var sim := Sim.new(1, spec)
+	sim.start_game()
+	var b: Sim.Ball = sim.balls[0]
+	b.state = "play"
+	b.layer = 0
+	b.p = sim.web_c - Vector2(0, sim.web_r + 0.5)
+	b.v = Vector2(0, 400.0)
+	var n := 0
+	while b.p.y < sim.web_c.y + sim.web_r and n < 120:
+		sim.step()
+		n += 1
+	check(n < 120 and sim.web_ball == null and b.v.length() > 60.0 and b.v.length() < 380.0, "a fast ball crosses the web and slows down (%.0f)" % b.v.length())
+	var ends := {}
+	var ways := {}
+	for k in 40:
+		var one := Sim.new(k + 1, spec)
+		one.start_game()
+		one.ball_save = 0.0
+		var c: Sim.Ball = one.balls[0]
+		c.state = "play"
+		c.layer = 0
+		c.p = one.web_c + Vector2.from_angle(k * 2.4) * (one.web_r - 1.2) * sqrt(k / 40.0)
+		c.v = Vector2.ZERO
+		var end := "stuck"
+		for i in 600:
+			one.step()
+			for f in 2:
+				if c.p.distance_to(Geometry2D.get_closest_point_to_segment(c.p, one.flippers[f].pivot, one.flippers[f].tip())) < 2.3:
+					end = "flipper"
+			if end == "flipper":
+				break
+			if c.p.y < 9.0:
+				end = "drain"
+				break
+		ends[end] = ends.get(end, 0) + 1
+		ways[snappedf(c.p.x, 0.1)] = true
+	check(ends.get("flipper", 0) == 40 and ways.size() > 8, "every ball it holds is thrown at a flipper (%s, %d ways)" % [ends, ways.size()])
 
 
 ## The gliding target (LE CANARD): it stays on its way and never stops for long, throws a ball back and counts

@@ -420,6 +420,18 @@ const ALL := {
 			"wire": {"color": "f0d9a8", "rough": 0.25, "metal": 0.8},
 		},
 	},
+	"araignee": {
+		"word": "HUIT",
+		"target": "fff6e6",
+		"palette": {"cream": "cf9a62", "paper": "fff6e6", "green": "4a3350", "green_dark": "3b2a3f", "red": "d94f1e", "amber": "ffe6a8", "navy": "3b2a3f", "sand": "b17e49"},
+		"label": "3b2a3f", "lane_letters": "3b2a3f", "sign": "fff6e6",
+		"caps": ["d94f1e", "4a3350"], "rings": ["fff6e6", "fff6e6", "fff6e6"],
+		"floor": {"rough": 0.6, "spec": 0.25}, "tops": {"rough": 0.6, "spec": 0.2},
+		"mats": {
+			"wall": {"color": "efe2cf", "rough": 0.45, "spec": 0.35}, "cabinet": {"color": "4a3350"}, "wood": {"color": "efe2cf"}, "lip": {"color": "f4e9d8", "rough": 0.45}, "drain": {"color": "3b2a3f"},
+			"wire": {"color": "f6f0e6", "rough": 0.25, "metal": 0.8},
+		},
+	},
 }
 
 ## Parts drawn the same on every board that has a look.

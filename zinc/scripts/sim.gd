@@ -66,7 +66,7 @@ const SCORES := {
 	"bumper": 1000, "sling": 110, "lane": 500, "lane_lit": 5000, "spin": 100, "standup": 1500,
 	"drop": 2500, "bank": 25000, "ramp": 10000, "orbit": 5000, "inlane": 500, "outlane": 5000,
 	"scoop": 5000, "skill": 50000, "jackpot": 100000, "burst": 100000, "blast": 50000, "cellar": 150000, "stage": 75000, "loop": 15000, "disc": 1000, "cuplane": 5000, "tournee": 500000,
-	"deck": 20000, "bottle": 3000, "pin": 1000, "strike": 50000, "sail": 500, "gale": 50000, "duck": 5000, "ducks": 50000, "plate": 3000, "meal": 50000, "mole": 5000, "moles": 50000, "hole": 3000, "holes": 50000, "captive": 1000, "bell": 50000, "champagne": 50000, "deckloop": 25000, "door": 250000,
+	"deck": 20000, "bottle": 3000, "pin": 1000, "strike": 50000, "sail": 500, "gale": 50000, "duck": 5000, "ducks": 50000, "plate": 3000, "meal": 50000, "web": 5000, "webs": 50000, "mole": 5000, "moles": 50000, "hole": 3000, "holes": 50000, "captive": 1000, "bell": 50000, "champagne": 50000, "deckloop": 25000, "door": 250000,
 }
 ## La caisse bursts every few visits in a ball and opens the secret door for a while.
 const CAISSE_BURST_EVERY := 3
@@ -219,6 +219,14 @@ var belt_s := 0.0              # how far the belt has gone round, cm
 var belt_v := 1.0              # cm/s
 var plates: Array[bool] = []   # which places on the belt have a plate
 var plate_n := 0               # plates taken towards the next bonus
+var web := false               # a web that slows balls and holds a slow one (spec.web)
+var web_c := Vector2.ZERO
+var web_r := 6.0
+var web_ball: Ball = null      # the one it holds
+var web_p := Vector2.ZERO      # where
+var web_t := 0.0               # since when
+var web_free := {}             # ball id -> seconds it can't be caught again
+var web_n := 0                 # catches towards the next bonus
 var moles: Array[Vector2] = []  # targets that take turns to come up (spec.moles)
 var mole := -1                 # the one that is up, or -1 between two
 var mole_t := 1.5              # seconds until it goes down, or until the next comes up
@@ -254,6 +262,11 @@ const ZIP_SHIFT := 1.2         # cm each flipper moves towards the other: 0.8 cm
 const ZIP_MOVE := 0.25         # seconds to shut or open
 const PLATE_REACH := 1.9        # a plate this far along the edge from the hit is taken
 const MEAL := 8                # so many plates pay the bonus
+const WEB_DRAG := 9.0          # how much a ball slows per second in the web
+const WEB_CATCH := 70.0        # a ball slower than this sticks
+const WEB_HOLD := 1.3          # seconds until the spider has reached it and throws it
+const WEB_THROW := 230.0
+const WEBS := 6                # so many catches pay the bonus
 const MOLE_R := 1.9
 const MOLE_UP := Vector2(3.0, 5.0)    # seconds a mole stays up
 const MOLE_GAP := Vector2(0.5, 1.2)   # and until the next
@@ -312,6 +325,10 @@ func _init(seed_value: int = 1, board: Dictionary = {}) -> void:
 	pin_flash.fill(0.0)
 	holes.resize(table.spec.get("holes", []).size())
 	holes.fill(false)
+	web = table.spec.has("web")
+	if web:
+		web_c = Board.v2(table.spec.web.c)
+		web_r = float(table.spec.web.r)
 	belt = table.spec.has("belt")
 	if belt:
 		var k: Dictionary = table.spec.belt
@@ -610,6 +627,8 @@ func step(input: Dictionary = {}) -> void:
 			_mill(h)
 		if zip_time > 0.0:
 			_zip(dt / SUB)
+		if web:
+			_web(h, dt / SUB)
 		if belt:
 			_belt(dt / SUB)
 		if moles:
@@ -1056,6 +1075,42 @@ func _zip(h: float) -> void:
 	zip_shut = move_toward(zip_shut, 1.0 if zip_t > 0.0 else 0.0, h / ZIP_MOVE)
 	for i in 2:
 		flippers[i].pivot = _zip_home[i] + Vector2(ZIP_SHIFT * zip_shut * (1.0 if i == 0 else -1.0), 0.0)
+
+
+## The web (spec.web): every ball that crosses it slows down, a slow one sticks. The spider runs to it and
+## throws it at one flipper or the other, never twice the same way, and for a moment it can't be caught again.
+func _web(h: float, real: float) -> void:
+	for id in web_free.keys():
+		web_free[id] -= real
+		if web_free[id] <= 0.0:
+			web_free.erase(id)
+	if web_ball != null:
+		if web_ball not in balls or web_ball.state != "play" or web_ball.layer != 0:
+			web_ball = null
+			return
+		web_ball.p = web_p
+		web_ball.v = Vector2.ZERO
+		web_t += real
+		if web_t >= WEB_HOLD:
+			var at := Vector2(rng.randf_range(16.3, 18.8) if rng.randf() < 0.5 else rng.randf_range(29.2, 31.7), 18.0)
+			web_ball.v = (at - web_p).normalized() * WEB_THROW * rng.randf_range(0.9, 1.1)
+			web_free[web_ball.id] = 1.5
+			web_ball = null
+			_event("webthrow", 0)
+		return
+	for b in balls:
+		if b.state != "play" or b.layer != 0 or web_free.has(b.id):
+			continue
+		var d := b.p.distance_to(web_c)
+		if d >= web_r:
+			continue
+		b.v *= exp(-WEB_DRAG * h)
+		if d < web_r - 1.0 and b.v.length() < WEB_CATCH:
+			web_ball = b
+			web_p = b.p
+			web_t = 0.0
+			_event("web", 0)
+			return
 
 
 ## The belt (spec.belt): the counter is solid, its plates go round on the edge (the sense of a clock). A knock on
@@ -1810,6 +1865,16 @@ func _on(kind: String, id: int, value: float) -> void:
 				_count("meal")
 				say("BON APPÉTIT", _fmt(SCORES.meal), 2.0)
 				_event("meal", 0)
+		"web":
+			add_score(SCORES.web)
+			_count("web")
+			web_n += 1
+			if web_n >= WEBS:
+				web_n = 0
+				add_score(SCORES.webs)
+				_count("webs")
+				say("DANS LA TOILE", _fmt(SCORES.webs), 2.0)
+				_event("webs", 0)
 		"mole":
 			add_score(SCORES.mole)
 			_count("mole")

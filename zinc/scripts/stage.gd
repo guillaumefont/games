@@ -35,6 +35,8 @@ var mill: Node3D                   # the turning sails (spec.mill)
 var moles: Array[Node3D] = []       # the ones that come up out of the floor (spec.moles)
 var zip_at := 0.0
 var zipper: Node3D                 # the slider of the zip on the floor (spec.zip)
+var spider: Node3D                 # it hangs over its web, higher than a ball (spec.web)
+var spider_p := Vector2.ZERO
 var plate_nodes: Array[Node3D] = []   # the plates going round (spec.belt)
 var plate_up: Array[float] = []
 var cat_paw: Node3D                # the cat on the counter waves it when a plate is taken
@@ -231,6 +233,7 @@ func setup(s: Sim) -> void:
 	_moles()
 	_zipper()
 	_belt()
+	_spider()
 	_mill()
 
 
@@ -495,6 +498,8 @@ func moving_parts() -> Array:
 	if zipper != null:
 		out.append(zipper)
 	out.append_array(plate_nodes)
+	if spider != null:
+		out.append(spider)
 	if cat_paw != null:
 		out.append(cat_paw)
 	if mill != null:
@@ -1315,6 +1320,46 @@ func _moles() -> void:
 			ball.call(Vector3(0.62 * x, 3.1, 0.95), Vector3(0.2, 0.24, 0.2), black)
 			ball.call(Vector3(1.25 * x, 0.75, 1.35), Vector3(0.55, 0.3, 0.5), pink)   # a paw
 			prism(PackedVector2Array([Vector2(0.2 * x - 0.16, -1.9), Vector2(0.2 * x + 0.16, -1.9), Vector2(0.2 * x + 0.16, -1.7), Vector2(0.2 * x - 0.16, -1.7)]), 1.25, 1.75, tooth, n)
+
+
+## The web (spec.web): its threads are painted, the spider hangs over it. Eight legs, two big eyes, one sock.
+func _spider() -> void:
+	if not sim.web:
+		return
+	spider = Node3D.new()
+	add_child(spider)
+	spider_p = sim.web_c + Vector2(0, 0.6)
+	spider.position = v3(spider_p, 2.9)
+	var fur := own_mat(Color("3b2a3f"))
+	fur.roughness = 0.6
+	var leg := own_mat(Color("2b1e2f"))
+	var white := own_mat(Color("fffaf0"))
+	white.roughness = 0.3
+	var black := own_mat(Color("17101a"))
+	black.roughness = 0.2
+	var sock := own_mat(RED)
+	var ball := func(pos: Vector3, size: Vector3, m: Material) -> void:
+		var sp := SphereMesh.new()
+		sp.radius = 1.0
+		sp.height = 2.0
+		sp.radial_segments = 24
+		sp.rings = 12
+		add_mesh(sp, m, pos, spider).scale = size
+	for x in [-1.0, 1.0]:
+		for k in 4:
+			var a := deg_to_rad(38.0 - 30.0 * k)
+			var hip := Vector2(0.7 * x, 0.15 - 0.12 * k)
+			var knee := hip + Vector2(x * cos(a), sin(a)) * 1.25
+			var foot := knee + Vector2(x * cos(a * 1.7), sin(a * 1.7) - 0.45) * 0.95
+			for seg in [[hip, knee, 0.55, leg], [knee, foot, 0.35, sock if k == 3 else leg]]:
+				var side: Vector2 = (seg[1] - seg[0]).normalized().orthogonal() * 0.15
+				prism(PackedVector2Array([seg[0] - side, seg[1] - side, seg[1] + side, seg[0] + side]), seg[2], seg[2] + 0.28, seg[3], spider)
+			ball.call(v3(knee, 0.6), Vector3.ONE * 0.19, leg)
+	ball.call(Vector3(0, 0.75, -0.75), Vector3(1.15, 0.95, 1.15), fur)        # +z is towards the player
+	ball.call(Vector3(0, 0.85, 0.45), Vector3(0.85, 0.75, 0.75), fur)
+	for x in [-1.0, 1.0]:
+		ball.call(Vector3(0.36 * x, 1.3, 0.85), Vector3(0.34, 0.34, 0.28), white)
+		ball.call(Vector3(0.33 * x, 1.38, 1.06), Vector3(0.16, 0.18, 0.12), black)
 
 
 ## The belt (spec.belt): an oval counter, plates of three colours on its edge, and a lucky cat in the middle.
@@ -2582,6 +2627,17 @@ func _process(delta: float) -> void:
 		plate_nodes[i].visible = left > 0.0
 		plate_nodes[i].position = v3(sim.belt_point(sim.belt_s + i * sim.belt_len / sim.plates.size(), 1.2), 2.42 + (0.0 if on else 5.0 * (1.0 - left)))
 		plate_nodes[i].scale = Vector3.ONE * maxf(left, 0.01)
+	if spider != null:
+		# at home in the middle of the web; to a ball that sticks, down to it, and back
+		var home := sim.web_c + Vector2(0, 0.6)
+		var held := sim.web_ball != null
+		var want := sim.web_p + Vector2(0, 1.3) if held else home
+		spider_p = spider_p.move_toward(want, delta * (sim.web_r / (Sim.WEB_HOLD * 0.7) + 2.0))
+		var there := held and spider_p.distance_to(want) < 0.1
+		var walk := spider_p.distance_to(want) > 0.1
+		var clock := Time.get_ticks_msec() * 0.001
+		spider.position = v3(spider_p, 2.9 + (0.5 * absf(sin(clock * 14.0)) if there else 0.12 * sin(clock * 2.0)))
+		spider.rotation.y = 0.18 * sin(clock * 22.0) if walk else 0.0
 	if cat_paw != null:
 		cat_wave = maxf(0.0, cat_wave - delta)
 		cat_paw.rotation.x = 0.55 * sin(cat_wave * 18.0) * minf(1.0, cat_wave * 2.0)

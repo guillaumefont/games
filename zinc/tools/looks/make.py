@@ -1038,6 +1038,27 @@ def sushi(spec):
     return a, tops("#3a3236", ink, "#2c2226", "#4a4044"), ((1, .95, .9), (1.45, 1.42, 1.38), (.4, .2, .18), (.68, .42, .38))
 
 
+def araignee(spec):
+    """autumn: a web on a caramel floor (its spider is real), and leaves that have come down"""
+    a, ink, cream, orange, plum = Art(), "#3b2a3f", "#fff6e6", "#d94f1e", "#4a3350"
+    a.shape(rect(0, 0, W, H), "#cf9a62")
+    (x, y), r = spec["web"]["c"], spec["web"]["r"]
+    y = H - y
+    a.shape(disc(x, y, r), "#c38d55")
+    at = [math.radians(360 / 11 * k + (6 if k % 2 else -3)) for k in range(11)]
+    for t in at: a.shape(f"M{x},{y}L{x + math.cos(t) * r * 1.06:.2f},{y + math.sin(t) * r * 1.06:.2f}", "none", cream, .13)
+    for m in (.2, .38, .56, .74, .92):                                                                         # the threads across sag inwards
+        for t0, t1 in zip(at, at[1:] + [at[0] + math.tau]):
+            p, q, c = [(x + math.cos(t) * r * k, y + math.sin(t) * r * k) for t, k in ((t0, m), (t1, m), ((t0 + t1) / 2, m * .84))]
+            a.shape(f"M{p[0]:.2f},{p[1]:.2f}Q{c[0]:.2f},{c[1]:.2f} {q[0]:.2f},{q[1]:.2f}", "none", cream, .13)
+    for lx, ly, s, rot, c, v in ((14.2, 57.5, 1.0, 28, orange, "#b43c12"), (33.6, 62.6, 1.2, -42, "#e8902f", "#c87420"), (20.6, 68.0, .85, 100, plum, "#6a4d70"), (38.5, 51.5, .7, -100, orange, "#b43c12")):     # leaves
+        t = f"translate({lx} {ly}) rotate({rot}) scale({s})"
+        a.shape("M0,-5.4C1.0,-4.4 1.2,-3.6 1.1,-2.9C2.0,-3.5 3.0,-3.5 3.8,-3.1C3.5,-2.1 2.9,-1.3 2.2,-.8C3.1,-.7 3.8,-.1 4.1,.8C2.9,1.5 1.6,1.7 .5,1.5L0,2.2L-.5,1.5C-1.6,1.7 -2.9,1.5 -4.1,.8C-3.8,-.1 -3.1,-.7 -2.2,-.8C-2.9,-1.3 -3.5,-2.1 -3.8,-3.1C-3.0,-3.5 -2.0,-3.5 -1.1,-2.9C-1.2,-3.6 -1.0,-4.4 0,-5.4Z", c, tf=t)
+        for d in ("M0,-4.0L0,3.8", "M0,-.2L2.3,-2.2", "M0,-.2L-2.3,-2.2", "M0,1.0L2.7,.5", "M0,1.0L-2.7,.5"): a.shape(d, "none", v, .26, tf=t)
+    marks(a, spec, orange, orange, cream, ink, plum)
+    return a, tops(plum, ink, plum, "#62476a"), ((.97, .93, .88), (1.42, 1.4, 1.34), (.44, .36, .34), (.7, .6, .52))
+
+
 # ---------------------------------------------------------------- files
 
 def studio(path, top, box, horizon, floor, w=256, h=128):
@@ -1075,7 +1096,7 @@ const {chromium} = require('playwright'), fs = require('fs');
 })();
 """
 
-BOARDS = {f.__name__: f for f in (ensemble, carrefour, eventail, kiosque, relais, velodrome, swing, slalom, toucan, ballon, phare, voltige, aimant, vague, cobra, corsaire, chevalier, manoir, stade, escargot, volcan, papillon, tournesol, paquebot, renard, rapide, hippodrome, piano, bowling, costaud, gruyere, canard, moulin, taupe, jean, sushi)}
+BOARDS = {f.__name__: f for f in (ensemble, carrefour, eventail, kiosque, relais, velodrome, swing, slalom, toucan, ballon, phare, voltige, aimant, vague, cobra, corsaire, chevalier, manoir, stade, escargot, volcan, papillon, tournesol, paquebot, renard, rapide, hippodrome, piano, bowling, costaud, gruyere, canard, moulin, taupe, jean, sushi, araignee)}
 
 
 def main(ids):
