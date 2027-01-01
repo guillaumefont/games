@@ -19,6 +19,7 @@ var board_q := 1.0
 var speed_q := 0.0
 var push_q := 1.0
 var phase_t := 0.0
+var block_a := 180.0         ## how far she had turned when her hands left the table (degrees)
 var flight_from := 0.0      ## clock at the push
 var flight_dur := 1.0
 var arc_h := 100.0
@@ -208,6 +209,7 @@ func _tick_move(dt: float) -> void:
 
 
 func _start_flight() -> void:
+	block_a = _block()
 	phase = "flight"
 	u = 0.0
 	rot = 0.0
@@ -298,7 +300,7 @@ func pose() -> Dictionary:
 			Moves.mix(Moves.blend("punch", "push", k * 5.0), Moves.shape("preflight"), smoothstep(0.15, 0.5, k)))
 	if phase == "push":
 		return {"type": "bar", "x": Gymnast.x3(TABLE_X), "y": Gymnast.y3(TABLE_TOP) + 0.03, "pitch": _block(),
-			"twist": 0.0, "j": Moves.blend("preflight", "block", phase_t * 5.0)}
+			"twist": 0.0, "j": Moves.blend("preflight", "block", _held() * 5.0)}
 	if phase == "flight":
 		return _flight_pose()
 	if fell:
@@ -306,9 +308,14 @@ func pose() -> Dictionary:
 	return Moves.ground("stick", land_t / 1.3, Vector2(Gymnast.x3(LAND_X), 0.0), Vector2(Gymnast.x3(LAND_X), 0.0), 0.0)
 
 
+## Seconds since her hands touched the table (one beat after the springboard).
+func _held() -> float:
+	return phase_t if free else maxf(0.0, clock - beat)
+
+
 ## She keeps turning a little over her hands while they push.
 func _block() -> float:
-	return 165.0 + 22.0 * (1.0 - exp(-phase_t * 5.0))
+	return 165.0 + 22.0 * (1.0 - exp(-_held() * 5.0))
 
 
 func _fly(px: float, py: float, pitch: float, twist: float, j: PackedFloat32Array) -> Dictionary:
@@ -336,4 +343,4 @@ func _flight_pose() -> Dictionary:
 			j = Moves.mix(j, Moves.shape("tuck"), in_out)
 	return _fly(lerpf(TABLE_X, LAND_X, u),
 		lerpf(TABLE_TOP - 44.0, Rules.GROUND - MAT - 36.0, u) - 4.0 * arc_h * u * (1.0 - u),
-		lerpf(_block(), 360.0, u) + spin, tw, j)
+		lerpf(block_a, 360.0, u) + spin, tw, j)

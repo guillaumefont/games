@@ -18,6 +18,9 @@ func play(app: String, level: int, miss := false) -> Dictionary:
 	game.app = app
 	game.level = level
 	game.begin()
+	# the music plays in real time but --fixed-fps frames don't: following it could hold the routine
+	# back until the frame limit, so the routine keeps its own beat here
+	game.music.set_enabled(false)
 	var ev := game.ev
 	var r := {"slow": 0.0, "slow_due": 0, "hype": 0.0, "streak": 0, "confetti": false, "e": 0.0, "d": 0.0, "ev": ev, "zoom": 0.0}
 	var n := 0
