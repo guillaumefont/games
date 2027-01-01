@@ -116,6 +116,9 @@ func _init() -> void:
 			_disc_rules(spec)
 		if spec.has("small_loop"):
 			_lap_rules(spec)
+		if spec.has("holes"):
+			check(events.get("hole", 0) > 0, "balls drop in the holes (%d), all of them (%d)" % [events.get("hole", 0), events.get("holes", 0)])
+			_hole_rules(spec)
 		if spec.has("captive"):
 			check(events.get("captive", 0) + events.get("bell", 0) > 0, "the captive ball climbs (%d), rings the bell (%d)" % [events.get("captive", 0), events.get("bell", 0)])
 			_captive_rules(spec)
@@ -436,6 +439,48 @@ func _disc_rules(spec: Dictionary) -> void:
 		bend.append(rad_to_deg(Vector2.UP.angle_to(Vector2(b.v.x, -b.v.y))))
 	check(absf(bend[0]) > 8.0 and absf(bend[1]) > 8.0 and bend[0] * bend[1] < 0.0,
 		"the record bends a shot, the other way after a target hit (%.0f, %.0f deg)" % bend)
+
+
+## Holes in the floor (LE GRUYERE): a slow ball drops in and a fast one skips over, all of them pay once, and
+## a ball kicked out always comes down to the flippers: with nobody playing, it drains (it once fell back for ever).
+func _hole_rules(spec: Dictionary) -> void:
+	var sim := Sim.new(1, spec)
+	sim.start_game()
+	var b: Sim.Ball = sim.balls[0]
+	var lit := []
+	var pays := 0
+	var skips := true
+	for k in spec.holes.size():
+		var p := Board.v2(spec.holes[k].p)
+		for slow in [false, true]:
+			sim._cool.clear()
+			b.state = "play"
+			b.hole = -1
+			b.layer = 0
+			b.p = p - Vector2(0, 0.0 if slow else 1.5)
+			b.v = Vector2(0, 20.0 if slow else 250.0)
+			for i in 3:
+				sim.step()
+				pays += sim.events.filter(func(e): return e[0] == "holes").size()
+			skips = skips and (slow or b.hole < 0)
+		lit.append(sim.holes.count(true) if b.hole == k else -1)
+	check(lit == range(1, spec.holes.size()) + [0] and pays == 1, "every hole catches a slow ball, the last one pays them all %s" % [lit])
+	check(skips, "a fast ball skips over the holes")
+	var stuck := 0
+	for k in spec.holes.size():
+		for s in 12:
+			var one := Sim.new(s + 1, spec)
+			one.start_game()
+			one.ball_save = 0.0
+			var c: Sim.Ball = one.balls[0]
+			c.p = Board.v2(spec.holes[k].p)
+			c.v = Vector2.ZERO
+			var i := 0
+			while i < 60 * 30 and c in one.balls and c.state != "gone" and c.p.y > 20.0:
+				one.step()
+				i += 1
+			stuck += int(i >= 60 * 30)
+	check(stuck == 0, "a ball out of a hole always comes back down (%d of %d did not)" % [stuck, 12 * spec.holes.size()])
 
 
 ## The captive ball (LE COSTAUD): a soft hit climbs to a mark, a hard one rings the bell, harder is never

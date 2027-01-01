@@ -897,6 +897,35 @@ def costaud(spec):
     return a, tops("#2b2347", ink, "#2b2347", "#3d3362"), ((.96, .92, .93), (1.45, 1.42, 1.4), (.4, .25, .31), (.66, .5, .55))
 
 
+def gruyere(spec):
+    """a slice of cheese under the four holes, and the mouse that wants it"""
+    a, ink, cream, grey, pink, cheese, rind = Art(), "#1f2547", "#fff6e0", "#e6e2ee", "#f4a3ab", "#ffdf7a", "#eeb03c"
+    a.shape(rect(0, 0, W, H), "#8c9be0")
+    Y = lambda y: H - y
+    top = [(16.4, Y(87.6)), (33.8, Y(85.4)), (25.3, Y(66.4))]
+    a.shape(poly([(x - .9, y + 2.3) for x, y in top]), rind, rind, 3.0)                                        # the cut side of the slice
+    a.shape(poly(top), cheese, cheese, 3.0)
+    a.shape(disc(29.8, Y(87.6), 2.1), "#8c9be0")                                                               # a bite
+    for x, y, r in ((25.3, 84.8, .75), (25.5, 77.9, 1.0), (30.6, 76.2, .6), (25.2, 69.2, .8), (19.3, 79.4, .65)): a.shape(disc(x, Y(y), r), "#f6c75a")
+    a.shape("M31.0,66.4C36.5,68.6 38.6,64.0 35.9,61.6C33.6,59.6 35.0,56.2 38.4,57.2", "none", pink, 1.1)        # its tail
+    for s in (1, -1):
+        m = lambda d, c, e="none", w=0: a.shape(d, c, e, w, tf="translate(24 0) scale(%d 1)" % s)
+        m(disc(6.3, 51.6, 4.3), grey); m(disc(6.5, 51.8, 2.7), pink)                                            # an ear
+    a.shape("M15.7,69.6C15.4,64.4 18.6,61.6 24,61.6C29.4,61.6 32.6,64.4 32.3,69.6Z", grey)                     # its back
+    a.shape("M24,51.2C29.6,51.2 32.3,54.4 32.0,57.9C31.7,61.5 27.4,65.3 24,65.3C20.6,65.3 16.3,61.5 16.0,57.9C15.7,54.4 18.4,51.2 24,51.2Z", grey, "#cfcadd", .35)
+    for s in (1, -1):
+        m = lambda d, c, e="none", w=0: a.shape(d, c, e, w, tf="translate(24 0) scale(%d 1)" % s)
+        m(disc(3.5, 56.6, .95), ink); m(disc(3.8, 56.2, .3), "#ffffff")
+        m("M3.0,61.4L8.6,60.5M3.0,62.2L8.3,62.9", "none", ink, .22)                                              # whiskers
+    a.shape(rect(23.05, 62.6, .9, 1.5), "#ffffff"); a.shape(rect(24.05, 62.6, .9, 1.5), "#ffffff")
+    a.shape("M22.2,62.6Q23.2,63.2 24,62.4Q24.8,63.2 25.8,62.6", "none", ink, .35)
+    a.shape(disc(24, 61.0, 1.15), pink)
+    a.shape(poly([(20.6, 68.9), (27.6, 68.9), (26.9, 65.6)]), cheese, cheese, .8)                               # a crumb in its paws
+    for x in (21.0, 27.4): a.shape(disc(x, 68.3, 1.15), pink)
+    marks(a, spec, "#ffd35c", "#f0762a", cream, cream, ink)
+    return a, tops("#2c3566", ink, "#2c3566", "#3c4780"), ((.92, .94, .98), (1.42, 1.42, 1.45), (.32, .35, .48), (.56, .6, .72))
+
+
 # ---------------------------------------------------------------- files
 
 def studio(path, top, box, horizon, floor, w=256, h=128):
@@ -934,7 +963,7 @@ const {chromium} = require('playwright'), fs = require('fs');
 })();
 """
 
-BOARDS = {f.__name__: f for f in (ensemble, carrefour, eventail, kiosque, relais, velodrome, swing, slalom, toucan, ballon, phare, voltige, aimant, vague, cobra, corsaire, chevalier, manoir, stade, escargot, volcan, papillon, tournesol, paquebot, renard, rapide, hippodrome, piano, bowling, costaud)}
+BOARDS = {f.__name__: f for f in (ensemble, carrefour, eventail, kiosque, relais, velodrome, swing, slalom, toucan, ballon, phare, voltige, aimant, vague, cobra, corsaire, chevalier, manoir, stade, escargot, volcan, papillon, tournesol, paquebot, renard, rapide, hippodrome, piano, bowling, costaud, gruyere)}
 
 
 def main(ids):

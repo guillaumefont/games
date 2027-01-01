@@ -30,6 +30,7 @@ var flipper_nodes: Array[Node3D] = []
 var bumper_mats: Array[StandardMaterial3D] = []
 var bumper_skirts: Array[Node3D] = []
 var pin_nodes: Array[Node3D] = []
+var hole_mats: Array[StandardMaterial3D] = []    # the lamp round each hole of the floor (spec.holes)
 var cap_ball: MeshInstance3D       # the captive ball (spec.captive), the marks up its lane and the bell
 var cap_marks: Array = []          # [material, colour off, colour lit] of each
 var bell: Node3D
@@ -186,6 +187,7 @@ func setup(s: Sim) -> void:
 	_slings()
 	_bumpers()
 	_pins()
+	_holes()
 	_flippers()
 	_targets()
 	_deck()
@@ -1181,6 +1183,18 @@ func _pins() -> void:
 			cyl(side[k + 1][1], side[k][1], side[k + 1][0] - side[k][0], Vector3(0, side[k][0], 0), body, 28, n)
 		cyl(0.5, 0.58, 0.2, Vector3(0, 2.66, 0), band, 28, n)
 		cyl(0.44, 0.47, 0.2, Vector3(0, 3.02, 0), band, 28, n)
+
+
+## Holes in the floor (spec.holes): a dark cup in a ring that lights once a ball has been in.
+func _holes() -> void:
+	for h in sim.table.spec.get("holes", []):
+		var m := own_mat(PIN_WHITE)
+		m.emission_enabled = true
+		m.emission = AMBER
+		m.emission_energy_multiplier = 0.0
+		hole_mats.append(m)
+		cyl(Sim.HOLE_R + 0.5, Sim.HOLE_R + 0.5, 0.08, v3(Board.v2(h.p), 0.0), m, 32)
+		cyl(Sim.HOLE_R, Sim.HOLE_R, 0.1, v3(Board.v2(h.p), 0.02), mat(Color("2a2522")), 32)
 
 
 ## The captive ball's lane (spec.captive): a red ball at its foot, marks up the floor that light to
@@ -2329,6 +2343,9 @@ func _process(delta: float) -> void:
 		pin_nodes[i].rotation.z = 0.22 * f * sin(f * 14.0)
 		pin_mats[i][0].albedo_color = RED if sim.pins[i] else PIN_WHITE
 		pin_mats[i][1].albedo_color = PIN_WHITE if sim.pins[i] else RED
+	for i in hole_mats.size():
+		hole_mats[i].albedo_color = RED if sim.holes[i] else PIN_WHITE
+		hole_mats[i].emission_energy_multiplier = 0.25 if sim.holes[i] else 0.0
 	if cap_ball != null:
 		cap_ball.position = v3(sim.cap_a + sim.cap_dir * sim.cap_s, 0.0) + Vector3(0, Table.BALL_R, 0)
 		for k in cap_marks.size():

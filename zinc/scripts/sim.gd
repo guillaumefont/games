@@ -66,7 +66,7 @@ const SCORES := {
 	"bumper": 1000, "sling": 110, "lane": 500, "lane_lit": 5000, "spin": 100, "standup": 1500,
 	"drop": 2500, "bank": 25000, "ramp": 10000, "orbit": 5000, "inlane": 500, "outlane": 5000,
 	"scoop": 5000, "skill": 50000, "jackpot": 100000, "burst": 100000, "blast": 50000, "cellar": 150000, "stage": 75000, "loop": 15000, "disc": 1000, "cuplane": 5000, "tournee": 500000,
-	"deck": 20000, "bottle": 3000, "pin": 1000, "strike": 50000, "captive": 1000, "bell": 50000, "champagne": 50000, "deckloop": 25000, "door": 250000,
+	"deck": 20000, "bottle": 3000, "pin": 1000, "strike": 50000, "hole": 3000, "holes": 50000, "captive": 1000, "bell": 50000, "champagne": 50000, "deckloop": 25000, "door": 250000,
 }
 ## La caisse bursts every few visits in a ball and opens the secret door for a while.
 const CAISSE_BURST_EVERY := 3
@@ -86,6 +86,7 @@ class Ball:
 	var lz := 0.0              # a stored ball's place in an upright lock tube, as a height (it glides there)
 	var ls := 0.0              # where along the tube it is now (lz is where it's going)
 	var in_tube := false       # stored in an upright lock tube
+	var hole := -1             # held in this hole of the floor (spec.holes), not in the scoop
 	var auto := 0.0            # >0: auto-plunge after this delay
 	var still := 0.0           # seconds without moving (ball search)
 	var id := 0
@@ -199,6 +200,11 @@ var wheel_a := 0.0             # board 3's switch wheel, its angle (it never sto
 var bumper_flash := [0.0, 0.0, 0.0]
 var pins: Array = []           # bowling pins hit so far (spec.pins), kept from ball to ball
 var pin_flash: Array = []
+var holes: Array = []          # holes in the floor (spec.holes) a ball has been in, kept from ball to ball
+const HOLE_R := 1.5
+const HOLE_CATCH := 0.9        # how near its middle, and how slow, a ball must be to drop in
+const HOLE_SPEED := 120.0
+const HOLE_SPREAD := 0.12
 var cap := false               # a captive ball (spec.captive): it rests at cap_a, its lane climbs to the bell at cap_b
 var cap_a := Vector2.ZERO
 var cap_dir := Vector2.UP
@@ -249,6 +255,8 @@ func _init(seed_value: int = 1, board: Dictionary = {}) -> void:
 	pins.fill(false)
 	pin_flash.resize(pins.size())
 	pin_flash.fill(0.0)
+	holes.resize(table.spec.get("holes", []).size())
+	holes.fill(false)
 	cap = table.spec.has("captive")
 	if cap:
 		cap_a = Board.v2(table.spec.captive.a)
@@ -1079,8 +1087,16 @@ func _special(b: Ball, dt: float) -> void:
 			if b.hold <= 0.0:
 				b.state = "play"
 				b.z = 0.0
-				b.p = table.scoop + table.scoop_kick.normalized() * 1.6
-				b.v = table.scoop_kick
+				if b.hole >= 0:
+					# never twice the same kick, and not back into the same hole at once: a ball the slings
+					# sent back up fell in the same hole for ever
+					b.v = Board.v2(table.spec.holes[b.hole].kick).rotated(rng.randf_range(-HOLE_SPREAD, HOLE_SPREAD)) * rng.randf_range(0.9, 1.1)
+					_cool["hole%d" % b.id] = 0.7
+					_cool["hole%d_%d" % [b.id, b.hole]] = 4.0
+					b.hole = -1
+				else:
+					b.p = table.scoop + table.scoop_kick.normalized() * 1.6
+					b.v = table.scoop_kick
 				_event("eject", 0)
 		"door":
 			b.hold -= dt
@@ -1122,6 +1138,17 @@ func _special(b: Ball, dt: float) -> void:
 					_event("search", 0)
 			else:
 				b.still = 0.0
+			if not holes.is_empty() and b.layer == 0 and b.v.length() < HOLE_SPEED and _cool.get("hole%d" % b.id, 0.0) <= 0.0:
+				for k in holes.size():
+					var hp := Board.v2(table.spec.holes[k].p)
+					if b.p.distance_to(hp) < HOLE_CATCH and _cool.get("hole%d_%d" % [b.id, k], 0.0) <= 0.0 and not balls.any(func(o): return o != b and o.hole == k):
+						b.state = "held"
+						b.hole = k
+						b.hold = 0.7
+						b.v = Vector2.ZERO
+						b.p = hp
+						_event("hole", k)
+						return
 			if table.has_scoop and b.layer == 0 and b.p.distance_to(table.scoop) < Table.SCOOP_R and b.v.length() < Table.SCOOP_MAX_SPEED:
 				line_used = true
 				if not table.lock_slots.is_empty() and not multiball:
@@ -1452,6 +1479,16 @@ func _on(kind: String, id: int, value: float) -> void:
 				_count("strike")
 				say("STRIKE", _fmt(SCORES.strike), 2.0)
 				_event("strike", 0)
+		"hole":
+			add_score(SCORES.hole)
+			_count("hole")
+			holes[id] = true
+			if holes.all(func(x): return x):
+				holes.fill(false)
+				add_score(SCORES.holes)
+				_count("holes")
+				say("ALL HOLES", _fmt(SCORES.holes), 2.0)
+				_event("holes", 0)
 		"captive":
 			cap_mark = id
 			cap_show = 2.0
