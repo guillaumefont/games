@@ -447,6 +447,8 @@ def compile_board(desc, lenient=False):
         part("duck", _duck, desc["duck"])
     if "moles" in desc:
         part("moles", _moles, desc["moles"])
+    if "web" in desc:
+        part("web", _web, desc["web"])
     if "belt" in desc:
         part("belt", _belt, desc["belt"])
     if "zip" in desc:
@@ -1181,6 +1183,15 @@ def _moles(b, k):
     b.spec["moles"] = [list(p) for p in at]
     for i, p in enumerate(at):
         b.solid("target", f"mole {i + 1}", [p], MOLE_R)
+
+
+def _web(b, k):
+    """L'ARAIGNEE (2027-01-01): a web on the floor round `at`, `r` cm wide to each side. It slows every ball that
+    crosses it and holds one that gets slow enough, until the spider has come and thrown it back. Balls roll
+    through it, so it is not solid."""
+    c, r = cell(k["at"]), float(k.get("r", 6.0))
+    b.must(4.0 <= r <= 8.0 and r + 1 <= c[0] <= 47 - r, "Web", f"radius {r:.1f} cm (4 to 8), on the floor")
+    b.spec["web"] = {"c": list(c), "r": r}
 
 
 def _belt(b, k):
