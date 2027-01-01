@@ -823,6 +823,39 @@ def hippodrome(spec):
     return a, tops("#2a3557", ink, "#2a3557", "#34406a"), ((.92, .87, .85), (1.38, 1.36, 1.34), (.34, .26, .26), (.64, .52, .5))
 
 
+def piano(spec):
+    """a black cat that listens, two notes; the block behind the seven targets is a keyboard"""
+    a, ink, cream, amber = Art(), "#211b33", "#fbf6ee", "#ffc04d"
+    a.shape(rect(0, 0, W, H), "#8a7cc6")
+    tf = "translate(22.6 58.6) scale(.92)"
+    a.shape("M4.6,9.2C9.4,9.4 12.0,6.6 11.0,3.4C10.4,1.4 8.0,1.6 8.0,3.4C8.0,4.6 9.2,4.8 9.4,4.0", "none", ink, 1.5, tf=tf)     # tail
+    a.shape("M-5.9,9.9C-6.6,4.0 -4.4,-.6 0,-.6C4.4,-.6 6.6,4.0 5.9,9.9Z", ink, ink, .6, tf=tf)
+    a.shape("M-5.6,-4.4L-5.2,-11.0L-1.8,-8.6H1.8L5.2,-11.0L5.6,-4.4C5.6,-1.6 3.2,.2 0,.2C-3.2,.2 -5.6,-1.6 -5.6,-4.4Z", ink, ink, .8, tf=tf)
+    for m in (1, -1):
+        a.shape("M1.1,-4.5C1.6,-5.9 3.6,-6.1 4.3,-5.0C3.8,-3.6 1.9,-3.4 1.1,-4.5Z", amber, tf=tf + f" scale({m} 1)")
+        a.shape(disc(m * 2.7, -4.8, .38, .78), ink, tf=tf)
+        a.shape("M.2,1.5L2.9,.1V3.1Z", amber, amber, .4, tf=tf + f" scale({m} 1)")           # bow tie
+    a.shape("M-.55,-2.5H.55L0,-1.8Z", cream, cream, .3, tf=tf)
+    tf = "translate(35.6 53.2) rotate(8)"                                                  # two notes, beamed
+    a.shape(disc(-2.1, 3.2, 1.35, 1.0), cream, tf=tf)
+    a.shape(disc(2.3, 2.6, 1.35, 1.0), cream, tf=tf)
+    a.shape("M-1.3,3.0V-3.2L3.1,-3.8V2.4", "none", cream, .62, tf=tf)
+    a.shape("M-1.3,-3.2L3.1,-3.8V-2.5L-1.3,-1.9Z", cream, cream, .3, tf=tf)
+    marks(a, spec, amber, amber, cream, ink, "#2a2342")
+    top = tops("#2a2342", ink, "#2a2342", "#352c52")
+    bk = spec["banks"][0]                                                                  # the keys go on behind the targets
+    (cx, cy), (nx, ny), n, w = bk["c"], bk["n"], bk["count"], bk["w"]
+    k_ = lambda u, v: (cx - ny * u - nx * v, H - (cy + nx * u - ny * v))
+    top.shape(poly([k_(-n * w / 2, 0), k_(n * w / 2, 0), k_(n * w / 2, 3.0), k_(-n * w / 2, 3.0)]), cream)
+    sg = 1 if k_(1, 0)[0] > k_(0, 0)[0] else -1                                            # left to right
+    for i in range(1, n):
+        u = sg * (i - n / 2) * w
+        top.shape(poly([k_(u - .05, 0), k_(u + .05, 0), k_(u + .05, 3.0), k_(u - .05, 3.0)]), ink)
+        if i != 3:
+            top.shape(poly([k_(u - .5, 1.15), k_(u + .5, 1.15), k_(u + .5, 3.1), k_(u - .5, 3.1)]), ink)
+    return a, top, ((.88, .87, .95), (1.42, 1.4, 1.42), (.3, .28, .4), (.58, .55, .7))
+
+
 # ---------------------------------------------------------------- files
 
 def studio(path, top, box, horizon, floor, w=256, h=128):
@@ -860,7 +893,7 @@ const {chromium} = require('playwright'), fs = require('fs');
 })();
 """
 
-BOARDS = {f.__name__: f for f in (ensemble, carrefour, eventail, kiosque, relais, velodrome, swing, slalom, toucan, ballon, phare, voltige, aimant, vague, cobra, corsaire, chevalier, manoir, stade, escargot, volcan, papillon, tournesol, paquebot, renard, rapide, hippodrome)}
+BOARDS = {f.__name__: f for f in (ensemble, carrefour, eventail, kiosque, relais, velodrome, swing, slalom, toucan, ballon, phare, voltige, aimant, vague, cobra, corsaire, chevalier, manoir, stade, escargot, volcan, papillon, tournesol, paquebot, renard, rapide, hippodrome, piano)}
 
 
 def main(ids):
