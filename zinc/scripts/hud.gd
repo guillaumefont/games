@@ -150,14 +150,15 @@ func _button(box: Control, text: String, primary: bool, cb: Callable) -> Button:
 	b.custom_minimum_size = Vector2(0, 74 if primary else 60)
 	b.add_theme_font_override("font", heavy if primary else bold)
 	b.add_theme_font_size_override("font_size", 30 if primary else 24)
-	var fg := Stage.PAPER if primary else Stage.GREEN_DARK
+	# GREEN, never GREEN_DARK: that one is the cabinet's colour, and a look may make it as pale as the card
+	var fg := Stage.PAPER if primary else Stage.GREEN
 	for st in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
 		b.add_theme_color_override(st, fg)
 	for st in ["normal", "hover", "pressed", "focus"]:
 		var sb := StyleBoxFlat.new()
 		sb.bg_color = (Stage.GREEN if primary else Color(Stage.GREEN, 0.0))
 		if st == "pressed":
-			sb.bg_color = Stage.GREEN_DARK if primary else Color(Stage.GREEN, 0.15)
+			sb.bg_color = Stage.GREEN.darkened(0.2) if primary else Color(Stage.GREEN, 0.15)
 		sb.border_color = Stage.GREEN
 		sb.set_border_width_all(0 if primary else 2)
 		sb.set_corner_radius_all(37 if primary else 30)
@@ -342,7 +343,7 @@ func _toggle(row: Control, names: Array, on: int, cb: Callable) -> void:
 		b.custom_minimum_size = Vector2(92, 48)
 		b.add_theme_font_override("font", heavy if i == on else bold)
 		b.add_theme_font_size_override("font_size", 18)
-		var fg := Stage.PAPER if i == on else Stage.GREEN_DARK
+		var fg := Stage.PAPER if i == on else Stage.GREEN
 		for st in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
 			b.add_theme_color_override(st, fg)
 		for st in ["normal", "hover", "pressed", "focus"]:
@@ -450,7 +451,7 @@ func _board(box: Control, b: Dictionary) -> void:
 	col.add_theme_constant_override("separation", 0)
 	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(col)
-	var n := _label(col, b.name, 28, Stage.GREEN_DARK, heavy)
+	var n := _label(col, b.name, 28, Stage.GREEN, heavy)
 	n.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	var a := _label(col, b.about, 17, Color(Stage.NAVY, 0.75), bold)
 	a.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -516,7 +517,7 @@ func show_boards(list: Array, i: int, highs: Array, playing: String) -> void:
 	mid.alignment = BoxContainer.ALIGNMENT_CENTER
 	mid.add_theme_constant_override("separation", 2)
 	row.add_child(mid)
-	var n := _label(mid, b.name, 34, Stage.GREEN_DARK, heavy)
+	var n := _label(mid, b.name, 34, Stage.GREEN, heavy)
 	n.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var a := _label(mid, b.about, 17, Color(Stage.NAVY, 0.75), bold)
 	a.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -525,7 +526,7 @@ func show_boards(list: Array, i: int, highs: Array, playing: String) -> void:
 	var best := "BEST  " + Sim._fmt(int(highs[0])) if not highs.is_empty() else "NOT PLAYED YET"
 	if b.id == playing:
 		best += "  ·  YOUR BOARD"
-	_label(box, best, 17, Stage.RED if not highs.is_empty() else Color(Stage.NAVY, 0.55), heavy)
+	_label(box, best, 17, Stage.RED if not highs.is_empty() else Color(Stage.NAVY, 0.75), heavy)
 	var dots := Dots.new()
 	dots.count = list.size()
 	dots.on = i
