@@ -450,6 +450,8 @@ def compile_board(desc, lenient=False):
         part("moles", _moles, desc["moles"])
     if "sheep" in desc:
         part("sheep", _sheep, desc["sheep"])
+    if "puff" in desc:
+        part("puff", _puff, desc["puff"])
     if "ants" in desc:
         part("ants", _ants, desc["ants"])
     if "clock" in desc:
@@ -1217,6 +1219,14 @@ def _sheep(b, k):
         b.must(dist(p, q) >= 2 * SHEEP_R + POP_GAP_MIN, "Sheep spots", f"{i + 1} and {(i + 1) % len(at) + 1}: {dist(p, q) - 2 * SHEEP_R:.1f} cm between two sheep (>= {POP_GAP_MIN:.1f})")
     b.spec["sheep"] = {"spots": [list(p) for p in at], "count": n}
     b.solid("target", "sheep", at + [at[0]], SHEEP_R)
+
+
+def _puff(b, k):
+    """LA GRENOUILLE (2027-01-01): a round bumper at the foot of a block that swells with every hit, from r[0] to r[1].
+    A ball has to pass everywhere round it at its biggest."""
+    at, (lo, hi) = cell(k["at"]), [float(x) for x in k["r"]]
+    b.must(1.5 <= lo < hi <= 5.0, "Swelling bumper", f"{lo} to {hi} cm")
+    b.spec["puff"] = {"at": [round(at[0], 2), round(at[1], 2)], "r": [lo, hi]}
 
 
 def _ants(b, k):

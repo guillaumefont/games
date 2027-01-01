@@ -138,6 +138,8 @@ func _init() -> void:
 		if spec.has("web"):
 			check(events.get("web", 0) > 0, "the web catches balls (%d), bonuses (%d)" % [events.get("web", 0), events.get("webs", 0)])
 			_web_rules(spec)
+		if spec.has("puff"):
+			_puff_rules(spec)
 		if spec.has("ants"):
 			_ants_rules(spec)
 		if spec.has("clock"):
@@ -804,6 +806,46 @@ func _scoop_lost(spec: Dictionary) -> int:
 				lost += int(b.state == "play" and b.p.x > 22.0 and b.p.x < 26.0 and absf(b.v.y) > 60.0)
 				break
 	return lost
+
+
+## The swelling bumper (LA GRENOUILLE): grows with every hit, croaks at the last one and is small again, leaks when left alone,
+## and never leaves a ball inside it while it grows.
+func _puff_rules(spec: Dictionary) -> void:
+	var sim := Sim.new(1, spec)
+	sim.start_game()
+	var b: Sim.Ball = sim.balls[0]
+	var seen := {}
+	var run := func(sec: float, hold: bool) -> void:
+		for i in int(sec * Sim.HZ):
+			if hold:
+				b.p = Vector2(24, 40)
+				b.v = Vector2.ZERO
+			b.state = "play"
+			b.layer = 0
+			sim.step()
+			for e in sim.events:
+				seen[e[0]] = seen.get(e[0], 0) + 1
+	var last := sim.puff_r
+	var grew := 0
+	var pushed := 0
+	for k in Sim.PUFFS:
+		b.p = sim.puff_at + Vector2(0, -(sim.puff_r + Table.BALL_R + 0.3))
+		b.v = Vector2(0, 120)
+		run.call(0.05, false)
+		pushed += int(b.v.y < 0.0 and b.p.distance_to(sim.puff_at) >= sim.puff_r + Table.BALL_R - 0.1)
+		run.call(0.5, true)
+		grew += int(sim.puff_r > last)
+		last = sim.puff_r
+	check(seen.get("puff", 0) == Sim.PUFFS and pushed == Sim.PUFFS, "each hit counts once and sends the ball away (%d, %d)" % [seen.get("puff", 0), pushed])
+	check(grew == Sim.PUFFS and absf(sim.puff_r - sim.puff_hi) < 0.05, "it grows with every hit (%.2f cm)" % sim.puff_r)
+	check(seen.get("croak", 0) == 1, "the last hit makes it croak")
+	run.call(2.5, true)
+	check(sim.puff_n == 0 and absf(sim.puff_r - sim.puff_lo) < 0.05, "then its air is out")
+	b.p = sim.puff_at + Vector2(0, -(sim.puff_r + Table.BALL_R + 0.3))
+	b.v = Vector2(0, 120)
+	run.call(0.05, false)
+	run.call(Sim.PUFF_LEAK + 1.0, true)
+	check(sim.puff_n == 0, "left alone it loses its air")
 
 
 ## The ants (LE PIQUE-NIQUE): one that gets home takes a piece, one that is hit does not and bounces the ball; five

@@ -73,6 +73,7 @@ extends RefCounted
 ##   dam:      {a, b, lodge, stream: [[x, y], ...], w}   logs from a to the round lodge: three hits break them, then water runs down the stream and carries slow balls
 ##   vine:     {at, length}       a monkey on a vine that a ball can swing out to the bananas on each side
 ##   moles:    [[x, y], ...]     targets that take turns to come up out of the floor
+##   puff:     {at, r: [small, big]}  a round bumper that swells with every hit, then lets its air out
 ##   ants:     {path}             ants that carry the picnic from a block's roof over the floor to their hole
 ##   clock:    {face, bird, door} a clock on the floor (x, y, radius) and its cuckoo, which comes out of `door` on the hour
 ##   dive:     {at, tip, rings}    a diving board: a ball that runs into `at` flies off over `tip`, the faster the farther

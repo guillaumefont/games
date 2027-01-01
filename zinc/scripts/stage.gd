@@ -37,6 +37,9 @@ var zip_at := 0.0
 var zipper: Node3D                 # the slider of the zip on the floor (spec.zip)
 var spider: Node3D                 # it hangs over its web, higher than a ball (spec.web)
 var spider_p := Vector2.ZERO
+var throat: Node3D                 # spec.puff
+var frog_lids: Node3D
+var frog: Node3D
 var ant: Node3D                    # spec.ants
 var food_nodes: Array[Node3D] = []
 var food_home: Array[Vector3] = []
@@ -268,6 +271,7 @@ func setup(s: Sim) -> void:
 	_diving_board()
 	_cuckoo_clock()
 	_picnic()
+	_frog()
 	_mill()
 
 
@@ -537,6 +541,8 @@ func moving_parts() -> Array:
 	out.append_array(sheep_nodes)
 	if kangaroo != null:
 		out.append(kangaroo)
+	if throat != null:
+		out.append_array([throat, frog, frog_lids])
 	if ant != null:
 		out.append_array([ant] + food_nodes)
 	if cuckoo != null:
@@ -1372,6 +1378,72 @@ func _moles() -> void:
 			ball.call(Vector3(0.62 * x, 3.1, 0.95), Vector3(0.2, 0.24, 0.2), black)
 			ball.call(Vector3(1.25 * x, 0.75, 1.35), Vector3(0.55, 0.3, 0.5), pink)   # a paw
 			prism(PackedVector2Array([Vector2(0.2 * x - 0.16, -1.9), Vector2(0.2 * x + 0.16, -1.9), Vector2(0.2 * x + 0.16, -1.7), Vector2(0.2 * x - 0.16, -1.7)]), 1.25, 1.75, tooth, n)
+
+
+## The frog (spec.puff): it sits on the block and looks down the table; its throat is the bumper, a round bag that grows.
+func _frog() -> void:
+	if not sim.puff:
+		return
+	var skin := own_mat(Color("5fae4b"))
+	skin.roughness = 0.35
+	var deep := own_mat(Color("3f8a3c"))
+	var belly := own_mat(Color("f6efb8"))
+	var white := own_mat(Color("fffdf4"))
+	var dark := own_mat(Color("2b2b33"))
+	var sp := SphereMesh.new()
+	sp.radius = 1.0
+	sp.height = 2.0
+	sp.radial_segments = 24
+	sp.rings = 12
+	var parts := {}
+	var ball := func(pos: Vector3, size: Vector3, m: Material, turn := Vector3.ZERO) -> void:
+		if not parts.has(m):
+			parts[m] = SurfaceTool.new()
+		parts[m].append_from(sp, 0, Transform3D(Basis.from_euler(turn) * Basis.from_scale(size), pos))
+	var made := func(at: Vector3) -> MeshInstance3D:
+		var mesh := ArrayMesh.new()
+		for m in parts:
+			parts[m].commit(mesh)
+			mesh.surface_set_material(mesh.get_surface_count() - 1, m)
+		parts.clear()
+		var one := MeshInstance3D.new()
+		one.mesh = mesh
+		one.position = at
+		add_child(one)
+		return one
+	var home := v3(sim.puff_at + Vector2(0, 2.6), 3.0)
+	ball.call(Vector3(0, 1.5, -1.6), Vector3(3.0, 1.7, 2.9), skin)          # body, head, belly
+	ball.call(Vector3(0, 2.0, 0.6), Vector3(2.9, 1.5, 2.0), skin)
+	ball.call(Vector3(0, 1.25, 0.95), Vector3(2.7, 1.15, 1.9), belly)
+	for x in [-1.0, 1.0]:
+		ball.call(Vector3(2.75 * x, 1.0, -2.0), Vector3(1.0, 1.0, 2.0), deep, Vector3(0, 0.45 * x, 0))      # back legs
+		ball.call(Vector3(3.3 * x, 0.35, -0.3), Vector3(0.6, 0.3, 1.1), skin, Vector3(0, -0.5 * x, 0))
+		ball.call(Vector3(1.7 * x, 3.1, -0.1), Vector3(1.05, 1.05, 1.05), skin)                             # eyes
+		ball.call(Vector3(1.75 * x, 3.55, 0.35), Vector3(0.82, 0.82, 0.82), white)
+		ball.call(Vector3(1.72 * x, 3.95, 0.72), Vector3(0.46, 0.44, 0.44), dark)
+		ball.call(Vector3(1.9 * x, 4.28, 0.78), Vector3(0.14, 0.14, 0.14), white)
+		ball.call(Vector3(0.45 * x, 3.05, 1.75), Vector3(0.12, 0.08, 0.12), deep)                           # nostrils
+	for q in [Vector3(-1.2, 3.05, -2.0), Vector3(0.9, 3.1, -1.7), Vector3(0.1, 3.0, -3.0)]:
+		ball.call(q, Vector3(0.55, 0.2, 0.5), deep)
+	frog = made.call(home)
+	for x in [-1.0, 1.0]:
+		ball.call(Vector3(1.75 * x, 3.55, 0.35), Vector3(0.9, 0.9, 0.9), skin)
+	frog_lids = made.call(home)
+	frog_lids.visible = false
+	var bag := own_mat(Color("fbf3a6"))
+	bag.roughness = 0.2
+	throat = add_mesh(sp, bag, v3(sim.puff_at, 1.6))
+
+
+func _breathe() -> void:
+	var t := Time.get_ticks_msec() * 0.001
+	var r := sim.puff_r
+	var full := (r - sim.puff_lo) / (sim.puff_hi - sim.puff_lo)
+	var shake := 0.05 * sin(t * 45.0) if sim.puff_wait > 0.0 else 0.012 * sin(t * 2.2)
+	throat.scale = Vector3(r * (1.0 + shake), 1.7 + 1.1 * full, r * (1.0 - shake))
+	throat.position.y = 1.7 + 0.9 * full
+	frog.scale = Vector3(1.0 + 0.04 * full, 1.0 + shake, 1.0)
+	frog_lids.visible = sim.puff_wait > 0.0 or fmod(t, 4.3) < 0.13
 
 
 ## The picnic (spec.ants): a checked cloth with five good things on the block's roof, the ant, and its hole in the wall.
@@ -3385,6 +3457,8 @@ func _process(delta: float) -> void:
 		plate_nodes[i].scale = Vector3.ONE * maxf(left, 0.01)
 	if kangaroo != null:
 		_leap(delta)
+	if throat != null:
+		_breathe()
 	if ant != null:
 		_ant_walk(delta)
 	if cuckoo != null:

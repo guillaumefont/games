@@ -66,7 +66,7 @@ const SCORES := {
 	"bumper": 1000, "sling": 110, "lane": 500, "lane_lit": 5000, "spin": 100, "standup": 1500,
 	"drop": 2500, "bank": 25000, "ramp": 10000, "orbit": 5000, "inlane": 500, "outlane": 5000,
 	"scoop": 5000, "skill": 50000, "jackpot": 100000, "burst": 100000, "blast": 50000, "cellar": 150000, "stage": 75000, "loop": 15000, "disc": 1000, "cuplane": 5000, "tournee": 500000,
-	"deck": 20000, "bottle": 3000, "pin": 1000, "strike": 50000, "sail": 500, "gale": 50000, "duck": 5000, "ducks": 50000, "plate": 3000, "meal": 50000, "web": 5000, "webs": 50000, "flock": 50000, "ant": 5000, "picnic": 10000, "cuckoo": 10000, "noon": 50000, "splash": 3000, "podium": 50000, "pouch": 5000, "leaps": 50000, "gulp": 5000, "jonas": 50000, "log": 3000, "flood": 25000, "ride": 20000, "lodge": 500, "monkey": 1000, "banana": 5000, "feast": 50000, "mole": 5000, "moles": 50000, "hole": 3000, "holes": 50000, "captive": 1000, "bell": 50000, "champagne": 50000, "deckloop": 25000, "door": 250000,
+	"deck": 20000, "bottle": 3000, "pin": 1000, "strike": 50000, "sail": 500, "gale": 50000, "duck": 5000, "ducks": 50000, "plate": 3000, "meal": 50000, "web": 5000, "webs": 50000, "flock": 50000, "puff": 1000, "croak": 50000, "ant": 5000, "picnic": 10000, "cuckoo": 10000, "noon": 50000, "splash": 3000, "podium": 50000, "pouch": 5000, "leaps": 50000, "gulp": 5000, "jonas": 50000, "log": 3000, "flood": 25000, "ride": 20000, "lodge": 500, "monkey": 1000, "banana": 5000, "feast": 50000, "mole": 5000, "moles": 50000, "hole": 3000, "holes": 50000, "captive": 1000, "bell": 50000, "champagne": 50000, "deckloop": 25000, "door": 250000,
 }
 ## La caisse bursts every few visits in a ball and opens the secret door for a while.
 const CAISSE_BURST_EVERY := 3
@@ -230,6 +230,14 @@ var web_n := 0                 # catches towards the next bonus
 var sheep := []                # bumpers that walk (spec.sheep): {p, from, to (spots), t (0 to 1 on its way), rest (seconds)}
 var sheep_at := PackedVector2Array()
 var sheep_n := 0
+var puff := false              # a bumper that swells (spec.puff)
+var puff_at := Vector2.ZERO
+var puff_lo := 2.0
+var puff_hi := 4.0
+var puff_n := 0                # hits since it was last empty
+var puff_r := 2.0              # how big it is now
+var puff_t := 0.0              # seconds until it loses a little air
+var puff_wait := 0.0           # seconds it still croaks
 var ants := false              # an ant carries the picnic away piece by piece (spec.ants)
 var ant_way := PackedVector2Array()
 var ant_len := 0.0
@@ -331,6 +339,12 @@ const WEBS := 6                # so many catches pay the bonus
 const SHEEP_R := 2.0
 const SHEEP_WALK := 0.9        # seconds from one spot to the next
 const FLOCK := 20              # so many hits pay the bonus
+const PUFFS := 5               # hits until it croaks
+const PUFF_LEAK := 25.0
+const PUFF_V := 6.0            # cm/s its edge moves
+const PUFF_MIN := 12.0         # a softer touch does not count
+const PUFF_KICK := 100.0
+const PUFF_SHOW := 1.3
 const FOOD := 5                # pieces of a picnic
 const ANTS := 5                # so many ants stopped save it
 const ANT_R := 1.3
@@ -436,6 +450,12 @@ func _init(seed_value: int = 1, board: Dictionary = {}) -> void:
 			sheep.append({"p": sheep_at[k], "from": k, "to": k, "t": 1.0, "rest": 3.0 + 2.0 * i})
 		bumper_flash.resize(maxi(bumper_flash.size(), sheep.size()))
 		bumper_flash.fill(0.0)
+	puff = table.spec.has("puff")
+	if puff:
+		puff_at = Board.v2(table.spec.puff.at)
+		puff_lo = table.spec.puff.r[0]
+		puff_hi = table.spec.puff.r[1]
+		puff_r = puff_lo
 	ants = table.spec.has("ants")
 	if ants:
 		ant_way = PackedVector2Array()
@@ -616,6 +636,8 @@ func _grid_add(lo: Vector2, hi: Vector2, which: int, i: int) -> void:
 # ---------------------------------------------------------------- game flow
 
 func start_game() -> void:
+	puff_n = 0
+	puff_wait = 0.0
 	food = FOOD
 	ant_n = 0
 	ant_go = 0
@@ -788,6 +810,8 @@ func step(input: Dictionary = {}) -> void:
 			_zip(dt / SUB)
 		if not sheep.is_empty():
 			_sheep(dt / SUB)
+		if puff:
+			_throat(dt / SUB)
 		if ants:
 			_ants(dt / SUB)
 		if clock:
@@ -1293,6 +1317,43 @@ func _sheep(real: float) -> void:
 					_event("flock", 0)
 			elif vn < 0.0:
 				b.v -= 1.5 * vn * n
+
+
+## The frog's throat (spec.puff): a bumper that grows with every hit. After PUFFS hits it croaks and lets its air out; left alone it
+## loses a hit's worth of air every PUFF_LEAK seconds.
+func _throat(real: float) -> void:
+	if puff_wait > 0.0:
+		puff_wait -= real
+		if puff_wait <= 0.0:
+			puff_n = 0
+	elif puff_n > 0:
+		puff_t -= real
+		if puff_t <= 0.0:
+			puff_n -= 1
+			puff_t = PUFF_LEAK
+	var want := lerpf(puff_lo, puff_hi, float(puff_n) / PUFFS)
+	puff_r = move_toward(puff_r, want, PUFF_V * real)
+	for b in balls:
+		if b.state != "play" or b.layer != 0:
+			continue
+		var d := b.p - puff_at
+		var reach := puff_r + Table.BALL_R
+		if d.length_squared() >= reach * reach:
+			continue
+		var n := d.normalized() if d != Vector2.ZERO else Vector2.DOWN
+		b.p = puff_at + n * reach
+		var vn := b.v.dot(n)
+		if vn > -PUFF_MIN:                       # only rests against it or is pushed by its growing
+			b.v += maxf(0.0, 12.0 - vn) * n
+			continue
+		b.v += (PUFF_KICK - vn) * n
+		if puff_wait <= 0.0:
+			puff_n += 1
+			puff_t = PUFF_LEAK
+			_event("puff", puff_n)
+			if puff_n >= PUFFS:
+				puff_wait = PUFF_SHOW
+				_event("croak", 0)
 
 
 ## The ants (spec.ants): one at a time comes down from the picnic with a piece on its back. A ball that hits it on the floor
@@ -2468,6 +2529,13 @@ func _on(kind: String, id: int, value: float) -> void:
 			add_score(SCORES.flock)
 			_count("flock")
 			say("20 MOUTONS... DODO !", _fmt(SCORES.flock), 2.0)
+		"puff":
+			add_score(SCORES.puff * id)
+			_count("puff")
+		"croak":
+			add_score(SCORES.croak)
+			_count("croak")
+			say("CROA !", _fmt(SCORES.croak), 2.0)
 		"ant":
 			add_score(SCORES.ant)
 			_count("ant")
