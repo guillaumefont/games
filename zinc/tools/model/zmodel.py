@@ -447,6 +447,8 @@ def compile_board(desc, lenient=False):
         part("duck", _duck, desc["duck"])
     if "moles" in desc:
         part("moles", _moles, desc["moles"])
+    if "whale" in desc:
+        part("whale", _whale, desc["whale"])
     if "dam" in desc:
         part("dam", _dam, desc["dam"])
     if "vine" in desc:
@@ -1189,6 +1191,15 @@ def _moles(b, k):
     b.spec["moles"] = [list(p) for p in at]
     for i, p in enumerate(at):
         b.solid("target", f"mole {i + 1}", [p], MOLE_R)
+
+
+def _whale(b, k):
+    """LA BALEINE (2027-01-01): a ball that rolls into `mouth` is swallowed and comes out of the blowhole at `hole`,
+    higher up the table, thrown with `kick`. The whale's body is an ordinary block with a notch for the mouth."""
+    m, h = cell(k["mouth"]), cell(k["hole"])
+    b.must(h[1] - m[1] >= 6.0, "Whale", f"the ball comes out {h[1] - m[1]:.1f} cm further up (at least 6)")
+    b.must(k["kick"][1] >= 120.0, "Whale", "blown up the table")
+    b.spec["whale"] = {"mouth": list(m), "hole": list(h), "kick": [float(v) for v in k["kick"]]}
 
 
 def _dam(b, k):

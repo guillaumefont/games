@@ -66,7 +66,7 @@ const SCORES := {
 	"bumper": 1000, "sling": 110, "lane": 500, "lane_lit": 5000, "spin": 100, "standup": 1500,
 	"drop": 2500, "bank": 25000, "ramp": 10000, "orbit": 5000, "inlane": 500, "outlane": 5000,
 	"scoop": 5000, "skill": 50000, "jackpot": 100000, "burst": 100000, "blast": 50000, "cellar": 150000, "stage": 75000, "loop": 15000, "disc": 1000, "cuplane": 5000, "tournee": 500000,
-	"deck": 20000, "bottle": 3000, "pin": 1000, "strike": 50000, "sail": 500, "gale": 50000, "duck": 5000, "ducks": 50000, "plate": 3000, "meal": 50000, "web": 5000, "webs": 50000, "log": 3000, "flood": 25000, "ride": 20000, "lodge": 500, "monkey": 1000, "banana": 5000, "feast": 50000, "mole": 5000, "moles": 50000, "hole": 3000, "holes": 50000, "captive": 1000, "bell": 50000, "champagne": 50000, "deckloop": 25000, "door": 250000,
+	"deck": 20000, "bottle": 3000, "pin": 1000, "strike": 50000, "sail": 500, "gale": 50000, "duck": 5000, "ducks": 50000, "plate": 3000, "meal": 50000, "web": 5000, "webs": 50000, "gulp": 5000, "jonas": 50000, "log": 3000, "flood": 25000, "ride": 20000, "lodge": 500, "monkey": 1000, "banana": 5000, "feast": 50000, "mole": 5000, "moles": 50000, "hole": 3000, "holes": 50000, "captive": 1000, "bell": 50000, "champagne": 50000, "deckloop": 25000, "door": 250000,
 }
 ## La caisse bursts every few visits in a ball and opens the secret door for a while.
 const CAISSE_BURST_EVERY := 3
@@ -227,6 +227,13 @@ var web_p := Vector2.ZERO      # where
 var web_t := 0.0               # since when
 var web_free := {}             # ball id -> seconds it can't be caught again
 var web_n := 0                 # catches towards the next bonus
+var whale := false             # a whale that swallows balls and blows them out (spec.whale)
+var whale_mouth := Vector2.ZERO
+var whale_hole := Vector2.ZERO
+var whale_kick := Vector2.ZERO
+var whale_ball: Ball = null    # in its belly
+var whale_t := 0.0             # for so long; after the throw, how long the spout still shows (negative)
+var whale_n := 0
 var dam := false               # a dam of logs and the stream below it (spec.dam)
 var dam_a := Vector2.ZERO
 var dam_b := Vector2.ZERO
@@ -283,6 +290,9 @@ const WEB_CATCH := 70.0        # a ball slower than this sticks
 const WEB_HOLD := 1.3          # seconds until the spider has reached it and throws it
 const WEB_THROW := 230.0
 const WEBS := 6                # so many catches pay the bonus
+const GULP := 1.1              # seconds in the whale's belly
+const SPOUT := 0.9             # seconds the fountain shows after the ball is out
+const JONAS := 3               # so many swallowed balls pay the bonus
 const LOGS := 3
 const LOG_R := 0.7
 const LODGE_R := 2.1
@@ -353,6 +363,11 @@ func _init(seed_value: int = 1, board: Dictionary = {}) -> void:
 	pin_flash.fill(0.0)
 	holes.resize(table.spec.get("holes", []).size())
 	holes.fill(false)
+	whale = table.spec.has("whale")
+	if whale:
+		whale_mouth = Board.v2(table.spec.whale.mouth)
+		whale_hole = Board.v2(table.spec.whale.hole)
+		whale_kick = Board.v2(table.spec.whale.kick)
 	dam = table.spec.has("dam")
 	if dam:
 		dam_a = Board.v2(table.spec.dam.a)
@@ -669,6 +684,8 @@ func step(input: Dictionary = {}) -> void:
 			_mill(h)
 		if zip_time > 0.0:
 			_zip(dt / SUB)
+		if whale:
+			_whale(dt / SUB)
 		if dam:
 			_dam(h, dt / SUB)
 		if vine:
@@ -1121,6 +1138,33 @@ func _zip(h: float) -> void:
 	zip_shut = move_toward(zip_shut, 1.0 if zip_t > 0.0 else 0.0, h / ZIP_MOVE)
 	for i in 2:
 		flippers[i].pivot = _zip_home[i] + Vector2(ZIP_SHIFT * zip_shut * (1.0 if i == 0 else -1.0), 0.0)
+
+
+## The whale (spec.whale): it swallows a ball that gets into its mouth, one at a time, and blows it out of its
+## blowhole GULP seconds later, never twice the same way. Every JONAS balls pay a bonus.
+func _whale(real: float) -> void:
+	if whale_ball != null:
+		if whale_ball not in balls or whale_ball.state != "play":
+			whale_ball = null
+			whale_t = 0.0
+			return
+		whale_ball.p = whale_mouth
+		whale_ball.v = Vector2.ZERO
+		whale_t += real
+		if whale_t >= GULP:
+			whale_ball.p = whale_hole
+			whale_ball.v = whale_kick.rotated(rng.randf_range(-0.22, 0.22)) * rng.randf_range(0.88, 1.1)
+			whale_ball = null
+			whale_t = -SPOUT
+			_event("spout", 0)
+		return
+	whale_t = minf(0.0, whale_t + real)
+	for b in balls:
+		if b.state == "play" and b.layer == 0 and b.p.distance_to(whale_mouth) < 1.1:
+			whale_ball = b
+			whale_t = 0.0
+			_event("gulp", 0)
+			return
 
 
 ## The dam (spec.dam): three hits take its logs away, then the water runs for FLOW seconds and carries slow balls
@@ -2039,6 +2083,16 @@ func _on(kind: String, id: int, value: float) -> void:
 				_count("meal")
 				say("BON APPÉTIT", _fmt(SCORES.meal), 2.0)
 				_event("meal", 0)
+		"gulp":
+			add_score(SCORES.gulp)
+			_count("gulp")
+			whale_n += 1
+			if whale_n >= JONAS:
+				whale_n = 0
+				add_score(SCORES.jonas)
+				_count("jonas")
+				say("JONAS !", _fmt(SCORES.jonas), 2.0)
+				_event("jonas", 0)
 		"log":
 			add_score(SCORES.log)
 			_count("log")
