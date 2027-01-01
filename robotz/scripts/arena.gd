@@ -7,7 +7,7 @@ const STREAKS := 24
 const FLASH := {"fusil": 0.28, "pistolet": 0.22, "minigun": 0.22, "mitraillette": 0.24, "roquettes": 0.5, "canon": 0.8}
 const LASER := Color(0.35, 0.95, 1.0)
 const LEAD := Color(0.66, 0.65, 0.66)   # Guillaume wants shots in their real colour: grey bullets, grey rockets
-const SKY := Color("1b2745")
+const HAZE := Color("bfe2f2")
 const SMOKE := Color(0.25, 0.27, 0.32)
 
 var cam: Camera3D
@@ -19,9 +19,7 @@ var spin := 0.4              # workshop: angle of the robot, dragged by the play
 var _shots := {}
 var _old_paint := []
 var _debris := []
-var _marker: MeshInstance3D
-var _aim_line: MeshInstance3D
-var aiming := false          # the player holds the aim stick
+var yaw := PI                # way the camera looks, given by the joysticks
 var watch := 0               # team mate to look at once the player is out
 var _fx: Node3D
 var _stand: Node3D
@@ -34,11 +32,12 @@ var _next_streak := 0
 var _streak_mesh: CylinderMesh
 var _beams := {}             # held beams: "robot/weapon" -> [glow, core]
 var _smoke_t := 0.0
-var _crowd := []
-var _cheer := 0.0            # the crowd jumps
 var _wreck := []             # destroyed robots with parts still to blow up, last ones first
 var _over := 0.0
-var _ahead := Vector2.ZERO
+var _cut := true             # the next view does not glide from the last one
+var _sky: MeshInstance3D
+var _side := INF             # from which side the winner is shown, INF before it is chosen
+var _near := 1.0             # the camera comes closer when a wall stands behind the robot
 var _puffs := []
 var _next_puff := 0
 
@@ -46,21 +45,21 @@ var _next_puff := 0
 func _ready() -> void:
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
-	env.background_color = SKY
+	env.background_color = HAZE
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color("c3d2ea")
+	env.ambient_light_color = Color("bcd3ee")
 	env.ambient_light_energy = 0.62
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
 	env.fog_enabled = true
-	env.fog_light_color = SKY
-	env.fog_density = 0.006
+	env.fog_light_color = HAZE
+	env.fog_density = 0.0022
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
 	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-52, 38, 0)
-	sun.light_color = Color(1, 0.95, 0.88)
-	sun.light_energy = 0.68
+	sun.rotation_degrees = Vector3(-50, 38, 0)
+	sun.light_color = Color(1, 0.94, 0.84)
+	sun.light_energy = 1.0
 	sun.shadow_enabled = true
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	sun.directional_shadow_max_distance = 55.0
@@ -68,27 +67,13 @@ func _ready() -> void:
 	add_child(sun)
 	cam = Camera3D.new()
 	cam.fov = 42
+	cam.far = 900.0
 	add_child(cam)
 	_ground()
 	_fx = Node3D.new()
 	add_child(_fx)
 	_make_puffs()
 	_make_streaks()
-	_marker = MeshInstance3D.new()
-	var q := QuadMesh.new()
-	q.size = Vector2(1.9, 1.9)
-	var m := StandardMaterial3D.new()
-	m.albedo_texture = _reticle()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
-	m.no_depth_test = true
-	q.material = m
-	_marker.mesh = q
-	_marker.visible = false
-	_marker.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(_marker)
-	_make_aim_line()
 	_rocket_paint = StandardMaterial3D.new()
 	_rocket_paint.albedo_color = Color(0.56, 0.58, 0.61)
 	_rocket_paint.roughness = 0.5
@@ -113,244 +98,59 @@ static func _flat(c: Color) -> StandardMaterial3D:
 	return m
 
 
-static func _reticle() -> Texture2D:
-	var img := Image.create(96, 96, true, Image.FORMAT_RGBA8)
-	for y in 96:
-		for x in 96:
-			var p := Vector2(x - 47.5, y - 47.5)
-			var d := p.length()
-			var a := clampf(2.8 - absf(d - 36.0), 0.0, 1.0)
-			if absf(p.x) > 14 and absf(p.y) > 14:
-				a = 0.0
-			a = maxf(a, clampf(5.0 - d, 0.0, 1.0))
-			var edge := clampf(5.5 - absf(d - 36.0), 0.0, 1.0) if absf(p.x) <= 17 or absf(p.y) <= 17 else 0.0
-			edge = maxf(edge, clampf(8.0 - d, 0.0, 1.0))
-			img.set_pixel(x, y, Color(Ui.NAVY.lerp(Color.WHITE, a), maxf(a, edge * 0.85)))
-	img.generate_mipmaps()
-	return ImageTexture.create_from_image(img)
-
-
-func _slab(r: float, h: float, y: float, c: Color, seg := 48) -> MeshInstance3D:
-	var n := MeshInstance3D.new()
-	var m := CylinderMesh.new()
-	m.top_radius = r
-	m.bottom_radius = r
-	m.height = h
-	m.radial_segments = seg
-	m.rings = 1
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = c
-	mat.roughness = 0.85
-	m.material = mat
-	n.mesh = m
-	n.position.y = y - h / 2
-	add_child(n)
-	return n
-
-
-func _ring(r: float, w: float, y: float, c: Color) -> void:
-	var n := MeshInstance3D.new()
-	var m := TorusMesh.new()
-	m.inner_radius = r - w
-	m.outer_radius = r + w
-	m.rings = 64
-	m.ring_segments = 4
-	m.material = _flat(c)
-	n.mesh = m
-	n.scale.y = 0.15
-	n.position.y = y
-	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(n)
-
-
+## The platform in the sky: models/arena.glb (tools/models/arena.py) inside a painted dome.
 func _ground() -> void:
-	_slab(110, 1, -1.2, Color("1c2844"), 32)
-	_slab(Sim.ARENA + 1.6, 1.4, -0.02, Color("2b3956"))
-	_floor()
-	_stands()
-	# greyer than the robots, which must be the brightest things on the floor
+	var s: Node3D = preload("res://models/arena.glb").instantiate()
+	var floor_ := RobotView.paint()
+	floor_.albedo_texture = preload("res://textures/tole.png")
+	floor_.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	floor_.roughness = 0.75
 	var shared := RobotView.paint()
-	shared.albedo_color = Color(0.6, 0.67, 0.8)
-	var at := []
-	for p in Sim.PILLARS:
-		at.append(Transform3D(Basis.IDENTITY, Vector3(p.x, 0, p.y)))
-	_many("pilier", at, shared)
-	at = []
-	var count := roundi(30.0 * (Sim.ARENA + 0.75) / 14.75)
-	for i in count:
-		var a := TAU * i / count
-		# the walls in front of the camera would hide the robots
-		var b := Basis(Vector3.UP, a + PI).scaled_local(Vector3(1, 0.45 if cos(a) > 0.35 else 1.0, 1))
-		at.append(Transform3D(b, Vector3(sin(a), 0, cos(a)) * (Sim.ARENA + 0.75)))
-	_many("mur", at, shared)
+	shared.roughness = 0.6
+	RobotView.mesh("roue")    # makes the shared materials
+	for n: MeshInstance3D in s.find_children("*", "MeshInstance3D", true, false):
+		for i in n.mesh.get_surface_count():
+			var name_ := n.mesh.surface_get_material(i).resource_name
+			n.set_surface_override_material(i, RobotView._glow if name_ == "glow" else floor_ if name_ == "floor" else shared)
+		if not String(n.name).begins_with("abris"):
+			n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(s)
+	_make_sky()
 	_stand = Node3D.new()
 	add_child(_stand)
 
 
-## The same model in many places, in one mesh. Not a MultiMesh: see Jet.
-func _many(id: String, at: Array, paint: StandardMaterial3D) -> void:
-	var one := RobotView.piece(id, self, Vector3.ZERO, paint)
-	var mesh: ArrayMesh = null
-	for i in one.mesh.get_surface_count():
-		var st := SurfaceTool.new()
-		for t in at:
-			st.append_from(one.mesh, i, t)
-		st.set_material(one.get_surface_override_material(i))
-		mesh = st.commit(mesh)
-	one.free()
-	var n := MeshInstance3D.new()
-	n.mesh = mesh
-	add_child(n)
-
-
-## A flat ring of floor whose texture goes round it `turns` times.
-func _floor_ring(r0: float, r1: float, turns: int, tex: Texture2D, high := 1.0) -> void:
+## The dome goes with the camera. textures/ciel.jpg covers from 70 degrees up to 50 down (tools/sky.py).
+func _make_sky() -> void:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var seg := 128
+	var seg := 48
+	var rows := [[90.0, 0.0]]
+	for i in 13:
+		rows.append([70.0 - i * 10.0, i / 12.0])
+	rows.append([-90.0, 1.0])
 	for i in seg:
-		for q in [[r0, 0], [r1, 0], [r0, 1], [r0, 1], [r1, 0], [r1, 1]]:
-			var k: float = float(i + q[1]) / seg
-			st.set_normal(Vector3.UP)
-			st.set_uv(Vector2(k * turns, 0.0 if q[0] == r0 else high))
-			st.add_vertex(Vector3(sin(TAU * k), 0, cos(TAU * k)) * q[0])
-	var m := StandardMaterial3D.new()
-	m.albedo_texture = tex
-	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+		for k in rows.size() - 1:
+			for q in [[0, 0], [1, 0], [0, 1], [0, 1], [1, 0], [1, 1]]:
+				var a: float = TAU * (i + q[0]) / seg
+				var up := deg_to_rad(rows[k + q[1]][0])
+				st.set_uv(Vector2(float(i + q[0]) / seg, clampf(rows[k + q[1]][1], 0.001, 0.999)))
+				st.add_vertex(Vector3(sin(a) * cos(up), sin(up), cos(a) * cos(up)) * 600.0)
+	var m := _flat(Color.WHITE)
+	m.albedo_texture = preload("res://textures/ciel.jpg")
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED
-	m.roughness = 0.9
+	m.disable_fog = true
 	st.set_material(m)
-	var n := MeshInstance3D.new()
-	n.mesh = st.commit()
-	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(n)
-
-
-## The floor: a middle disc, rings of plates and a hazard band along the wall. textures/sol.png is one quarter of it (tools/floor.py), mirrored on the other three.
-func _floor() -> void:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var plates := preload("res://textures/plaques.png")
-	_floor_ring(13.8, 19.3, 9, plates, 0.5)
-	_floor_ring(19.3, 24.8, 12, plates, 0.5)
-	_floor_ring(24.8, 30.3, 15, plates, 0.5)
-	_floor_ring(30.3, Sim.ARENA - 0.75, 18, plates, 0.5)
-	_floor_ring(Sim.ARENA - 0.75, Sim.ARENA + 0.4, 200, preload("res://textures/bande.png"))
-	_ring(24.8, 0.07, 0.02, Color("28d6ee"))
-	var r := 14.4       # half the side of the texture, in metres
-	var seg := 64
-	for i in seg:
-		for a in [-1.0, TAU * i / seg, TAU * (i + 1) / seg]:
-			var v := Vector3.ZERO if a < 0.0 else Vector3(sin(a), 0, cos(a)) * 13.8
-			st.set_normal(Vector3.UP)
-			st.set_uv(Vector2(absf(v.x), absf(v.z)) / r)
-			st.add_vertex(v)
-	var m := StandardMaterial3D.new()
-	m.albedo_texture = preload("res://textures/sol.png")
-	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-	m.texture_repeat = false
-	m.cull_mode = BaseMaterial3D.CULL_DISABLED
-	m.roughness = 0.9
-	st.set_material(m)
-	var n := MeshInstance3D.new()
-	n.mesh = st.commit()
-	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(n)
-
-
-## Tiers around the arena, with a crowd that jumps when something breaks, and light masts.
-func _stands() -> void:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	st.set_smooth_group(-1)
-	var tiers := 5
-	var edge := Sim.ARENA + 3.0
-	var line := [Vector2(edge, -1.0), Vector2(edge, 0.9)]
-	for t in tiers:
-		var y := 0.9 + t * 0.85
-		line.append(Vector2(edge + 1.5 + t * 1.5, y))
-		line.append(Vector2(edge + 1.5 + t * 1.5, y + 0.85))
-	var seg := 72
-	for i in seg:
-		var a := Basis(Vector3.UP, TAU * i / seg)
-		var b := Basis(Vector3.UP, TAU * (i + 1) / seg)
-		for k in line.size() - 1:
-			var p := Vector3(0, line[k].y, line[k].x)
-			var q := Vector3(0, line[k + 1].y, line[k + 1].x)
-			for v in [a * p, a * q, b * p, b * p, a * q, b * q]:
-				st.add_vertex(v)
-	st.generate_normals()
-	var m := StandardMaterial3D.new()
-	m.albedo_color = Color("34446a")
-	m.cull_mode = BaseMaterial3D.CULL_DISABLED
-	m.roughness = 0.95
-	st.set_material(m)
-	var n := MeshInstance3D.new()
-	n.mesh = st.commit()
-	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(n)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 5
-	var tints := [Color("e8edf6"), Color("ff7a30"), Color("4a6fb0"), Color("9fb2cd"), Color("2fd3ea"), Color("5b6a88")]
-	# one spectator: shoulders and a head
-	var man := []
-	for part in [[Vector3(0.62, 0.6, 0.42), 0.3], [Vector3(0.34, 0.34, 0.34), 0.8]]:
-		var bx := BoxMesh.new()
-		bx.size = part[0]
-		man.append([bx.get_mesh_arrays(), Vector3(0, part[1], 0)])
-	var bm := StandardMaterial3D.new()
-	bm.vertex_color_use_as_albedo = true
-	bm.vertex_color_is_srgb = true
-	bm.roughness = 1.0
-	var seats := []
-	for t in tiers:
-		var r := edge + 0.8 + t * 1.5
-		var n_ := int(TAU * r / 1.15)
-		for i in n_:
-			if rng.randf() < 0.66:
-				var a := TAU * i / n_ + rng.randf_range(-0.008, 0.008)
-				seats.append(Transform3D(Basis(Vector3.UP, a), Vector3(sin(a) * r, 0.9 + t * 0.85, cos(a) * r)))
-	for g in 3:
-		var tool := SurfaceTool.new()
-		tool.begin(Mesh.PRIMITIVE_TRIANGLES)
-		tool.set_material(bm)
-		for i in range(g, seats.size(), 3):
-			tool.set_color(tints[rng.randi() % tints.size()].darkened(rng.randf_range(0.15, 0.5)))
-			for part in man:
-				var from: Array = part[0]
-				for v in from[Mesh.ARRAY_INDEX]:
-					tool.set_normal(seats[i].basis * from[Mesh.ARRAY_NORMAL][v])
-					tool.add_vertex(seats[i] * (from[Mesh.ARRAY_VERTEX][v] + part[1]))
-		var mi := MeshInstance3D.new()
-		mi.mesh = tool.commit()
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(mi)
-		_crowd.append(mi)
-	var lamp := _flat(Color(1.0, 0.97, 0.88))
-	var pole := StandardMaterial3D.new()
-	pole.albedo_color = Color("22304f")
-	for i in 10:
-		var a := TAU * (i + 0.5) / 10.0
-		var mast := Node3D.new()
-		mast.position = Vector3(sin(a), 0, cos(a)) * (Sim.ARENA + 12.0)
-		mast.rotation.y = a + PI
-		add_child(mast)
-		for part in [[Vector3(0.5, 12, 0.5), Vector3(0, 5, 0), pole], [Vector3(4.4, 1.9, 0.4), Vector3(0, 11.5, 0), pole],
-				[Vector3(1.1, 0.6, 0.1), Vector3(-1.35, 11.95, 0.25), lamp], [Vector3(1.1, 0.6, 0.1), Vector3(0, 11.95, 0.25), lamp], [Vector3(1.1, 0.6, 0.1), Vector3(1.35, 11.95, 0.25), lamp],
-				[Vector3(1.1, 0.6, 0.1), Vector3(-1.35, 11.1, 0.25), lamp], [Vector3(1.1, 0.6, 0.1), Vector3(0, 11.1, 0.25), lamp], [Vector3(1.1, 0.6, 0.1), Vector3(1.35, 11.1, 0.25), lamp]]:
-			var bx := BoxMesh.new()
-			bx.size = part[0]
-			bx.material = part[2]
-			var mn := MeshInstance3D.new()
-			mn.mesh = bx
-			mn.position = part[1]
-			mn.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			mast.add_child(mn)
+	_sky = MeshInstance3D.new()
+	_sky.mesh = st.commit()
+	_sky.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_sky)
 
 
 # ---------------------------------------------------------------- workshop
 
 func show_robot(b: Dictionary, dropped := []) -> void:
+	_cut = _cut or in_fight
 	in_fight = false
 	sim = null
 	_clear()
@@ -385,8 +185,6 @@ func _clear() -> void:
 			n.hide()
 	_shots.clear()
 	_debris.clear()
-	_marker.visible = false
-	_aim_line.visible = false
 
 
 # ---------------------------------------------------------------- fight
@@ -396,7 +194,10 @@ func start(s: Sim) -> void:
 	sim = s
 	in_fight = true
 	_over = 0.0
-	_ahead = Vector2.ZERO
+	_cut = true
+	_near = 1.0
+	_side = INF
+	yaw = PI
 	watch = 0
 	_wreck.clear()
 	for r in s.robots:
@@ -404,7 +205,7 @@ func start(s: Sim) -> void:
 		add_child(v)
 		v.setup(r.build)
 		# the opponents' plates are red, the team mates' blue
-		v.armour = Color.WHITE if r.id == 0 else Color(0.55, 0.78, 1.0) if r.team == 0 else Color(0.86, 0.45, 0.4)
+		v.armour = Color.WHITE if r.id == 0 else Color(0.5, 0.72, 1.0) if r.team == 0 else Color(0.95, 0.34, 0.27)
 		v.ring(Color("22e6ff") if r.id == 0 else Color("3f8cff") if r.team == 0 else Color("ff4a2a"))
 		views.append(v)
 		v.follow(r, s, 0.001)
@@ -450,10 +251,7 @@ func play(events: Array) -> void:
 				else:
 					_puff(e.pos, 0.2, Color(0.8, 0.85, 0.9), 0.15)
 			"mort":
-				_cheer = maxf(_cheer, 1.6)
 				_blow_up(e.robot)
-			"fin":
-				_cheer = 3.0
 
 
 func _break(who: int, i: int) -> void:
@@ -583,7 +381,7 @@ func _hold_beams(smoke: bool) -> void:
 			for n in _beams[key]:
 				n.visible = on
 			if on:
-				var from: Vector3 = views[i].weapons[wi].node.global_transform * Vector3(0, 0.55, 1.3)
+				var from: Vector3 = views[i].weapons[wi].node.global_transform * Vector3(0, 0.55, 1.3) * RobotView.GUN[sim.robots[i].build.corps]
 				var beat := 1.0 + 0.18 * sin(sim.time * 60.0)
 				_stretch(_beams[key][0], from, w.end, 0.3 * beat)
 				_stretch(_beams[key][1], from, w.end, 0.14)
@@ -608,10 +406,6 @@ func _quake(at: Vector3, k: float) -> void:
 
 func _process(dt: float) -> void:
 	shake = maxf(0.0, shake - dt * 1.2)
-	_cheer = maxf(0.0, _cheer - dt)
-	for i in _crowd.size():
-		var beat := Time.get_ticks_msec() * (0.0105 + 0.001 * i) + i * 2.1
-		_crowd[i].position.y = absf(sin(beat)) * (0.06 + 0.5 * minf(1.0, _cheer))
 	if in_fight and sim:
 		_fight(dt)
 	elif views.size() > 0:
@@ -688,28 +482,16 @@ func _fight(dt: float) -> void:
 		for r in sim.robots:
 			if not r.out and r.life() < 0.35 and fmod(sim.time, 0.3) < 0.08:
 				_puff(r.heart() + Vector3(0, 0.8, 0), 0.4, Color(SMOKE, 0.5), 0.9)
-	_marker.visible = false
-	_aim_line.visible = false
+
+
+## Where the reticle goes: [point, true when a weapon can hit an opponent from here].
+func target() -> Array:
 	var me := sim.robots[0]
-	if sim.over or me.out:
-		return
-	var reach := 0.0
-	for i in me.weapons.size():
-		var w := me.weapons[i]
-		if (me.fire and not me.chosen >> i & 1):
-			continue
-		reach = maxf(reach, Parts.spec(w.type).portee)
-		if w.foe >= 0 and not _marker.visible:
-			_marker.visible = true
-			var e := sim.robots[w.foe]
-			_marker.position = e.heart()
-			_marker.scale = Vector3.ONE * (1.0 + 0.08 * sin(sim.time * 12.0))
-	if aiming and reach > 0.0:
-		_aim_line.visible = true
-		_aim_line.position = Vector3(me.pos.x, 0.06, me.pos.y)
-		_aim_line.rotation.y = me.torso
-		_aim_line.scale = Vector3(1, 1, me.r + reach)
-		_aim_line.material_override.albedo_color = Color("ff6a1f") if me.fire else Color("22e6ff")
+	for w in me.weapons:
+		if w.foe >= 0:
+			return [sim.robots[w.foe].heart(), true]
+	var f := Sim.dir(yaw)
+	return [Vector3(me.pos.x + f.x * 17.0, 2.0, me.pos.y + f.y * 17.0), false]
 
 
 ## Who the camera follows: the player's robot, then a team mate still up once it is destroyed.
@@ -724,35 +506,40 @@ func watched() -> int:
 	return mates[watch % mates.size()].id if not mates.is_empty() else 0
 
 
-## The way the player aims, on the ground: a strip that fades out at the end of the reach.
-func _make_aim_line() -> void:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for q in [[-0.09, 0.0, 0.0], [0.09, 0.0, 0.0], [-0.22, 1.0, 0.7], [-0.22, 1.0, 0.7], [0.09, 0.0, 0.0], [0.22, 1.0, 0.7]]:
-		st.set_color(Color(1, 1, 1, 0.55 - q[2] * 0.55))
-		st.add_vertex(Vector3(q[0], 0, q[1]))
-	_aim_line = MeshInstance3D.new()
-	_aim_line.mesh = st.commit()
-	var m := _flat(Color.WHITE)
-	m.vertex_color_use_as_albedo = true
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.cull_mode = BaseMaterial3D.CULL_DISABLED
-	_aim_line.material_override = m
-	_aim_line.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_aim_line.visible = false
-	add_child(_aim_line)
+## Where the last view of the winner is taken from: 9.5 m away, from its face or the nearest side without a wall between,
+## over the walls when there is none.
+func _clear_view(r: Sim.Robot) -> Vector3:
+	var face := r.torso - 0.35
+	if _side == INF:
+		_side = 0.0
+		for k in [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6]:
+			if range(4).all(func(q): return not Sim.blocked(r.pos, r.pos + Sim.dir(face + k * 0.5 + q * 0.25) * 9.5, 0.6)):
+				_side = k * 0.5
+				break
+	var p := r.pos + Sim.dir(face + _side + 0.3 * (_over - 0.9)) * 9.5
+	return Vector3(p.x, 10.5 if Sim.blocked(r.pos, p, 0.3) else 4.4, p.y)
 
 
-## Where the last view of the winner is taken from: 9.5 m away, or nearer the middle when that is outside
-## the arena, and above a pillar rather than in it.
-func _clear_view(at: Vector2, turn: float) -> Vector3:
-	var p := at + Vector2(sin(turn), cos(turn)) * 9.5
-	p = p.limit_length(Sim.ARENA - 1.0)
-	var up := 5.0
-	for q in Sim.PILLARS:
-		var c := Geometry2D.get_closest_point_to_segment(q, at, p)
-		up = maxf(up, lerpf(8.0, 5.0, clampf(c.distance_to(q) - Sim.PILLAR_R, 0.0, 1.5) / 1.5))
-	return Vector3(p.x, up, p.y)
+## Behind the robot and over its head, closer when a wall stands there. Puts the camera at once: the view must
+## turn with the thumb.
+func _behind(r: Sim.Robot, dt: float) -> void:
+	var f := Sim.dir(yaw)
+	var high := r.top + 3.1
+	var back := 5.0 + r.top * 0.5
+	var free := 1.0
+	var to := r.pos - f * (back + 0.5)
+	for i in Sim.walls.size():
+		var t := Sim.enters(r.pos, to, Sim.walls[i].grow(0.35))
+		if t < free and float(Sim.HALF[i % Sim.HALF.size()][4]) + 0.3 > lerpf(r.top, high, t):
+			free = t
+	_near = minf(_near, free) if free < _near else move_toward(_near, free, dt * 1.5)
+	back *= maxf(_near, 0.25)
+	high += (1.0 - _near) * 1.6
+	_from = Vector3(r.pos.x - f.x * back, high, r.pos.y - f.y * back)
+	_look = Vector3(r.pos.x + f.x * 14.0, 2.4, r.pos.y + f.y * 14.0)
+	for i in views.size():
+		if i != r.id and not sim.robots[i].out:
+			views[i].visible = Vector2(_from.x, _from.z).distance_to(sim.robots[i].pos) > sim.robots[i].r + 1.3
 
 
 func _camera(dt: float) -> void:
@@ -760,25 +547,24 @@ func _camera(dt: float) -> void:
 	var aspect := size.x / size.y
 	var look: Vector3
 	var from: Vector3
+	var speed := 5.0
+	cam.fov = 42.0
 	if in_fight and sim:
 		var r := sim.robots[watched()]
-		# looks ahead, where the robot aims or shoots
-		var ahead := r.aim.limit_length(1.0) * 4.5 if r.aim.length() > 0.1 else r.vel * 0.5
-		_ahead = _ahead.lerp(ahead, 1.0 - exp(-dt * 2.5))
-		var mid := r.pos + _ahead
-		var dist := 28.0
-		# a little above the middle, so the far robot stays below the health bars
+		cam.fov = 58.0
 		if sim.over and _over > 0.9 and sim.winner >= 0:
-			# comes closer to the winner and turns round it
-			var w := r
-			var turn := w.torso - 0.35 + 0.3 * (_over - 0.9)   # its face first
-			_look = _look.lerp(Vector3(w.pos.x, 2.0, w.pos.y), 1.0 - exp(-dt * 3.0))
-			_from = _from.lerp(_clear_view(w.pos, turn), 1.0 - exp(-dt * 3.0))
-			cam.position = _from
-			cam.look_at(_look)
-			return
-		look = Vector3(mid.x, 1.2, mid.y + dist * 0.02)
-		from = look + Vector3(0, 0.8, 0.62).normalized() * dist
+			# comes round to the face of the winner
+			look = Vector3(r.pos.x, 2.0, r.pos.y)
+			from = _clear_view(r)
+			speed = 3.0
+			for v in views:
+				v.visible = true
+		else:
+			if r.id != 0:
+				yaw = lerp_angle(yaw, r.torso, 1.0 - exp(-dt * 3.0))
+			_behind(r, dt)
+			look = _look
+			from = _from
 	else:
 		# the robot stands in the free space left of the panel
 		var h := 2.6
@@ -790,9 +576,11 @@ func _camera(dt: float) -> void:
 		var shift := half * (580.0 / size.x)
 		look = Vector3(shift, h - 0.55, 0)
 		from = Vector3(shift, h + 2.2, dist)
-	var k := 1.0 - exp(-dt * 5.0)
+	var k := 1.0 if _cut else 1.0 - exp(-dt * speed)
+	_cut = false
 	_look = _look.lerp(look, k)
 	_from = _from.lerp(from, k)
-	var j := Vector3(sin(Time.get_ticks_msec() * 0.09), cos(Time.get_ticks_msec() * 0.11), 0) * shake * 0.5
+	var j := Vector3(sin(Time.get_ticks_msec() * 0.09), cos(Time.get_ticks_msec() * 0.11), 0) * shake * 0.35
 	cam.position = _from + j
 	cam.look_at(_look + j)
+	_sky.position = cam.position

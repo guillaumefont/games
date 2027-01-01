@@ -3,8 +3,8 @@ extends Node
 ## Plays the short sounds, and the loops while a weapon works.
 
 const NAMES := ["fusil", "pistolet", "taser", "pilon", "mitraillette", "roquettes", "canon", "rail", "rayon", "explosion", "touche", "casse",
-	"chute", "clic", "pose", "construit", "non", "bip", "depart", "gagne", "perdu", "clameur"]
-const LOOPS := {"scie": -14.0, "flammes": -14.0, "minigun": -12.0, "mega": -13.0, "foule": -20.0}
+	"chute", "clic", "pose", "construit", "non", "bip", "depart", "gagne", "perdu"]
+const LOOPS := {"scie": -14.0, "flammes": -14.0, "minigun": -12.0, "mega": -13.0}
 static var muted := false
 var _streams := {}
 var _pool: Array[AudioStreamPlayer] = []

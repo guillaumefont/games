@@ -96,12 +96,3 @@ save('depart', room(dec(np.sin(2 * np.pi * 1320 * T(.5)) + .4 * np.sin(2 * np.pi
 brass = lambda f, d: dec(band(saw(2 * np.pi * f * T(d)) + saw(2 * np.pi * f * 1.006 * T(d)), 80, 3200) + .4 * np.sin(np.pi * f * T(d)), d * .45, .012)
 save('gagne', room(mix(1.7, *[(a, .5, brass(f, d)) for a, d, fs in ((0, .22, (392, 494)), (.15, .22, (494, 587)), (.3, 1.3, (392, 494, 587, 784))) for f in fs]), .5, .3), .55)
 save('perdu', room(mix(1.6, *[(a, .5, brass(f, d)) for a, d, fs in ((0, .4, (330, 392)), (.28, .4, (294, 349)), (.56, 1., (220, 262, 330))) for f in fs]), .5, .3), .5)
-# ---- crowd: many voices as filtered noise that swells
-def crowd(d, k):
-    y = np.zeros(int(R * d)); t = T(d)
-    for i in range(k):
-        f = rng.uniform(220, 900); x = band(rng.standard_normal(len(y)), f, f * 1.5, .5); x /= np.std(x)
-        y += x * (.55 + .45 * np.sin(2 * np.pi * rng.uniform(.3, 1.7) * t + rng.uniform(0, 6.28))) ** 2
-    return y
-save('foule', loop(crowd(3.2, 14), 9600), .5)
-t = T(1.8); save('clameur', room(crowd(1.8, 18) * np.minimum(1, t / .18) * np.exp(-np.maximum(0, t - .5) / .4), .5, .3), .7)

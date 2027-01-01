@@ -4,8 +4,10 @@ extends Node3D
 ## follow() moves it from the state of the simulation.
 
 const LIB := preload("res://models/parts.glb")
-const HIP := Vector3(0.8, -0.3, 0.0)
-const KNEE := Vector3(0.9, -1.08, 0.1)
+const HIP := Vector3(0.84, -0.32, 0.0)
+const KNEE := Vector3(0.98, -0.98, 0.46)
+## Weapons are drawn bigger on bigger bodies.
+const GUN := {"petit": 1.0, "moyen": 1.15, "grand": 1.35}
 
 ## How far a weapon jumps back when it fires, and how fast it returns.
 const KICK := {"fusil": [0.14, 7.0], "pistolet": [0.12, 6.0], "taser": [0.05, 5.0], "scie": [0.0, 5.0], "pilon": [0.0, 2.6],
@@ -24,7 +26,7 @@ var weapons := []        # same order as Sim.Robot.weapons: {"node", "type", "bl
 var bottom: Node3D
 var torso: Node3D
 var _legs := []
-var _arms := [null, null]       # the forearms, they shoot forward to punch
+var _arms := [null, null]       # the forearms
 var _phase := 0.0
 var _height := 1.0
 var _hit := 0.0
@@ -101,7 +103,7 @@ func setup(b: Dictionary) -> void:
 	if not own_paint:
 		# ten robots in a fight: what hides under the body or against it does without a shadow, phones draw much less
 		for n in find_children("*", "MeshInstance3D", true, false):
-			if String(n.get_meta("id", "")).get_slice("_", 0) in ["avant", "roue", "base", "support", "tibia", "ailes", "cornes", "pointes", "epauliere"]:
+			if String(n.get_meta("id", "")).get_slice("_", 0) in ["avant", "roue", "base", "tibia", "ailes", "cornes", "pointes", "epauliere"]:
 				n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
@@ -125,17 +127,7 @@ func _make_top(b: Dictionary) -> void:
 		var w := Parts.at(b, place)
 		if w == "":
 			continue
-		var n: PackedStringArray = place.split("_")
-		if n[0] == "torse":
-			_weapon(w, body.nodes[0], Parts.port(b, place))
-		elif n[0] == "arme":
-			var m: String = "support_tete_" + b.tete
-			_weapon(w, piece(m, head.nodes[0], Vector3.ZERO, head.paint), PartData.PORTS[m])
-		else:
-			# the first weapon of a big arm sits on the shoulder, the others on the forearm
-			var i := int(n[1])
-			var on: Node3D = _arms[i].get_parent() if b.bras[i] == "grand" and n[2] == "0" else _arms[i]
-			_weapon(w, on, Parts.arm_port(b, i, int(n[2])))
+		_weapon(w, body.nodes[0], Parts.port(b, place), GUN[b.corps])
 		weapons[-1].place = place
 
 
@@ -195,7 +187,7 @@ func _decorate(b: Dictionary, d: String) -> void:
 				var out_ := Vector3(-0.2 if i == 0 else 0.2, 0.12, 0) if "epaulieres" in b.deco else Vector3.ZERO
 				add.call("pointes_bras_" + id, _arms[i].get_parent(), out_)
 				add.call("pointes_avant_" + id, _arms[i])
-			if head and b.armes.tete == "":
+			if head:
 				add.call("pointes_tete", head, Vector3(0, 0.93 if b.tete == "casque" else 0.62, 0))
 			for i in _legs.size():
 				if b.bas == "roues":
@@ -217,27 +209,30 @@ func _part(place: String) -> Dictionary:
 	return p
 
 
-func _weapon(type: String, parent: Node3D, at: Vector3) -> void:
+func _weapon(type: String, parent: Node3D, at: Vector3, big: float) -> void:
 	if type == "":
 		return
 	var pivot := Node3D.new()
 	pivot.position = at
 	parent.add_child(pivot)
-	var gun := piece(type, pivot)
+	var held := Node3D.new()
+	held.scale = Vector3.ONE * big
+	pivot.add_child(held)
+	var gun := piece(type, held)
 	var w := {"node": pivot, "type": type, "gun": gun, "blade": null, "fx": null, "head": null, "barrels": null, "kick": 0.0}
 	if type == "pilon":
 		w.head = piece("pilon_tete", gun)
 	elif type == "minigun":
 		w.barrels = piece("minigun_canons", gun, Vector3(0, 0.38, 0))
 	elif type == "scie":
-		w.blade = piece("lame", pivot, Vector3(0, 0.32, 0.62))
+		w.blade = piece("lame", held, Vector3(0, 0.32, 0.62))
 		w.fx = Jet.make(false)
 		w.fx.position = Vector3(0, 0.32, 1.05)
-		pivot.add_child(w.fx)
+		held.add_child(w.fx)
 	elif type == "flammes":
 		w.fx = Jet.make(true)
 		w.fx.position = Vector3(0, 0.3, 1.0)
-		pivot.add_child(w.fx)
+		held.add_child(w.fx)
 	# weapons are many and small: without their shadows a fight of ten robots draws a third less
 	for n in pivot.find_children("*", "MeshInstance3D", true, false):
 		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -312,7 +307,7 @@ func _walk(fwd: float, dist: float, _dt: float) -> void:
 
 ## Darker as its life goes, orange while it burns, bright for an instant when it is hit.
 func _tint(r: Sim.Robot, dt: float) -> void:
-	var c := armour.lerp(armour * Color(0.42, 0.36, 0.34), (1.0 - r.life()) * 0.8)
+	var c := armour.lerp(armour * Color(0.45, 0.45, 0.47), (1.0 - r.life()) * 0.8)
 	if r.burn > 0.0:
 		c = c.lerp(Color(1.0, 0.45, 0.15), 0.35 + 0.15 * sin(r.burn * 30.0))
 	_hit = maxf(0.0, _hit - dt)

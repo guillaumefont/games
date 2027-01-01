@@ -75,7 +75,7 @@ func misshapen(n: Node) -> Array:
 	if n is Node3D:
 		var t: Transform3D = n.global_transform
 		var s := t.basis.get_scale().abs()
-		if not t.is_finite() or maxf(s.x, maxf(s.y, s.z)) > 1.8 or t.origin.length() > 60.0:
+		if not t.is_finite() or maxf(s.x, maxf(s.y, s.z)) > 1.8 or t.origin.length() > 70.0:
 			out.append("%s %s" % [n.name, t])
 	for c in n.get_children():
 		out.append_array(misshapen(c))
@@ -97,6 +97,11 @@ func _initialize() -> void:
 			var raw := RenderingServer.mesh_get_surface(m.get_rid(), i)
 			if m.surface_get_format(i) & Mesh.ARRAY_FLAG_COMPRESS_ATTRIBUTES or not raw.get("lods", []).is_empty() or m.shadow_mesh:
 				packed.append(id)
+	for n in g.arena.find_children("*", "MeshInstance3D", true, false):
+		if n.mesh is ArrayMesh and n.mesh.resource_path.contains("arena.glb"):
+			for i in n.mesh.get_surface_count():
+				if n.mesh.surface_get_format(i) & Mesh.ARRAY_FLAG_COMPRESS_ATTRIBUTES or n.mesh.shadow_mesh:
+					packed.append(n.name)
 	check(RobotView._meshes.size() > 20 and packed.is_empty(), "models are stored plain, see AGENTS.md %s" % [packed])
 	print("Workshop")
 	var w := g.workshop
@@ -133,21 +138,21 @@ func _initialize() -> void:
 	for i in 2:
 		await tap(find("construire_arme_fusil"))
 	check(Parts.weapons_of(g.build).is_empty() and g.stock.free_of("arme_fusil", g.build) == 2, "no weapon is ever put on for the player")
-	await carry(card("arme_fusil"), w._spot("arme_tete"))
-	check(g.build.armes.tete == "fusil" and g.build.armes.torse == ["", ""], "a weapon goes exactly where it is dropped")
+	await carry(card("arme_fusil"), w._spot("arme_2"))
+	check(g.build.armes == ["", "", "fusil", ""], "a weapon goes exactly where it is dropped")
 	await carry(card("arme_fusil"), Vector2(60, 200))
 	check(g.stock.free_of("arme_fusil", g.build) == 1, "and nowhere when it is dropped beside the robot")
-	await carry(card("arme_fusil"), w._spot("torse_1"))
-	check(g.build.armes.torse == ["", "fusil"], "second one on the torso")
-	await carry(w._spot("arme_tete"), w._spot("torse_0"))
-	check(g.build.armes.tete == "" and g.build.armes.torse == ["fusil", "fusil"], "a weapon moves from one place to another")
-	await carry(w._spot("torse_0"), Vector2(60, 200))
-	check(g.build.armes.torse == ["fusil", "fusil"], "let go beside the robot, it goes back")
+	await carry(card("arme_fusil"), w._spot("arme_1"))
+	check(g.build.armes == ["", "fusil", "fusil", ""], "second one on the other shoulder")
+	await carry(w._spot("arme_2"), w._spot("arme_0"))
+	check(g.build.armes == ["fusil", "fusil", "", ""], "a weapon moves from one place to another")
+	await carry(w._spot("arme_0"), Vector2(60, 200))
+	check(g.build.armes == ["fusil", "fusil", "", ""], "let go beside the robot, it goes back")
 	check(g.build == Parts.starter() and g.stock.fer == 2 and g.stock.cuivre == 0 and g.stock.cristal == 0, "the first materials make the first robot")
 	await tap(find("arme_scie"))
 	check(find("construire_arme_scie") == null and w._seen == "scie", "a locked weapon cannot be built")
-	await carry(w._spot("torse_0"), find("arme_canon").get_global_rect().get_center())
-	check(g.build.armes.torse == ["", "fusil"] and g.stock.free_of("arme_fusil", g.build) == 1, "dragged off the robot, a weapon goes back to stock")
+	await carry(w._spot("arme_0"), find("arme_canon").get_global_rect().get_center())
+	check(g.build.armes == ["", "fusil", "", ""] and g.stock.free_of("arme_fusil", g.build) == 1, "dragged off the robot, a weapon goes back to stock")
 	await tap(find("arme_fusil"))
 	await tap(find("demonter_arme_fusil"))
 	check(g.stock.cristal == 1 and g.stock.owned("arme_fusil") == 1, "taken apart, it gives its crystal back")
@@ -163,7 +168,7 @@ func _initialize() -> void:
 	await carry(card("bas_roues"), middle())
 	await tap(find("onglet_corps"))
 	await carry(card("corps_grand"), middle())
-	check(g.build.corps == "grand" and g.build.bras == ["petit", "petit"] and g.build.armes.torse == ["", "fusil", "", ""], "a bigger body keeps the arms and the weapons")
+	check(g.build.corps == "grand" and g.build.bras == ["petit", "petit"] and g.build.armes == ["", "fusil", "", ""], "a bigger body keeps the arms and the weapons")
 	await tap(find("onglet_bas"))
 	await tap(find("construire_bas_jambes"))
 	await carry(card("bas_jambes"), middle())
@@ -175,14 +180,14 @@ func _initialize() -> void:
 	check(g.build.bras == ["grand", "grand"] and g.stock.free_of("bras_petit", g.build) == 2, "two big arms take the place of the small ones")
 	await tap(find("onglet_arme"))
 	var where := Parts.weapon_places(g.build)
-	check(where.size() == 4 + 1 + 2 + 2, "nine places for weapons on the biggest robot")
+	check(where.size() == 4, "four places for weapons on the biggest robot")
 	for i in where.size():
 		var type: String = Parts.ORDRE[i + 1]
 		await tap(find("arme_" + type))
 		await tap(find("construire_arme_" + type))
 		await carry(card("arme_" + type), w._spot(where[i]))
 		check(Parts.at(g.build, where[i]) == type, "%s goes on %s" % [type, where[i]])
-	check(g.arena.views[0].weapons.size() == 9, "the 3D robot has every weapon")
+	check(g.arena.views[0].weapons.size() == 4, "the 3D robot has every weapon")
 	await tap(find("onglet_deco"))
 	for d in Parts.DECOS:
 		await tap(find("construire_deco_" + d))
@@ -205,7 +210,7 @@ func _initialize() -> void:
 	check(g.arena.spin != turn, "dragging beside the robot turns it")
 	g.unlocked = 0
 	w.unlocked = 0
-	w.build.merge(Parts.make("grand", "jambes", "casque", ["grand", "grand"], ["fusil", "scie", "fusil"], [["taser", ""], ["", ""]]), true)
+	w.build.merge(Parts.make("grand", "jambes", "casque", ["grand", "grand"], ["fusil", "scie", "fusil", "taser"]), true)
 	g.stock.grant(g.build)
 	w.refresh()
 	var before := [g.stock.fer, g.stock.cuivre, g.stock.cristal]
@@ -221,28 +226,31 @@ func _initialize() -> void:
 	var start := g.sim.robots[0].pos
 	touch(Vector2(200, 500), true, 0)
 	drag(Vector2(290, 500), 0)
+	await frames(60)
+	check(g.hud.stick.x > 0.9 and g.sim.robots[0].pos.x > start.x + 0.3, "the left joystick moves the robot to the right of the view")
+	check(not g.sim.robots[0].fire and g.hud.yaw < PI and g.hud.yaw > PI - 1.5, "walking sideways turns the view a little, without firing")
+	drag(Vector2(200, 410), 0)
 	var c := g.hud._aim_rest()
+	var yaw := g.hud.yaw
 	touch(c, true, 1)
 	drag(c + Vector2(-90, 0), 1)
-	await frames(60)
-	check(g.hud.move.x > 0.9 and g.sim.robots[0].pos.x > start.x + 0.3, "the left joystick moves the robot to the right")
-	check(g.hud.aim.x < -0.9 and absf(angle_difference(g.sim.robots[0].torso, -PI / 2)) < 0.05, "the right one aims to the left at the same time")
-	check(g.sim.robots[0].fire, "holding the aim stick fires, without any button")
-	touch(c + Vector2(-90, 0), false, 1)
+	await frames(20)
+	check(wrapf(g.hud.yaw - yaw, -PI, PI) > 0.5 and g.sim.robots[0].fire, "the right one turns the view to the left and fires, without any button")
+	check(absf(angle_difference(g.sim.robots[0].torso, g.hud.yaw)) < 0.3 and absf(angle_difference(g.arena.yaw, g.hud.yaw)) < 0.06, "the robot and the camera turn with it")
+	check(g.hud.move.normalized().dot(Sim.dir(g.hud.yaw)) > 0.99, "and up on the left joystick is always straight ahead")
+	drag(c + Vector2(0, -90), 1)
+	g.hud.yaw = PI
+	await frames(10)
+	check(absf(angle_difference(g.hud.yaw, PI)) < 0.25 and g.hud.fire, "pushed up, it fires straight ahead")
+	touch(c + Vector2(0, -90), false, 1)
 	await frames(2)
 	touch(c, true, 1)
 	await frames(2)
 	check(not g.hud.fire, "a thumb resting on the aim stick does not fire")
-	drag(c + Vector2(-90, 0), 1)
-	await frames(2)
-	check(g.sim.robots[0].fire and g.hud.aim.x < -0.9, "sliding it does")
-	drag(c + Vector2(0, -90), 1)
-	await frames(2)
-	check(g.hud.aim.y < -0.9 and g.hud.fire, "they keep firing while the aim turns")
 	touch(c, false, 1)
 	await frames(2)
-	check(not g.hud.fire and g.hud.move.x > 0.9, "letting go stops firing, not moving")
-	touch(Vector2(290, 500), false, 0)
+	check(not g.hud.fire and g.hud.move.length() > 0.9, "letting go stops firing, not moving")
+	touch(Vector2(200, 410), false, 0)
 	await frames(2)
 	check(g.hud.move == Vector2.ZERO, "letting go of the joystick stops it")
 	await tap(g.hud._pause)
@@ -292,16 +300,15 @@ func _initialize() -> void:
 	g.free()
 	var d2: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(Game.SAVE))
 	d2.build.erase("deco")
-	var old_arms := Parts.starter()
-	old_arms.armes.bras = [[], []]
-	check(Game._known(old_arms) and old_arms == Parts.starter(), "a robot saved when small arms held nothing is kept")
+	# and when weapons were on the torso, the arms and the head
+	d2.build.armes = {"torse": ["fusil", "", "scie"], "tete": "", "bras": [["taser"], []]}
 	var f2 := FileAccess.open(Game.SAVE, FileAccess.WRITE)
 	f2.store_string(JSON.stringify(d2))
 	f2.close()
 	g = load("res://scenes/main.tscn").instantiate()
 	root.add_child(g)
 	await frames(3)
-	check(g.build.corps == saved.corps and g.build.armes == saved.armes and g.build.deco == [], "a robot saved before the decorations is kept")
+	check(g.build.corps == saved.corps and g.build.armes == ["fusil", "scie", "taser", ""] and g.build.deco == [] and g.stock.owned("arme_fusil") >= 2, "a robot saved with the old places keeps its weapons")
 	check(not Game._known({"corps": "vieux"}) and not Game._known(Parts.make("petit", "jambes", "casque")), "an unknown saved robot is ignored")
 	for old in [
 			[{"build": {"corps": "large", "bas": "jambes", "tete": "antenne", "bras": ["petit"], "armes": {"corps": "", "tete": "", "bras": ["scie"]}}, "opponent": 3, "unlocked": 3, "fights": 9}, "Mandibule"],

@@ -52,7 +52,7 @@ func _choose(sim: Sim) -> int:
 	var best := -1
 	var score := INF
 	for e in sim.enemies(me):
-		var d := sim.gap(me, e.id) + e.life() * 4.0 - (5.0 if e.id == foe else 0.0)
+		var d := sim.gap(me, e.id) + e.life() * 4.0 - (5.0 if e.id == foe else 0.0) + (9.0 if sim.blocked(sim.robots[me].pos, e.pos) else 0.0)
 		if d < score:
 			score = d
 			best = e.id
@@ -74,10 +74,12 @@ func _decide(sim: Sim) -> void:
 	# changes side now and then, more often when it is good
 	if fmod(_t, lerpf(5.0, 2.6, level)) < 0.12 and _t > 1.0:
 		_side = -_side
-	var side := Vector2(-n.y, n.x) * _side
 	var hidden := sim.blocked(r.pos, e.pos)
+	if hidden or g > want + 4.0:
+		n = (sim.way(r.pos, e.pos) - r.pos).normalized()
+	var side := Vector2(-n.y, n.x) * _side
 	var push := 1.0 if hidden else clampf((g - want) / 2.0, -1.0, 1.0)
-	var m := n * push + side * (1.0 - 0.6 * absf(push) if g < 14.0 else 0.0)
+	var m := n * push + side * (1.0 - 0.6 * absf(push) if g < 14.0 and not hidden else 0.0)
 	# keeps away from its team mates, so they do not walk in one heap
 	for o in sim.robots:
 		if o.id != me and o.team == r.team and not o.out:
@@ -93,17 +95,19 @@ func _decide(sim: Sim) -> void:
 				if rel.length() < 7.0 and rel.dot(v) > 0.0:
 					var perp := Vector2(-v.y, v.x)
 					m += perp * (1.0 if rel.dot(perp) >= 0.0 else -1.0) * 1.8 * level
-	# goes round pillars and away from the wall
-	for p in Sim.PILLARS:
-		var q: Vector2 = r.pos - p
-		var free := q.length() - Sim.PILLAR_R - r.r
-		if free < 1.6 and m.dot(q) < 0.0:
+	# slides along walls and the edge instead of pushing against them
+	for w in Sim.walls:
+		var q: Vector2 = r.pos - r.pos.clamp(w.position, w.end)
+		var free := q.length() - r.r
+		if free < 0.9 and m.dot(q) < 0.0:
 			var t := Vector2(-q.y, q.x).normalized()
 			var way := t.dot(m)
-			m = t * (signf(way) if absf(way) > 0.2 else _side) + q.normalized() * 0.35
-	if r.pos.length() > Sim.ARENA - r.r - 1.5 and m.dot(r.pos) > 0.0:
-		m = m - r.pos.normalized() * m.dot(r.pos.normalized()) * 1.4
-		if m.length() < 0.3:
-			_side = -_side
+			m = t * (signf(way) if absf(way) > 0.15 else _side) + q.normalized() * 0.25
+	for k in 2:
+		var edge: float = [Sim.WIDE, Sim.LONG][k] - r.r - 1.2
+		if absf(r.pos[k]) > edge and m[k] * r.pos[k] > 0.0:
+			m[k] = -signf(r.pos[k]) * 0.3
+			if absf(m[1 - k]) < 0.3:
+				_side = -_side
 	_move = m.limit_length(1.0) * lerpf(0.6, 1.0, level)
-	_fire = g < 16.0 and (level > 0.5 or fmod(_t, 2.4) < lerpf(1.2, 2.2, level * 2.0))
+	_fire = g < 18.0 and not hidden and (level > 0.5 or fmod(_t, 2.4) < lerpf(1.2, 2.2, level * 2.0))

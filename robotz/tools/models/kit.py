@@ -112,3 +112,24 @@ def mat(name,c,rough=.5,metal=0,coat=0,em=0,rust=None,bump=0,wood=False):
         L(n1.outputs[0],r.inputs[0]);L(r.outputs[0],I['Base Color'])
         bp=N('ShaderNodeBump');bp.inputs['Strength'].default_value=.25;bp.inputs['Distance'].default_value=.03;L(n1.outputs[0],bp.inputs['Height']);L(bp.outputs[0],I['Normal'])
     return m
+def ao(obs, reach, dark, rays=40, tree_obs=None):
+    """Darkens the corner colours of meshes where other surfaces are near: the folds of the metal read without any texture."""
+    from mathutils.bvhtree import BVHTree
+    import random
+    rng=random.Random(3);vs=[];fs=[]
+    for o in tree_obs or obs:
+        n=len(vs);vs+=[o.matrix_world@v.co for v in o.data.vertices];fs+=[[n+i for i in p.vertices] for p in o.data.polygons]
+    tree=BVHTree.FromPolygons(vs,fs);dirs=[]
+    for i in range(rays):
+        z=math.sqrt(1-(i+.5)/rays);a=i*2.39996;r=math.sqrt(1-z*z);dirs.append((r*math.cos(a),r*math.sin(a),z))
+    for o in obs:
+        me=o.data;ca=me.color_attributes['Col'];seen={};nm=me.corner_normals
+        for l in me.loops:
+            n=nm[l.index].vector.normalized();key=(l.vertex_index,round(n.x,1),round(n.y,1),round(n.z,1))
+            if key not in seen:
+                u=n.orthogonal().normalized();v=n.cross(u);p=o.matrix_world@me.vertices[l.vertex_index].co+n*.012;hit=0
+                for d in dirs:
+                    q=tree.ray_cast(p,u*d[0]+v*d[1]+n*d[2],reach)[3]
+                    if q is not None: hit+=1-(q/reach)**1.5
+                seen[key]=1-dark*hit/rays
+            f=seen[key];c=ca.data[l.index].color;ca.data[l.index].color=(c[0]*f,c[1]*f,c[2]*f*.97+c[2]*.03,1)

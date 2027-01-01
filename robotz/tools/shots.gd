@@ -56,13 +56,13 @@ func _initialize() -> void:
 	w.held = "arme_scie"
 	w._ghost.texture = load("res://icons/pieces/arme_scie.png")
 	w._ghost.visible = true
-	w._at = w._spot("torse_1") + Vector2(6, 44)
+	w._at = w._spot("arme_1") + Vector2(6, 44)
 	await wait(0.2)
 	await snap("glisser")
 	w.held = ""
 	w._ghost.visible = false
-	var big := Parts.make("grand", "jambes", "casque", ["grand", "grand"], ["scie", "flammes", "roquettes"], [["mitraillette", "fusil"], ["pilon", ""]], "fusil")
-	var mid := Parts.make("moyen", "roues", "casque", ["moyen", "moyen"], ["mitraillette", "", "minigun"], [["scie"], ["taser"]])
+	var big := Parts.make("grand", "jambes", "casque", ["grand", "grand"], ["roquettes", "minigun", "flammes", "pilon"])
+	var mid := Parts.make("moyen", "roues", "casque", ["moyen", "moyen"], ["minigun", "pistolet", "scie", "taser"])
 	for b in [mid, big]:
 		g.stock.grant(b)
 		w.build.merge(b, true)
@@ -72,7 +72,7 @@ func _initialize() -> void:
 		await snap("atelier_" + b.corps)
 	w.tab = 5
 	for q in [["petit", "roues", "antenne", "petit"], ["moyen", "roues", "casque", "moyen"], ["grand", "jambes", "casque", "grand"]]:
-		var b := Parts.make(q[0], q[1], q[2], [q[3], q[3]], ["fusil", "fusil", "fusil", "fusil"], [["fusil", "fusil"], ["fusil", "fusil"]], "", Parts.DECOS.keys())
+		var b := Parts.make(q[0], q[1], q[2], [q[3], q[3]], ["fusil", "fusil", "fusil", "fusil"], Parts.DECOS.keys())
 		g.stock.grant(b)
 		w.build.merge(b, true)
 		for angle in [0.4, 2.6]:
@@ -98,7 +98,7 @@ func _initialize() -> void:
 	w.held = ""
 	w._ghost.visible = false
 	var foes := Parts.opponents()
-	var gun := Parts.make("grand", "roues", "antenne", ["grand", "grand"], ["mitraillette", "", "canon", "rail"], [["minigun", ""], ["", "pistolet"]])
+	var gun := Parts.make("grand", "roues", "antenne", ["grand", "grand"], ["canon", "rail", "mitraillette", "minigun"])
 	for j in [[big, foes.size() - 1], [gun, 8], [Parts.starter(), 1]]:
 		g.build = j[0]
 		g.workshop.build = j[0]
@@ -111,12 +111,13 @@ func _initialize() -> void:
 		while g.sim and not g.sim.over:
 			var r := g.sim.robots[0]
 			me.think(g.sim)
-			g.hud.move = r.move
 			g.hud._stick = 0
 			g.hud._home = g.hud._stick_rest()
-			g.hud._aim = 1 if r.aim != Vector2.ZERO else -1
+			g.hud.stick = Hud.screen(r.move, g.hud.yaw)
+			g.hud._aim = 1 if r.fire or r.aim != Vector2.ZERO else -1
 			g.hud._aim_home = g.hud._aim_rest()
-			g.hud._aim_knob = g.hud._aim_home + r.aim.limit_length(1.0) * Hud.STICK_R
+			var off := wrapf(Sim.angle_of(r.aim) - g.hud.yaw, -PI, PI) if r.aim != Vector2.ZERO else 0.0
+			g.hud._aim_knob = g.hud._aim_home + Vector2(-sin(off), -cos(off)) * Hud.STICK_R
 			var show := g.sim.events.any(func(e): return e.t in ["perce", "eclair", "frappe"])
 			if (g.sim.time > next or show and g.sim.time > next - 4.0) and n < 6:
 				next = g.sim.time + 6.0

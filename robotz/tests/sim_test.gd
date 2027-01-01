@@ -51,17 +51,8 @@ func _initialize() -> void:
 	check(Parts.error(b) == "", "the starting robot is valid")
 	check(Parts.CORPS.petit.bas == ["pattes", "roues"] and Parts.CORPS.grand.bas == ["roues", "jambes"], "small: 6 legs or 4 wheels, big: 4 wheels or 2 legs")
 	check([Parts.BAS.pattes.nombre, Parts.BAS.roues.nombre, Parts.BAS.jambes.nombre] == [6, 4, 2], "6 insect legs, 4 wheels, 2 mechanical legs")
-	check(["petit", "moyen", "grand"].map(func(x): return Parts.CORPS[x].armes) == [2, 3, 4], "2, 3 and 4 weapons on the torso")
-	check(["petit", "moyen", "grand"].map(func(x): return Parts.BRAS[x].armes) == [1, 1, 2], "1, 1 and 2 weapons on an arm")
 	b = Parts.make("petit", "pattes", "casque", ["petit", "moyen"])
 	check(b.bras == ["petit", ""], "a medium arm falls off a small body")
-	for w in Parts.ARMES:
-		var there := "main_0_0" in Parts.places_for(b, "arme_" + w)
-		check(there == (w in ["scie", "pilon"]), "%s %s a small arm" % [w, "goes on" if there else "does not go on"])
-	b = Parts.make("moyen", "roues", "casque", ["moyen", "moyen"], [], [["fusil"], ["scie"]])
-	Parts.put(b, "bras_0", "petit")
-	Parts.put(b, "bras_1", "petit")
-	check(b.armes.bras == [[""], ["scie"]] and Parts.error(b) == "", "on a smaller arm the saw stays, the rifle goes back to stock")
 	b = Parts.starter()
 	for c in Parts.CORPS:
 		var bare := Parts.make(c, "roues", "casque")
@@ -69,10 +60,11 @@ func _initialize() -> void:
 		var arm: String = Parts.BRAS.keys()[int(Parts.CORPS[c].bras) - 1]
 		var full := Parts.make(c, "roues", "casque", [arm, arm])
 		for p in Parts.weapon_places(full):
-			Parts.put(full, p, "fusil" if Parts.fits(full, p, "fusil") else "scie")
-		var n: int = int(Parts.CORPS[c].armes) + 2 * int(Parts.BRAS[arm].armes) + 1
-		check(Parts.error(full) == "" and full.bras == [arm, arm] and Parts.weapons_of(full).size() == n, "the %s body holds two %s arms and %d weapons" % [c, arm, n])
-		check(Sim.new(full, Parts.starter()).robots[0].weapons.size() == n, "each of its weapons is in the fight")
+			Parts.put(full, p, "fusil")
+		check(Parts.error(full) == "" and full.bras == [arm, arm] and full.armes == ["fusil", "fusil", "fusil", "fusil"], "the %s body holds two %s arms and four weapons" % [c, arm])
+		check(Sim.new(full, Parts.starter()).robots[0].weapons.size() == 4, "each of its weapons is in the fight")
+		var ports := Parts.PLACES.map(func(p): return Parts.port(full, p))
+		check(ports[0].x < 0.0 and ports[1].x > 0.0 and ports[2].x < 0.0 and ports[3].x > 0.0 and ports[2].y < ports[0].y and ports[3].y < ports[1].y, "two on the shoulders, two a little below")
 	check(Parts.why_not(Parts.make("petit", "roues", "casque"), "bras_moyen") != "" and Parts.why_not(Parts.make("moyen", "roues", "casque"), "bras_grand") != "", "a bigger arm needs a bigger body")
 	check(Parts.why_not(Parts.make("petit", "roues", ""), "bas_jambes") != "" and Parts.why_not(Parts.make("", "jambes", ""), "corps_petit") != "", "mechanical legs do not go under a small body")
 	b = Parts.empty()
@@ -81,11 +73,11 @@ func _initialize() -> void:
 		Parts.put(b, step_[0], step_[1])
 	Parts.put(b, "bras_1", "petit")
 	check(Parts.error(b) != "", "a robot needs a weapon")
-	Parts.put(b, "torse_0", "scie")
+	Parts.put(b, "arme_0", "scie")
 	check(Parts.error(b) == "", "one is enough to fight")
-	b = Parts.make("grand", "roues", "casque", ["grand", "petit"], ["scie", "fusil", "canon", "rail"], [["pilon", "fusil"], []], "taser")
+	b = Parts.make("grand", "roues", "casque", ["grand", "petit"], ["scie", "fusil", "canon", "rail"])
 	Parts.put(b, "corps", "petit")
-	check(b.bras == ["", "petit"] and b.armes.torse == ["scie", "fusil"] and b.armes.bras == [[], [""]] and b.armes.tete == "taser" and Parts.error(b) == "", "a smaller body keeps what still fits")
+	check(b.bras == ["", "petit"] and b.armes == ["scie", "fusil", "canon", "rail"] and Parts.error(b) == "", "a smaller body keeps what still fits")
 	check(Parts.sharing(Parts.starter()) == 1.0 and Parts.sharing(Parts.opponents()[-1].robot) < 0.8, "weapons beyond two slow each other down")
 	check(Parts.ORDRE.size() == Parts.ARMES.size() and Parts.ORDRE.all(func(w): return Parts.ARMES.has(w)) and Parts.ORDRE.size() == Parts.opponents().size(), "every weapon unlocks, one a team")
 	for o in Parts.opponents():
@@ -172,10 +164,10 @@ func _initialize() -> void:
 	run(s, 1.5)
 	check(s.robots[0].weapons[0].beam == 0.0, "then it has to rest")
 	s = duel("rail", 9.0)
-	s.robots[0].pos = Sim.PILLARS[1] + Vector2(0, -2.2)
-	s.robots[1].pos = Sim.PILLARS[1] + Vector2(0, 3.0)
+	s.robots[0].pos = Vector2(13, 5.5)
+	s.robots[1].pos = Vector2(13, 21.5)
 	run(s, 1.0)
-	check(s.robots[1].life() == 1.0, "a pillar stops the rail gun")
+	check(s.robots[1].life() == 1.0, "a wall stops the rail gun")
 	# the player aims: the joystick turns the weapons, and only what is in front of them is hit
 	s = duel("fusil", 7.0)
 	s.robots[0].aim = Vector2(1, 0)
@@ -199,18 +191,25 @@ func _initialize() -> void:
 	run(s, 1.0)
 	check(s.events.any(func(e): return e.t == "tir" and e.arme == "fusil"), "all of them fire together")
 	# Guillaume's rule: a weapon reaches every height, down to the ground, wherever it is mounted
-	s = Sim.new(Parts.make("grand", "jambes", "casque", ["", ""], [], [[], []], "scie"), Parts.make("petit", "pattes", "antenne", ["", ""], ["fusil"]))
+	s = Sim.new(Parts.make("grand", "jambes", "casque", ["", ""], ["scie"]), Parts.make("petit", "pattes", "antenne", ["", ""], ["fusil"]))
 	s.robots[0].pos = Vector2.ZERO
 	s.robots[0].torso = 0.0
 	s.robots[1].pos = Vector2(0, 3.6)
 	s.robots[1].torso = PI
 	run(s, 0.5)
-	check(s.robots[1].life() < 1.0, "a saw on the head of the tallest robot reaches the lowest one")
+	check(s.robots[1].life() < 1.0, "a saw on the shoulder of the tallest robot reaches the lowest one")
 	s = duel("fusil", 9.0)
-	s.robots[0].pos = Sim.PILLARS[1] + Vector2(0, -2.2)
-	s.robots[1].pos = Sim.PILLARS[1] + Vector2(0, 3.0)
+	s.robots[0].pos = Vector2(13, 5.5)
+	s.robots[1].pos = Vector2(13, 21.5)
 	run(s, 3.0)
-	check(s.robots[1].life() == 1.0, "a pillar stops bullets")
+	check(s.robots[1].life() == 1.0, "a wall stops bullets")
+
+	var weak := duel("fusil", 7.0)
+	run(weak, 3.0)
+	s = duel("fusil", 7.0)
+	s.robots[0].strength = Parts.strength(Parts.make("grand", "roues", "casque", ["grand", "grand"]))
+	run(s, 3.0)
+	check(is_equal_approx(s.robots[0].strength, 1.2) and s.robots[1].hp < weak.robots[1].hp, "bigger arms make the weapons hit harder")
 
 	print("Life and endings")
 	s = duel("flammes", 5.0)
@@ -263,10 +262,8 @@ func _initialize() -> void:
 	for i in 3600:
 		s.robots[0].move = Vector2.from_angle(i * 0.004)
 		s.step()
-		out = out or s.robots[0].pos.length() > Sim.ARENA
-		for p in Sim.PILLARS:
-			out = out or s.robots[0].pos.distance_to(p) < Sim.PILLAR_R
-	check(not out, "a robot never leaves the arena nor enters a pillar")
+		out = out or absf(s.robots[0].pos.x) > Sim.WIDE or absf(s.robots[0].pos.y) > Sim.LONG or Sim.in_wall(s.robots[0].pos)
+	check(not out, "a robot never leaves the arena nor enters a wall")
 
 	print("Whole fights")
 	var foes := Parts.opponents()
