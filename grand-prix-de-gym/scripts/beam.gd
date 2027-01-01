@@ -6,6 +6,8 @@ extends GymEvent
 ## that is longer than the beam she goes there and back in three shorter passes, and at each end the
 ## player draws a U for her half-turn (if not, she turns by herself, a little late).
 ## Guillaume, 2026-12-01: the beam was too long.
+## In music: every spot is reached on a beat (`_plan`), and she walks a little faster or slower to be
+## there on time.
 ## (No balance to keep: Constance, 2026-11-28. Passes only for long routines and the half-turn
 ## gesture: Guillaume, 2026-11-30.)
 
@@ -21,7 +23,7 @@ const GAP := 150.0                  ## between figures (and from the last one to
 const MARGIN := 60.0                ## no figure this close to a turn
 const LAND_X := 760.0
 const TURN_TIME := 0.5
-const TURN_WAIT := 1.4              ## seconds she waits at the end for the half-turn gesture
+const INTRO := 3                    ## beats before the first figure
 
 var s := 0.0                        ## distance walked along the passes
 var x := 0.0
@@ -32,8 +34,8 @@ var start := MIN_START
 var waiting := -1.0                 ## >= 0: stopped at the end of a pass, waiting for the half-turn
 
 ## How long each figure lasts (s) and how far it carries her along the beam.
-const DUR := {"tuckjump": 0.55, "stag": 0.65, "cat": 0.65, "wheel": 0.6, "flip": 0.6, "spin": 0.6}
-const MOVE := {"stag": 45.0, "cat": 25.0, "wheel": 40.0, "flip": 40.0}
+const DUR := {"tuckjump": 0.85, "stag": 0.9, "cat": 0.9, "wheel": 0.98, "flip": 0.95, "spin": 0.95}
+const MOVE := {"stag": 55.0, "cat": 35.0, "wheel": 80.0, "flip": 50.0}
 const DISMOUNT_DUR := {"tuck": 1.0, "pike": 1.0, "layout": 1.05, "twist": 1.1, "double": 1.25}
 
 
@@ -72,6 +74,24 @@ func _init(level: int, difficulty: int) -> void:
 	cards.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.s < b.s)
 	for c: Dictionary in cards:
 		c.at = x_at(c.s)
+	beat = 55.0 / speed
+	_plan()
+
+
+## Puts every figure on a beat: as many beats after the previous one as her usual walk takes, with
+## enough time to finish the figure before.
+func _plan() -> void:
+	var at := INTRO
+	for i in cards.size():
+		var c := cards[i]
+		if i > 0:
+			var before := cards[i - 1]
+			var busy: float = TURN_TIME if before.key == "demitour" else DUR.get(before.anim, 0.6)
+			if Gestures.is_shape(before.dir):
+				busy += 0.3          # it takes a moment to draw
+			var walk: float = (c.s - before.s - MOVE.get(before.anim, 0.0)) / speed
+			at += maxi(ceili((busy + window() + 0.1) / beat), roundi((busy + walk) / beat))
+		c.time = at * beat
 
 
 func pass_len() -> float:
@@ -109,34 +129,27 @@ func zone_half(cd: Dictionary) -> float:
 	return ZONE_HALF * tm() + (22.0 if is_dismount(cd.key) else 0.0)
 
 
+## The current figure can be done now: its spot is green.
 func on_mark(cd: Dictionary) -> bool:
-	if cd.key == "demitour":
-		return waiting >= 0.0 or (s <= cd.s and cd.s - s <= zone_half(cd))
-	return absf(s - cd.s) <= zone_half(cd)
+	return phase == "walk" and is_same(cd, current()) and near_beat()
 
 
-## True while a gesture is due right now (the game slows time down a little).
-func in_window() -> bool:
-	var cd := current()
-	return phase == "walk" and anim.is_empty() and not cd.is_empty() and on_mark(cd)
+func timing_ok() -> bool:
+	return phase == "walk" and anim.is_empty() and near_beat()
 
 
 func air_k() -> float:
 	if anim.is_empty() or anim.type not in ["tuckjump", "stag", "cat", "flip", "dismount"]:
 		return -1.0
-	return clampf(anim.t / anim.dur, 0.0, 1.0)
+	return Moves.air_k(_figure(), anim.t / anim.dur)
 
 
 func can_arm() -> bool:
 	return phase == "walk"
 
 
-## Near the middle of the spot (or as soon as she waits at the end, for the half-turn).
 func perfect_now() -> bool:
-	var cd := current()
-	if not in_window():
-		return false
-	return cd.key == "demitour" or s >= cd.s - zone_half(cd) * 0.3
+	return anim.is_empty() and super.perfect_now()
 
 
 func gesture(dir: String) -> void:
@@ -147,26 +160,27 @@ func gesture(dir: String) -> void:
 		wrong(cd)
 		return
 	if not on_mark(cd) and not stroke_in:
-		wrong(cd, "Pas au bon endroit")
+		wrong(cd, "Pas au bon moment")
 		return
+	var perfect := judge()
 	cd.done = true
 	idx += 1
 	stroke_in = false
 	d_score += float(cd.val)
 	if cd.key == "demitour":
-		good("Demi-tour !")
+		cheer("Demi-tour", perfect)
 		if waiting >= 0.0:
 			_turn(true)
 		return
-	good(cd.name + " !")
+	cheer(cd.name, perfect)
 	_start_move(cd)
 
 
 ## Starts a figure or a dismount where she is (a card: an entry of Rules.BEAM_EL with its key).
 func _start_move(cd: Dictionary) -> void:
 	var style: String = cd.get("style", "")
-	var dur: float = DISMOUNT_DUR.get(style, 1.0) if cd.anim == "dismount" else DUR.get(cd.anim, 0.6)
-	anim = {"type": cd.anim, "t": 0.0, "dur": dur, "x0": x, "dir": dir_at(s), "plain": false, "key": cd.key, "style": style}
+	var dur: float = to_beat(DISMOUNT_DUR.get(style, 1.0)) if cd.anim == "dismount" else DUR.get(cd.anim, 0.6)
+	anim = {"type": cd.anim, "t": 0.0, "dur": dur, "x0": x, "dir": dir_at(s), "s0": s, "plain": false, "key": cd.key, "style": style}
 
 
 ## Starts the half-turn at the end of the pass she is on (styled when the player drew it).
@@ -185,7 +199,9 @@ func _step(dt: float) -> void:
 		anim.t += dt
 		if anim.t >= anim.dur:
 			if MOVE.has(anim.type):
-				s += float(MOVE[anim.type])
+				# never past the end of this pass: she still has to turn round there
+				var b := (floorf(float(anim.s0) / pass_len()) + 1.0) * pass_len()
+				s = minf(s + float(MOVE[anim.type]), b - 1.0)
 				x = x_at(s)
 			var was: String = anim.type
 			anim = {}
@@ -196,8 +212,9 @@ func _step(dt: float) -> void:
 		return
 	if waiting >= 0.0:
 		waiting += dt
-		if waiting > TURN_WAIT * tm() and not stroke_in:
-			var cd := current()
+		var cd := current()
+		if clock > cd.time + window() and not stroke_in:
+			streak = 0
 			cd.done = true
 			cd.missed = true
 			idx += 1
@@ -206,12 +223,12 @@ func _step(dt: float) -> void:
 			_turn(false)
 		return
 	var before := s
-	s += speed * dt
+	s += _stride(dt)
 	# reached the end of a pass: turn round at once if the U was drawn, else stop and wait for it
 	var pl := pass_len()
 	for k in range(1, passes):
 		var b := k * pl
-		if before < b and s >= b:
+		if before < b and s >= b - 0.001:
 			s = b
 			x = x_at(s)
 			var cd := current()
@@ -222,18 +239,22 @@ func _step(dt: float) -> void:
 			return
 	x = x_at(s)
 	var cd := current()
-	if not cd.is_empty() and cd.key != "demitour" and not is_dismount(cd.key) and s > cd.s + ZONE_HALF * tm() and not stroke_in:
+	if not cd.is_empty() and cd.key != "demitour" and not is_dismount(cd.key) and clock > cd.time + window() and not stroke_in:
 		cd.done = true
 		cd.missed = true
 		idx += 1
+		streak = 0
 		penalty(0.3, cd.name + " oublié")
 		say("Oublié !", Rules.BAD)
 		sound("bad")
-	if s >= path_len():
+	if s >= path_len() - 0.001:
 		s = path_len()
 		x = x_at(s)
 		var last := current()
 		if not last.is_empty():
+			if clock <= last.time + window() or stroke_in:
+				return                  # at the end, ready: the dismount's beat is now
+			streak = 0
 			last.done = true
 			last.missed = true
 			idx += 1
@@ -241,78 +262,49 @@ func _step(dt: float) -> void:
 		anim = {"type": "dismount", "t": 0.0, "dur": 0.8, "x0": x, "dir": 1, "plain": true}
 
 
+## How far she walks in this step: just what it takes to be on the next spot on its beat.
+func _stride(dt: float) -> float:
+	var cd := current()
+	if cd.is_empty():
+		return speed * dt
+	var left: float = cd.s - s
+	var rem: float = cd.time - clock
+	if rem > 0.0:
+		return clampf(left * dt / (rem + dt), 0.0, 3.0 * speed * dt)
+	return minf(left, 3.0 * speed * dt) if left > 0.0 else speed * dt
+
+
 ## Facing: 0 looking right, PI looking left.
 static func yaw_for(dir: int) -> float:
 	return 0.0 if dir > 0 else PI
 
 
+## The figure of Moves for each card; the dismounts by style.
+const FIGURE := {"tuckjump": "tuckjump", "stag": "stag", "cat": "cat", "wheel": "cartwheel", "flip": "fronttuck",
+	"spin": "spin", "pivot": "pivot", "turn": "turn"}
+
+
+func _figure() -> String:
+	if anim.type == "dismount":
+		return "off_plain" if anim.plain else "off_" + str(anim.style)
+	return FIGURE[anim.type]
+
+
 func pose() -> Dictionary:
+	var px := Gymnast.x3(x)
 	if not anim.is_empty():
 		var k := clampf(anim.t / anim.dur, 0.0, 1.0)
-		var x0: float = anim.x0
 		var d: int = anim.dir
-		var yaw := yaw_for(d)
-		var top := BEAM_Y - 39.0
-		match anim.type:
-			"turn":
-				return {"type": "feet", "x": x0, "y": BEAM_Y, "arms": "side", "yaw": lerpf(yaw_for(d), yaw_for(-d), k)}
-			"pivot":
-				# the drawn half-turn: up on her toes, arms in a crown, a quick spin
-				var e := k * k * (3.0 - 2.0 * k)
-				return {"type": "feet", "x": x0, "y": BEAM_Y, "crown": true, "yaw": lerpf(yaw_for(d), yaw_for(-d), e)}
-			"tuckjump":
-				# saut groupé: straight up, knees pulled to the chest at the top, arms high
-				var g := clampf(sin(k * PI) * 1.4, 0.0, 1.0)
-				return {"type": "center", "x": x0, "y": top - 150.0 * k * (1.0 - k), "a": 0.0, "group": g, "yaw": yaw}
-			"stag":
-				# saut de biche: a long leap forward, front knee bent (foot under it), back leg
-				# straight behind, one arm up and one to the side
-				return {"type": "center", "x": x0 + MOVE.stag * k * d, "y": top - 170.0 * k * (1.0 - k), "a": 0.0,
-					"stag": clampf(sin(k * PI) * 1.3, 0.0, 1.0), "yaw": yaw}
-			"cat":
-				# saut de chat: one knee then the other comes up in front, arms raised in front
-				var c0 := clampf(sin(clampf((k - 0.05) / 0.55, 0.0, 1.0) * PI) * 1.2, 0.0, 1.0)
-				var c1 := clampf(sin(clampf((k - 0.35) / 0.55, 0.0, 1.0) * PI) * 1.2, 0.0, 1.0)
-				return {"type": "center", "x": x0 + MOVE.cat * k * d, "y": top - 140.0 * k * (1.0 - k), "a": 0.0,
-					"cat": [c0, c1], "yaw": yaw}
-			"wheel":
-				return {"type": "center", "x": x0 + 40.0 * k * d, "y": top - 40.0 * k * (1.0 - k), "a": TAU * k * d, "straddle": true, "yaw": 0.0}
-			"spin":
-				# full turn up on one foot, the other foot at the knee (passé), arms in a crown
-				return {"type": "center", "x": x0, "y": top, "a": 0.0, "twist": k, "crown": true, "passe": true, "yaw": yaw}
-			"flip":
-				return {"type": "center", "x": x0 + 40.0 * k * d, "y": top - 220.0 * k * (1.0 - k), "a": -TAU * k * d, "tuck": true, "yaw": 0.0}
-			"dismount":
-				return _dismount_pose(k, x0, top, anim.get("style", ""), anim.plain)
-		return {}
+		var x0 := Vector2(Gymnast.x3(anim.x0), 0.0)
+		if anim.type == "dismount":
+			var p := Moves.ground(_figure(), k, x0, Vector2(Gymnast.x3(LAND_X), 0.0), 0.0)
+			p.land_y = Gymnast.y3(Rules.GROUND - 12.0)
+			return p
+		var x1 := x0 + Vector2(float(MOVE.get(anim.type, 0.0)) * Gymnast.S3 * d, 0.0)
+		return Moves.ground(_figure(), k, x0, x1, yaw_for(d))
 	if phase != "walk":
-		return {"type": "center", "x": LAND_X, "y": Rules.GROUND - 12.0 - 39.0, "a": 0.0, "salute": true}
-	return {"type": "feet", "x": x, "y": BEAM_Y, "walk": waiting < 0.0, "arms": "side", "yaw": yaw_for(dir_at(s))}
-
-
-## The dismounts: off the end of the beam onto the mat, each with its own shape in the air.
-## k: 0 -> 1 through the dismount. A plain one (no gesture drawn) is just a jump down.
-func _dismount_pose(k: float, x0: float, top: float, style: String, plain: bool) -> Dictionary:
-	var land_y := Rules.GROUND - 12.0 - 39.0
-	var high := {"tuck": 280.0, "pike": 300.0, "layout": 320.0, "twist": 330.0, "double": 400.0}.get(style, 280.0) as float
-	if plain:
-		high = 200.0
-	var p := {"type": "center", "x": lerpf(x0, LAND_X, k), "y": lerpf(top, land_y, k) - high * k * (1.0 - k), "a": 0.0}
-	if plain:
-		return p
-	# the turns happen between take-off and landing (u: 0 -> 1), feet first at both ends
-	var u := clampf((k - 0.08) / 0.82, 0.0, 1.0)
-	var e := u * u * (3.0 - 2.0 * u)
-	var air := k > 0.12 and k < 0.88
-	match style:
-		"pike":
-			p.merge({"a": TAU * e, "pike": air}, true)
-		"layout":
-			p.merge({"a": TAU * e, "arch": air and u < 0.45}, true)
-		"twist":
-			p.merge({"a": TAU * e, "twist": e, "cross": air}, true)
-		"double":
-			p.merge({"a": 2.0 * TAU * e, "tuck": air}, true)
-		_:
-			p.merge({"a": TAU * e, "tuck": air}, true)
-	return p
+		var at := Vector2(Gymnast.x3(LAND_X), 0.0)
+		return Moves.ground("stick", land_t / 1.2, at, at, 0.0)
+	if waiting >= 0.0 or (not free and s >= path_len()):
+		return Moves.still(Moves.shape("side"), px, 0.0, yaw_for(dir_at(s - 1.0)))
+	return Moves.walk_pose(px * dir_at(s), px, 0.0, yaw_for(dir_at(s)))

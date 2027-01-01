@@ -81,12 +81,15 @@ func show_only(kind: String) -> void:
 func ground_y(kind: String, x: float, z: float, prev_y: float) -> float:
 	match kind:
 		"vault":
+			var b := x - Gymnast.x3(VaultEvent.BOARD_X)
+			if absf(b) < 0.29 and absf(z) < 0.3:
+				return 0.121 + 0.245 * b          # the sloping springboard
 			return 0.14 if (x > 2.0 and x < 3.9 and absf(z) < 1.0) else 0.02
 		"bars":
 			return 0.12 if (x > -2.7 and x < 3.7 and absf(z) < 1.4) else 0.0
 		"beam":
 			var top := Gymnast.y3(BeamEvent.BEAM_Y)
-			if absf(z) < 0.06 and x > Gymnast.x3(BeamEvent.X0) and x < Gymnast.x3(BeamEvent.X1) and prev_y >= top - 0.01:
+			if absf(z) < 0.14 and x > Gymnast.x3(BeamEvent.X0) and x < Gymnast.x3(BeamEvent.X1) and prev_y >= top - 0.01:
 				return top
 			return 0.12 if (x > -3.3 and x < 4.1 and absf(z) < 1.1) else 0.0
 	return 0.04

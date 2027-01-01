@@ -13,7 +13,7 @@ French text, big shapes, short words.
   shapes (`Gestures`: a loop, U, L, J, Z), recognised generously (it is a child's game). The cards
   ("pancartes") come down a column on the right: only the next one waits above a frame, small, so
   you see what is coming (Guillaume, 2026-12-01: the next one, not all of them), and the current one drops into the frame when the
-  gesture is due, as the slow motion starts; on the floor they come down with the music and reach
+  gesture is due: they come down with the music and reach
   the frame on the beat. The finger's line is drawn on screen
   (green when it counted, red when not). A shape started on time keeps its timing until the finger
   lifts, and time almost freezes while it is drawn. The next move can also be drawn early, as soon as its card is shown: it is kept ("Prête !", green tick on the card) and she does it by herself at its best moment (`GymEvent.input`, `armed`, `perfect_now()`; only the next move, order unchanged; a wrong gesture still costs points). Guillaume, 2026-12-13. Taps only for the vault's run-up. Keyboard:
@@ -24,8 +24,15 @@ French text, big shapes, short words.
   Gold/silver/bronze from the note against the best possible one (`Rules.medal`). The next level opens
   only at a target score (`Rules.target`: 85 % of the best possible note, shown in the
   score box during the routine and on the result). Guillaume's call, 2026-11-29.
-- Slow motion right when a gesture is due (`GymEvent.in_window()`, speed `Rules.DIFFS[].slowmo`: more
-  in Facile, little in Très difficile). Not on the floor, which follows the music. Guillaume, 2026-11-29.
+- **Everything is in music** (Guillaume, 2027-01-01: "time the moves to music, like a rhythm game").
+  Each card has a `time` on `GymEvent.clock`, a beat of the song (`beat` seconds long), and the clock
+  follows `Music.song_time()`. `judge()` rates a gesture: within `perfect_window()` it is "parfait",
+  within `window()` it counts for −0,1. A shape counts from the moment the finger starts it. A move
+  drawn in advance costs nothing but is never "parfait". Perfect moves in a row (`streak`) add instruments
+  (`Music.layer`, at 2 and 4). On screen a gold ring closes on the frame and touches it on the beat
+  (`Hud._draw_beat`); the result says how many were perfect.
+  The tempo never changes during a song, so the old slow motion on each gesture (Guillaume, 2026-11-29)
+  is only left on the vault's springboard, before the song starts (`in_window()`, `Rules.DIFFS[].slowmo`).
 - Levels add figures; from Constance (2026-11-28): "plus ça monte, plus ça ralentit un tout petit peu" so
   there is time to do everything. Guillaume wants it to stay genuinely hard ("l'intérêt d'un jeu c'est aussi
   de tomber sur des morceaux difficiles"): that is what the difficulty setting is for. Don't make the game
@@ -40,20 +47,24 @@ French text, big shapes, short words.
 Per apparatus (`scripts/vault.gd`, `bars.gd`, `floor_event.gd`, `beam.gd`, all `GymEvent`):
 - **Vault**: tap fast to run (speed bar), swipe up on the springboard (it lights up), swipe up to push off
   the table, then the figures in the air (salto up, twists left/right), swipe down to land. A faster run
-  and a good push give a longer flight. Figures not finished in the air: a fall.
-- **Uneven bars**: she circles the bar; swipe while her body is in the green arc. Most moves have three
-  arcs per turn (in front, up top, behind) and the next one is the first far enough ahead, so gestures
-  follow quickly (Guillaume found waiting a full turn boring, 2026-11-30). Lâcher and the dismounts
+  and a good push give a longer flight. The run-up is free, on a drum roll; the take-off starts the song
+  (`song_cue`), then push on beat 1, a figure every 2 beats (1.5 after a slow run), landing on a beat. Figures not finished in the air: a fall.
+- **Uneven bars**: she circles the bar a quarter turn per beat; swipe on the beat, when her body is in the
+  middle of the green arc. Most moves have three spots per turn (in front, up top, behind) and come
+  `LEAD` = 2 beats after the previous one, so gestures follow
+  quickly (Guillaume found waiting a full turn boring, 2026-11-30). Lâcher and the dismounts
   only in front. Lâcher flies to the high bar, the Sortie lands on the mat. `MAX_MISSES` late passes: a
   fall (ragdoll).
 - **Floor**: in music, seen from above at an angle. Cards scroll to a frame on the beat
-  (`FloorEvent.WINDOW`, `PERFECT`); the routine follows the music's clock (`Music.song_time`).
+  (`FloorEvent.WINDOW`, `PERFECT`). Her run-up ends on the beat; after a rondade or a flic-flac, saltos go
+  backward on the same line, else forward (`FloorEvent._plan`, `FIGURES`). The routine follows the music's clock (`Music.song_time`).
 - **Beam**: she walks by herself; each figure is drawn on its spot (coloured pad, light column, sign
-  with the gesture), the dismount at the end over the mat. The walk is only as long as the figures need (`FIRST` + `GAP`
+  with the gesture) and reached on a beat (`_plan`, `_stride`: she walks a little faster or slower to be
+  there on time), the dismount at the end over the mat. The walk is only as long as the figures need (`FIRST` + `GAP`
   per figure; Guillaume found the beam too long, 2026-12-01): one pass that starts close to the first
   figure, or, when that is longer than the beam, there and back in 3 shorter passes (no figure in a
   turn); at each end she waits for a drawn U to do a styled half-turn (else she turns by herself
-  after `TURN_WAIT`, −0,1). Guillaume, 2026-11-30. Positions along the passes are `s`, not `x`.
+  once its beat has passed, −0,1). Guillaume, 2026-11-30. Positions along the passes are `s`, not `x`.
   No balance to keep: Constance asked for that (2026-11-28) after trying a balance gauge.
   Every figure has its own shape so they read apart (Guillaume, 2026-12-01: chat and biche looked
   the same): saut groupé (knees to the chest), saut de biche (front knee bent, back leg long, travels),
@@ -72,12 +83,17 @@ Per apparatus (`scripts/vault.gd`, `bars.gd`, `floor_event.gd`, `beam.gd`, all `
 - `training.gd`: the free training, one subclass per apparatus (`FreeFloor`...) with its own `_step()`
   and no cards (`GymEvent.free`, `queue`, `request()`); poses, `_start_move()` and the move tables are
   the routine's, so a move added to `Rules` gets its button by itself. `training_panel.gd`: its buttons.
-- `gymnast.gd`: the body (simple shapes, long-sleeved leotard, face, ponytail), springy joints
-  (`sp()`), landing kicks, pointed toes, real shapes (split leap, straddle, arch, arms crossed in
-  twists, crown, salute), and a Verlet ragdoll for falls. The feet never go into what is under them
-  (`foot_depth`, step 5b of `apply`): the body is raised onto the mats and the beam (and set down on
-  them when standing), and hanging from a bar she bends at the hips so her feet clear the mat.
-  Guillaume, 2026-11-30: her feet sank into the mats up to the knees. Tested in `body_test.gd`.
+- `moves.gd`: how her body goes through each figure, like real gymnastics (Guillaume, 2027-01-01: "more
+  realistic gymnast movements"). `SHAPES`: joint angles in degrees; `MOVES`: per figure, key rows (time,
+  shape, body pitch, twist, way along, what holds her: feet, hands or air). To add or change a
+  figure, edit its rows and look at it with `tools/film.gd`. Walking and running (`gait`) go by distance, so
+  feet don't slide; `giant` is the swing around a bar.
+- `gymnast.gd`: the body (simple shapes, long-sleeved leotard, face, ponytail). `apply()` takes a pose of type
+  `ground`, `air`, `bar` or `ragdoll`; the joints chase the angles (springs), then the body is placed by
+  what holds her: hands stay on the bar, the lowest foot or hand stays planted, and in the air her centre of
+  mass follows an arc and everything turns around it. Verlet ragdoll for falls. The feet never go into what
+  is under them (Guillaume, 2026-11-30: they sank into the mats), and hanging from a bar she bends at the
+  hips so her feet clear the mat. Tested in `body_test.gd`.
 - `arena.gd`: hall, crowd (MultiMesh), apparatus, beam spots, bars arc, springboard light.
 - `menu.gd`: the main menu, "le badge de championne" (Guillaume's pick, 2026-11-30, from three mockups:
   he found the old menu bland, too long, with options that did not matter). An athlete's badge on a
@@ -109,7 +125,7 @@ Per apparatus (`scripts/vault.gd`, `bars.gd`, `floor_event.gd`, `beam.gd`, all `
 - `juice.gd` (+ `crowd_sounds.gd`): the excitement (Guillaume, 2027-01-01). It watches the routine and
   never changes its rules or score. A clean move: stars, claps, the crowd jumps. The beautiful ones
   (`Juice.is_beautiful`: the hardest of the routine and the last; in the vault only the last figure): slow
-  motion at the top (`speed()`, only if `GymEvent.can_slow()`: on the floor, the last move only, the
+  motion at the top (`speed()`, only if `GymEvent.can_slow()`: the last move only, never on the vault, the
   rest follows the music), camera closer, ribbons behind her feet. Clean moves in a row: "3 de suite !".
   Landings: chalk, a small shake, applause; no fault at all: confetti and "Sans faute !". A fall: "oh". Free training has
   no cards: stars on every figure in the air, slow motion on the dismounts and the doubles.
@@ -129,6 +145,7 @@ Per apparatus (`scripts/vault.gd`, `bars.gd`, `floor_event.gd`, `beam.gd`, all `
   `tools/shots_training.gd`: its screenshots.
 - `tools/shots.gd`: screenshots of the real game. Needs a display:
   `xvfb-run -s "-screen 0 1280x640x24" godot --rendering-driver opengl3 --fixed-fps 60 --path . --script tools/shots.gd -- out_dir`
+- `tools/film.gd`: film strips of every figure from the side (its header has the command).
 - `tools/icon.py` draws the icons (Pillow): a gold medal on a pink ribbon with a white gymnast in a split
   leap. Constance and Guillaume picked it on 2026-11-30 out of five proposals (she disliked the old one).
 

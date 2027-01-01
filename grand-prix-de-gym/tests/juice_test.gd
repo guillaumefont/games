@@ -18,6 +18,9 @@ func play(app: String, level: int, miss := false) -> Dictionary:
 	game.app = app
 	game.level = level
 	game.begin()
+	# the music plays in real time but --fixed-fps frames don't: following it could hold the routine
+	# back until the frame limit, so the routine keeps its own beat here
+	game.music.set_enabled(false)
 	var ev := game.ev
 	var r := {"slow": 0.0, "slow_due": 0, "hype": 0.0, "streak": 0, "confetti": false, "e": 0.0, "d": 0.0, "ev": ev, "zoom": 0.0}
 	var n := 0
@@ -35,7 +38,7 @@ func play(app: String, level: int, miss := false) -> Dictionary:
 		await process_frame
 		if game.juice.speed() < 1.0:
 			r.slow += 1.0 / 60.0
-			if ev is FloorEvent and not ev.current().is_empty():
+			if ev.musical() and not ev.current().is_empty():
 				r.slow_due += 1
 		r.hype = maxf(r.hype, game.juice.hype)
 		r.zoom = maxf(r.zoom, game.juice.zoom)
@@ -72,8 +75,11 @@ func _initialize() -> void:
 	for app: String in ["vault", "bars", "floor", "beam"]:
 		print(app, ", played well")
 		var r := await play(app, 9)
-		check(r.slow > 0.1, "slow motion on the beautiful moves (%.2f s in all)" % r.slow)
-		check(r.slow_due == 0, "never while the floor still follows the music")
+		if app == "vault":
+			check(r.slow == 0.0, "no slow motion: everything up to the landing is on the beat")
+		else:
+			check(r.slow > 0.1, "slow motion on the last move (%.2f s in all)" % r.slow)
+		check(r.slow_due == 0, "never while there are moves left on the beat")
 		check(r.hype > 0.9 and r.streak >= 5 and r.zoom > 0.3, "the crowd is up (streak %d, zoom %.2f)" % [r.streak, r.zoom])
 		check(absf(r.d - r.ev.best_d) < 0.001, "full difficulty (D %.2f, E %.2f)" % [r.d, r.e])
 		if r.e > 9.999:

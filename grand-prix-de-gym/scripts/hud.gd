@@ -328,8 +328,10 @@ func _tick_card(dt: float) -> void:
 		if cd.done:
 			continue
 		var tgt := _slot(ev, cd, k, due)
-		if ev is FloorEvent or not lane.has(i):
-			lane[i] = {"y": tgt.x - (0.0 if ev is FloorEvent else c * 0.4), "s": tgt.y, "a": tgt.z if ev is FloorEvent else 0.0}
+		# what moves with the music goes straight there: any smoothing would be late on the beat
+		var on_music: bool = ev is FloorEvent or (ev.musical() and k == 0)
+		if on_music or not lane.has(i):
+			lane[i] = {"y": tgt.x - (0.0 if on_music else c * 0.4), "s": tgt.y, "a": tgt.z if on_music else 0.0}
 		else:
 			var l: Dictionary = lane[i]
 			var e := minf(1.0, k_ease * (1.8 if k == 0 and due else 1.0))
@@ -342,8 +344,8 @@ func _due(ev: GymEvent) -> bool:
 	if ev.current().is_empty():
 		return false
 	if ev is FloorEvent:
-		return (ev as FloorEvent).near_beat()
-	return ev.in_window() or ev.stroke_in
+		return ev.near_beat()
+	return ev.in_window() or ev.stroke_in or ev.timing_ok()
 
 
 ## Where a card of the column goes: (y in pixels, scale, alpha). k = place after the current card.
@@ -359,6 +361,12 @@ func _slot(ev: GymEvent, cd: Dictionary, k: int, due: bool) -> Vector3:
 		var y := rest.y - u * (rest.y - wait_y) if u < 1.0 else wait_y - (u - 1.0) * step
 		var sc := lerpf(1.0, QSCALE, clampf(u, 0.0, 1.0)) - 0.05 * maxf(0.0, u - 1.0)
 		return Vector3(y, sc, _fade(y, sc) * clampf(QUEUE + 0.5 - u, 0.0, 1.0))
+	if ev.musical() and k == 0:
+		# the current card waits just above, then comes down and is in the frame on the beat
+		var u: float = clampf((cd.time - ev.clock) / (2.0 * ev.beat), 0.0, 1.0)
+		var sc := lerpf(1.0, QSCALE, u)
+		var y := rest.y - u * (rest.y - wait_y)
+		return Vector3(y, sc, _fade(y, sc))
 	if k == 0 and due:
 		return Vector3(rest.y, 1.0, 1.0)
 	var j := k - (1 if due else 0)
@@ -453,6 +461,10 @@ func _draw_hud(ev: GymEvent) -> void:
 	var last := ev.lv + 1 >= Rules.levels_of(ev.kind).size()
 	var goal := "" if last else "    Objectif %s" % Rules.fmt1(Rules.target(ev.kind, ev.lv))
 	_text(Vector2(24, y0 + 61), "D %s    E %s%s" % [Rules.fmt(ev.d_score), Rules.fmt(ev.e_score), goal], 15, INK)
+	if ev.streak >= 2:
+		# perfect moves in a row: the music plays with more instruments too
+		_box(Rect2(12, y0 + 76, 132, 26), Color(Rules.GOLD, 0.95), 13)
+		_text(Vector2(24, y0 + 94), "En rythme × %d" % ev.streak, 15, INK)
 	# in portrait the speed bar, the warnings and the big words go under the score boxes
 	var mid := lw / 2.0
 	var y1 := y0 + 80.0 if portrait() else 49.0
@@ -509,6 +521,8 @@ func _draw_card_slot() -> void:
 	sb.set_corner_radius_all(int(c * 0.15))
 	sb.border_color = Color(Rules.GOOD, 0.95) if due else Color(1, 1, 1, 0.5)
 	sb.set_border_width_all(maxi(3, int(c * (0.045 if due else 0.025))))
+	if ev.musical():
+		_draw_beat(ev, fr, c)
 	board.draw_style_box(sb, fr)
 	# far cards first, so the nearer ones are drawn over them
 	var keys := lane.keys()
@@ -536,6 +550,28 @@ func _draw_card_slot() -> void:
 			_draw_card(at, c * lv.s * (1.0 + 0.3 * k), cd2, 1.0 - k, Color("#2e9d4a"), true)
 		else:
 			_draw_card(at + Vector2(c * 1.4 * k * k, 0), c * lv.s, cd2, 1.0 - k, Color("#b04848"), false)
+
+
+## The beat, seen: the frame throbs on every beat, and a ring closes on it during the last beat and a
+## half before the move. The gesture is due when the ring touches the frame.
+func _draw_beat(ev: GymEvent, fr: Rect2, c: float) -> void:
+	var since := fposmod(ev.clock, ev.beat) / ev.beat
+	var throb := StyleBoxFlat.new()
+	throb.bg_color = Color(1, 1, 1, 0.28 * pow(1.0 - since, 3.0))
+	throb.set_corner_radius_all(int(c * 0.17))
+	board.draw_style_box(throb, fr.grow(c * 0.05))
+	var cd := ev.current()
+	if cd.is_empty():
+		return
+	var u: float = (cd.time - ev.clock) / (1.5 * ev.beat)
+	if u < 0.0 or u > 1.0:
+		return
+	var ring := StyleBoxFlat.new()
+	ring.draw_center = false
+	ring.set_corner_radius_all(int(c * (0.15 + 0.3 * u)))
+	ring.border_color = Color(Rules.GOLD, 1.0 - u * u)
+	ring.set_border_width_all(maxi(4, int(c * 0.045)))
+	board.draw_style_box(ring, fr.grow(c * 0.45 * u))
 
 
 ## A pancarte: the gesture to draw, and the figure's name under it.
