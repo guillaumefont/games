@@ -66,7 +66,7 @@ const SCORES := {
 	"bumper": 1000, "sling": 110, "lane": 500, "lane_lit": 5000, "spin": 100, "standup": 1500,
 	"drop": 2500, "bank": 25000, "ramp": 10000, "orbit": 5000, "inlane": 500, "outlane": 5000,
 	"scoop": 5000, "skill": 50000, "jackpot": 100000, "burst": 100000, "blast": 50000, "cellar": 150000, "stage": 75000, "loop": 15000, "disc": 1000, "cuplane": 5000, "tournee": 500000,
-	"deck": 20000, "bottle": 3000, "pin": 1000, "strike": 50000, "sail": 500, "gale": 50000, "duck": 5000, "ducks": 50000, "plate": 3000, "meal": 50000, "web": 5000, "webs": 50000, "flock": 50000, "pouch": 5000, "leaps": 50000, "gulp": 5000, "jonas": 50000, "log": 3000, "flood": 25000, "ride": 20000, "lodge": 500, "monkey": 1000, "banana": 5000, "feast": 50000, "mole": 5000, "moles": 50000, "hole": 3000, "holes": 50000, "captive": 1000, "bell": 50000, "champagne": 50000, "deckloop": 25000, "door": 250000,
+	"deck": 20000, "bottle": 3000, "pin": 1000, "strike": 50000, "sail": 500, "gale": 50000, "duck": 5000, "ducks": 50000, "plate": 3000, "meal": 50000, "web": 5000, "webs": 50000, "flock": 50000, "splash": 3000, "podium": 50000, "pouch": 5000, "leaps": 50000, "gulp": 5000, "jonas": 50000, "log": 3000, "flood": 25000, "ride": 20000, "lodge": 500, "monkey": 1000, "banana": 5000, "feast": 50000, "mole": 5000, "moles": 50000, "hole": 3000, "holes": 50000, "captive": 1000, "bell": 50000, "champagne": 50000, "deckloop": 25000, "door": 250000,
 }
 ## La caisse bursts every few visits in a ball and opens the secret door for a while.
 const CAISSE_BURST_EVERY := 3
@@ -230,6 +230,17 @@ var web_n := 0                 # catches towards the next bonus
 var sheep := []                # bumpers that walk (spec.sheep): {p, from, to (spots), t (0 to 1 on its way), rest (seconds)}
 var sheep_at := PackedVector2Array()
 var sheep_n := 0
+var dive := false              # a diving board (spec.dive)
+var dive_at := Vector2.ZERO
+var dive_tip := Vector2.ZERO
+var dive_u := Vector2.UP
+var dive_ball: Ball = null     # on the board or in the air (its state is "air")
+var dive_v := 0.0              # how fast it came
+var dive_to := Vector2.ZERO    # where it comes down; the tip itself when it was too slow to jump
+var dive_t := 0.0              # 0 to 1 up the board, 1 to 2 through the air
+var dive_ring := -1            # the ring it will reach
+var dive_marks := 0
+var dive_flash := 0.0          # after a splash
 var roo := false               # a kangaroo that carries a ball up to the top lanes (spec.roo)
 var roo_way := PackedVector3Array()   # where it stands and where it lands (x, y, height of the ground)
 var roo_ball: Ball = null      # in its pouch, then in the air
@@ -304,6 +315,13 @@ const WEBS := 6                # so many catches pay the bonus
 const SHEEP_R := 2.0
 const SHEEP_WALK := 0.9        # seconds from one spot to the next
 const FLOCK := 20              # so many hits pay the bonus
+const DIVE_MIN := 70.0         # slower than this rolls back down the board
+const DIVE_MAX := 420.0        # this fast reaches the far end of the pool
+const DIVE_RUN := 0.5          # seconds up the board and back; a jump takes half of it up the board
+const DIVE_AIR := 0.9          # seconds in the air
+const DIVE_SWAY := 0.07
+const DIVE_MARKS := [6, 8, 10]
+const PODIUM := 24
 const ROO_R := 2.2
 const ROO_CATCH := 45.0        # a ball this fast goes into the pouch, a slower one rolls off
 const HOP := 0.5               # seconds for a leap
@@ -392,6 +410,11 @@ func _init(seed_value: int = 1, board: Dictionary = {}) -> void:
 			sheep.append({"p": sheep_at[k], "from": k, "to": k, "t": 1.0, "rest": 3.0 + 2.0 * i})
 		bumper_flash.resize(maxi(bumper_flash.size(), sheep.size()))
 		bumper_flash.fill(0.0)
+	dive = table.spec.has("dive")
+	if dive:
+		dive_at = Board.v2(table.spec.dive.at)
+		dive_tip = Board.v2(table.spec.dive.tip)
+		dive_u = (dive_tip - dive_at).normalized()
 	roo = table.spec.has("roo")
 	if roo:
 		var at := Board.v2(table.spec.roo.at)
@@ -721,6 +744,8 @@ func step(input: Dictionary = {}) -> void:
 			_zip(dt / SUB)
 		if not sheep.is_empty():
 			_sheep(dt / SUB)
+		if dive:
+			_dive(dt / SUB)
 		if roo:
 			_roo(dt / SUB)
 		if whale:
@@ -1220,6 +1245,57 @@ func _sheep(real: float) -> void:
 					_event("flock", 0)
 			elif vn < 0.0:
 				b.v -= 1.5 * vn * n
+
+
+## The diving board (spec.dive): a ball that runs into the foot of the board climbs it. A slow one rolls back down, a
+## fast one flies off over the tip, the faster the farther, and comes down in the pool at one of three rings with the
+## marks DIVE_MARKS. Marks add up; PODIUM points of them pay a bonus. Nothing touches the ball meanwhile (state "air").
+func _dive(real: float) -> void:
+	dive_flash = maxf(0.0, dive_flash - real)
+	if dive_ball != null:
+		if dive_ball not in balls or dive_ball.state != "air":
+			dive_ball = null
+			return
+		var run := dive_at.distance_to(dive_tip)
+		if dive_ring < 0:
+			dive_t += real / DIVE_RUN
+			dive_ball.p = dive_at.lerp(dive_tip, 0.75 * dive_v / DIVE_MIN * sin(minf(1.0, dive_t) * PI))
+			if dive_t >= 1.0:
+				dive_ball.p = dive_at - dive_u * 2.2
+				dive_ball.v = -dive_u.rotated(rng.randf_range(-0.2, 0.2)) * 60.0
+				dive_ball.state = "play"
+				dive_ball = null
+			return
+		dive_t += real / (DIVE_RUN * 0.5 if dive_t < 1.0 else DIVE_AIR)
+		if dive_t < 1.0:
+			dive_ball.p = dive_at + dive_u * run * dive_t
+		else:
+			dive_ball.p = dive_tip.lerp(dive_to, minf(1.0, dive_t - 1.0))
+		if dive_t >= 2.0:
+			dive_ball.v = (dive_to - dive_tip).normalized() * 30.0
+			dive_ball.state = "play"
+			dive_ball = null
+			dive_flash = 1.0
+			_event("splash", dive_ring)
+		return
+	for b in balls:
+		if b.state == "play" and b.layer == 0 and b.p.distance_to(dive_at) < 1.2 and b.v.dot(dive_u) > 15.0:
+			dive_ball = b
+			dive_v = minf(b.v.dot(dive_u), DIVE_MAX)
+			dive_t = 0.0
+			dive_ring = -1
+			b.state = "air"
+			b.v = Vector2.ZERO
+			_event("board", 0)
+			if dive_v >= DIVE_MIN:
+				var far: Array = table.spec.dive.rings
+				var s := lerpf(far[0] - 2.0, far[2] + 2.0, (dive_v - DIVE_MIN) / (DIVE_MAX - DIVE_MIN))
+				dive_to = dive_tip + dive_u.rotated(rng.randf_range(-DIVE_SWAY, DIVE_SWAY)) * s
+				dive_ring = 0
+				for i in 3:
+					if absf(far[i] - s) < absf(far[dive_ring] - s):
+						dive_ring = i
+			return
 
 
 ## The kangaroo (spec.roo): a round post that kicks a little, but a ball shot at it from below lands in its pouch. It
@@ -2242,6 +2318,18 @@ func _on(kind: String, id: int, value: float) -> void:
 			add_score(SCORES.flock)
 			_count("flock")
 			say("20 MOUTONS... DODO !", _fmt(SCORES.flock), 2.0)
+		"splash":
+			add_score(SCORES.splash * [1, 2, 5][id])
+			_count("splash")
+			dive_marks += DIVE_MARKS[id]
+			if dive_marks >= PODIUM:
+				dive_marks = 0
+				add_score(SCORES.podium)
+				_count("podium")
+				say("LE PODIUM !", _fmt(SCORES.podium), 2.0)
+				_event("podium", 0)
+			else:
+				say("NOTE : %d" % DIVE_MARKS[id], _fmt(SCORES.splash * [1, 2, 5][id]), 1.4)
 		"pouch":
 			add_score(SCORES.pouch)
 			_count("pouch")
