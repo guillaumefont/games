@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://csgxgw6gdt5ac"
-path="res://.godot/imported/renard_1ac57284.png-959804577d322c15d9b74df7864c56ac.ctex"
+uid="uid://cjsaudkraj7gs"
+path="res://.godot/imported/renard_ca6eae0f.png-bcfe186a22e93b8329308a45c1d2039e.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://boards/light/renard_1ac57284.png"
-dest_files=["res://.godot/imported/renard_1ac57284.png-959804577d322c15d9b74df7864c56ac.ctex"]
+source_file="res://boards/light/renard_ca6eae0f.png"
+dest_files=["res://.godot/imported/renard_ca6eae0f.png-bcfe186a22e93b8329308a45c1d2039e.ctex"]
 
 [params]
 
