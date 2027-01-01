@@ -1599,6 +1599,9 @@ def _lock(b, lk):
         # that stands on the block, its front toward the player (Stage._loco)
         if lk.get("chimney"):
             b.spec["lock"]["chimney"] = True
+        # `cone: true` (LE GLACIER): an ice-cream cone; the stored balls are its scoops (Stage._cone)
+        if lk.get("cone"):
+            b.spec["lock"]["cone"] = True
     # `feed: <ramp>` (Guillaume, 2026-12-20, ENSEMBLE): at multiball the stored balls shoot up the
     # tube one by one onto that rail (a ramp `from: block` starting at the tube's top)
     if lk.get("feed") is not None:

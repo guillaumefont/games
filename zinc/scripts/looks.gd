@@ -78,6 +78,15 @@ const ALL := {
 		"floor": {"rough": 0.85, "spec": 0.1}, "tops": {"rough": 0.55, "spec": 0.22},
 		"mats": {"wall": {"color": "47797e", "rough": 0.6, "spec": 0.25}, "cabinet": {"color": "2c565c"}, "wood": {"color": "47797e"}, "lip": {"color": "f3f7ef", "rough": 0.5}, "drain": {"color": "234549"}},
 	},
+	# the ice-cream maker: a cone with three scoops, chocolate blocks on strawberry
+	"glacier": {
+		"word": "CONE",
+		"palette": {"cream": "f3d8d6", "paper": "fffaf4", "green": "5f3b30", "green_dark": "7a4f40", "red": "cf4a68", "amber": "ffd27a", "navy": "4f3027", "sand": "b98a7c"},
+		"label": "5f3b30", "lane_letters": "5f3b30", "sign": "5f3b30",
+		"target": "7fa565", "caps": ["d8597a", "9fbf7f"], "rings": ["fffaf4", "f6e3b0", "fffaf4"],
+		"floor": {"rough": 0.85, "spec": 0.1}, "tops": {"rough": 0.55, "spec": 0.22},
+		"mats": {"wall": {"color": "855747", "rough": 0.6, "spec": 0.25}, "cabinet": {"color": "5f3b30"}, "wood": {"color": "855747"}, "lip": {"color": "fdf0e0", "rough": 0.5}, "drain": {"color": "4f3027"}},
+	},
 }
 
 ## Parts drawn the same on every board that has a look.

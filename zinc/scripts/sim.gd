@@ -2980,7 +2980,7 @@ func _lock_ball(b: Ball) -> void:
 				if o != b and o.state == "locked" and o.hold < 0.0:
 					o.lz += 2.0 * Table.BALL_R
 		locks += 1
-		say("BALL %d STORED" % locks, "LA CHEMINÉE" if table.spec.lock.get("chimney", false) else "LA CAFETIÈRE", 2.0)
+		say("BALL %d STORED" % locks, "LA CHEMINÉE" if table.spec.lock.get("chimney", false) else ("LE CORNET" if table.spec.lock.get("cone", false) else "LA CAFETIÈRE"), 2.0)
 		_event("lock", locks)
 		_add_ball_in_lane(0.8)
 		return

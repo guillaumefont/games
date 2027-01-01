@@ -237,6 +237,25 @@ def train(spec):
     return a, tops("#386970", "#e6ad45", "#47797e", "#5b8d91"), ((.86, .93, .92), (1.45, 1.4, 1.3), (.24, .32, .32), (.5, .6, .6))
 
 
+def glacier(spec):
+    """the ice-cream maker: one cone, three scoops"""
+    a, rose, pist, van, waf, deep, choc = Art(), "#e58aa0", "#a9c78a", "#f6e3b0", "#dba565", "#c48848", "#5f3b30"
+    a.shape(rect(0, 0, W, H), "#f3d8d6")
+    tf = "translate(22.8,61.9) scale(.9)"
+    p = lambda d, c, *k: a.shape(d, c, *k, tf=tf)
+    p("M-4.5,.2H4.5L.5,11.2Q0,12 -.5,11.2Z", waf)
+    for x0, y0, x1, y1 in ((-2.9, .9, 1.6, 8.1), (.2, .9, 2.9, 5.0), (2.9, .9, -1.6, 8.1), (-.2, .9, -2.9, 5.0)):
+        n = np.hypot(x1 - x0, y1 - y0); nx, ny = (y0 - y1) / n * .13, (x1 - x0) / n * .13
+        p(poly([(x0 + nx, y0 + ny), (x1 + nx, y1 + ny), (x1 - nx, y1 - ny), (x0 - nx, y0 - ny)]), deep)
+    def scoop(x, y, c):
+        p(f"M{x - 3.1},{y}A3.1,3.1 0 0 1 {x + 3.1},{y}Q{x + 3.3},{y + 1.2} {x + 2.3},{y + 1.1}Q{x + 1.6},{y + 1.9} {x + .7},{y + 1.1}Q{x - .2},{y + 2.2} {x - 1.1},{y + 1.1}Q{x - 1.9},{y + 1.8} {x - 2.4},{y + 1.1}Q{x - 3.4},{y + 1.1} {x - 3.1},{y}Z", c)
+    scoop(0, -5.0, van); scoop(-2.1, -.9, rose); scoop(2.1, -.9, pist)
+    p(rect(-4.8, .0, 9.6, 1.2), waf)
+    p(disc(.3, -8.6, .85), "#cf4a68")
+    marks(a, spec, "#cf4a68", "#cf4a68", "#fffaf4", choc, "#e2bcb6")
+    return a, tops("#7a4f40", "#f0c98a", "#855747", "#a06f5e"), ((.96, .9, .88), (1.45, 1.4, 1.3), (.34, .25, .22), (.64, .52, .5))
+
+
 def studio(path, top, box, horizon, floor, w=256, h=128):
     """a sky of the look's colours with three soft boxes, as a flat RGBE file"""
     el, az = 90 - 180 * (np.arange(h) + .5) / h, np.arange(w) / w * 360
@@ -272,7 +291,7 @@ const {chromium} = require('playwright'), fs = require('fs');
 })();
 """
 
-BOARDS = {f.__name__: f for f in (ensemble, carrefour, eventail, kiosque, relais, train)}
+BOARDS = {f.__name__: f for f in (ensemble, carrefour, eventail, kiosque, relais, train, glacier)}
 
 
 def main(ids):
