@@ -972,6 +972,27 @@ def moulin(spec):
     return a, tops("#2f58a6", ink, "#2f58a6", "#4470c0"), ((.94, .97, 1.0), (1.36, 1.38, 1.42), (.42, .45, .5), (.68, .72, .8))
 
 
+def taupe(spec):
+    """a kitchen garden in spring: one fat carrot, and the earth round the holes the moles come out of"""
+    a, ink, soil, hole, orange, leaf, cream = Art(), "#3b2a24", "#a98560", "#4a352c", "#e2581c", "#6f9a45", "#fffaf0"
+    a.shape(rect(0, 0, W, H), "#cbd077")
+    import random
+    rnd = random.Random(4)
+    for x, y in spec["moles"]:
+        y = H - y
+        for k in range(15):                                                                                    # clods thrown up round the hole
+            t = math.tau * k / 15 + rnd.uniform(-.12, .12); r = rnd.uniform(.62, .9)
+            a.shape(disc(x + math.cos(t) * 2.45, y + math.sin(t) * 2.45, r), soil if k % 3 else "#bd9a74")
+        a.shape(disc(x, y, 2.5), soil); a.shape(disc(x, y, 1.95), hole); a.shape(disc(x, y + .25, 1.6), "#38271f")
+    t = "translate(22.5 62.5) rotate(34) scale(.74)"
+    for d in ("M0,1C-3.8,-1.6 -6.2,-5.6 -5.4,-9.0C-2.4,-7.6 -.2,-4.0 0,1Z", "M0,1C-2.0,-3.4 -2.0,-8.6 .4,-12.0C2.6,-8.4 2.0,-3.2 0,1Z", "M0,1C3.8,-1.2 6.6,-4.4 6.4,-7.8C3.2,-7.2 .6,-3.4 0,1Z"): a.shape(d, leaf, tf=t)
+    a.shape("M-4.6,2.6C-4.4,-.6 4.4,-.6 4.6,2.6C4.6,9.0 2.4,16.6 .4,21.0C.1,21.6 -.3,21.6 -.5,21.0C-2.4,16.6 -4.6,9.0 -4.6,2.6Z", orange, tf=t)
+    a.shape("M1.6,.6C3.4,.8 4.5,1.5 4.6,2.6C4.6,9.0 2.4,16.6 .4,21.0C.2,21.5 0,21.6 -.1,21.5C2.2,14.0 3.0,6.0 1.6,.6Z", "#c94a14", tf=t)
+    for p in ("M-4.3,5.4C-3.2,5.9 -2.0,5.9 -1.2,5.5", "M3.6,8.6C2.6,9.2 1.6,9.3 .8,9.0", "M-2.9,11.6C-2.1,12.0 -1.3,12.0 -.7,11.7"): a.shape(p, "none", "#f6a070", .42, tf=t)
+    marks(a, spec, orange, orange, cream, ink, "#3f6b35")
+    return a, tops("#3f6b35", ink, "#3f6b35", "#55864a"), ((.97, .96, .85), (1.42, 1.42, 1.3), (.45, .43, .28), (.72, .7, .5))
+
+
 # ---------------------------------------------------------------- files
 
 def studio(path, top, box, horizon, floor, w=256, h=128):
@@ -1009,7 +1030,7 @@ const {chromium} = require('playwright'), fs = require('fs');
 })();
 """
 
-BOARDS = {f.__name__: f for f in (ensemble, carrefour, eventail, kiosque, relais, velodrome, swing, slalom, toucan, ballon, phare, voltige, aimant, vague, cobra, corsaire, chevalier, manoir, stade, escargot, volcan, papillon, tournesol, paquebot, renard, rapide, hippodrome, piano, bowling, costaud, gruyere, canard, moulin)}
+BOARDS = {f.__name__: f for f in (ensemble, carrefour, eventail, kiosque, relais, velodrome, swing, slalom, toucan, ballon, phare, voltige, aimant, vague, cobra, corsaire, chevalier, manoir, stade, escargot, volcan, papillon, tournesol, paquebot, renard, rapide, hippodrome, piano, bowling, costaud, gruyere, canard, moulin, taupe)}
 
 
 def main(ids):

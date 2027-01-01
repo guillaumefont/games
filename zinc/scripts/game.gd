@@ -459,11 +459,11 @@ func _music() -> void:
 	sfx.music("valse" if demo or sim.state == "over" else "swing", paused)
 
 
-const BUZZ := {"bumper": 18, "pin": 12, "strike": 90, "hole": 20, "holes": 90, "duck": 20, "ducks": 90, "gale": 90, "captive": 20, "bell": 90, "sling": 14, "drop": 16, "kickback": 30, "drained": 70, "tilt": 250, "warning": 60, "jackpot": 90, "multiball": 120, "flip_hit": 8}
+const BUZZ := {"bumper": 18, "pin": 12, "strike": 90, "hole": 20, "holes": 90, "duck": 20, "ducks": 90, "mole": 20, "moles": 90, "gale": 90, "captive": 20, "bell": 90, "sling": 14, "drop": 16, "kickback": 30, "drained": 70, "tilt": 250, "warning": 60, "jackpot": 90, "multiball": 120, "flip_hit": 8}
 
 
 ## How hard the table jolts (camera, in cm) on heavy events: the ball has weight.
-const SHAKE := {"bumper": 0.16, "strike": 0.3, "holes": 0.3, "ducks": 0.3, "gale": 0.3, "bell": 0.3, "sling": 0.1, "kickback": 0.3, "plunge": 0.18, "drained": 0.12, "tilt": 0.6, "nudge": 0.45, "jackpot": 0.3, "multiball": 0.25, "eject": 0.15, "scoop": 0.12, "burst": 0.35, "door": 0.25}
+const SHAKE := {"bumper": 0.16, "strike": 0.3, "holes": 0.3, "ducks": 0.3, "moles": 0.3, "gale": 0.3, "bell": 0.3, "sling": 0.1, "kickback": 0.3, "plunge": 0.18, "drained": 0.12, "tilt": 0.6, "nudge": 0.45, "jackpot": 0.3, "multiball": 0.25, "eject": 0.15, "scoop": 0.12, "burst": 0.35, "door": 0.25}
 var _shake := 0.0
 
 
@@ -511,11 +511,11 @@ func _sounds() -> void:
 				sfx.play("chime_lo")
 			"pin":
 				sfx.play("drop")
-			"strike", "holes", "ducks", "gale":
+			"strike", "holes", "ducks", "moles", "gale":
 				sfx.play("jackpot")
 			"hole":
 				sfx.play("scoop")
-			"duck":
+			"duck", "mole":
 				sfx.play("standup")
 			"sail":
 				sfx.play("spin")

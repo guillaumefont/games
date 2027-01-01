@@ -32,6 +32,7 @@ var bumper_skirts: Array[Node3D] = []
 var pin_nodes: Array[Node3D] = []
 var hole_mats: Array[StandardMaterial3D] = []    # the lamp round each hole of the floor (spec.holes)
 var mill: Node3D                   # the turning sails (spec.mill)
+var moles: Array[Node3D] = []       # the ones that come up out of the floor (spec.moles)
 var duck: Node3D                   # the gliding rubber duck (spec.duck)
 var cap_ball: MeshInstance3D       # the captive ball (spec.captive), the marks up its lane and the bell
 var cap_marks: Array = []          # [material, colour off, colour lit] of each
@@ -221,6 +222,7 @@ func setup(s: Sim) -> void:
 	_merge_fixed()
 	_captive_lane()
 	_duck()
+	_moles()
 	_mill()
 
 
@@ -480,6 +482,8 @@ func moving_parts() -> Array:
 	out.append_array(pin_nodes)
 	if duck != null:
 		out.append(duck)
+	for m in moles:
+		out.append(m)
 	if mill != null:
 		out.append(mill)
 	if cap_ball != null:
@@ -1266,6 +1270,38 @@ func _duck() -> void:
 	for z in [-1.0, 1.0]:
 		ball.call(Vector3(1.5, 3.35, 0.82 * z), Vector3(0.22, 0.26, 0.2), eye)
 		ball.call(Vector3(-0.35, 1.55, 1.3 * z), Vector3(1.1, 0.6, 0.42), yellow)   # a wing
+
+
+## The moles (spec.moles): velvet, a pink nose, two front paws on the edge of the hole. They look at the player.
+func _moles() -> void:
+	var fur := own_mat(Color("5a4038"))
+	var belly := own_mat(Color("7a5a4e"))
+	var pink := own_mat(Color("f2a3a0"))
+	pink.roughness = 0.4
+	var black := own_mat(Color("1d1614"))
+	black.roughness = 0.2
+	var tooth := own_mat(Color("fffaf0"))
+	for p in sim.moles:
+		var n := Node3D.new()
+		n.position = v3(p)
+		add_child(n)
+		moles.append(n)
+		var ball := func(pos: Vector3, size: Vector3, m: Material) -> void:
+			var sp := SphereMesh.new()
+			sp.radius = 1.0
+			sp.height = 2.0
+			sp.radial_segments = 28
+			sp.rings = 14
+			add_mesh(sp, m, pos, n).scale = size
+		# +z is towards the player
+		cyl(1.55, 1.75, 2.1, Vector3.ZERO, fur, 32, n)
+		ball.call(Vector3(0, 2.1, 0), Vector3(1.55, 1.6, 1.55), fur)
+		ball.call(Vector3(0, 2.05, 0.95), Vector3(0.95, 0.75, 0.95), belly)      # the snout
+		ball.call(Vector3(0, 2.4, 1.85), Vector3(0.42, 0.34, 0.34), pink)
+		for x in [-1.0, 1.0]:
+			ball.call(Vector3(0.62 * x, 3.1, 0.95), Vector3(0.2, 0.24, 0.2), black)
+			ball.call(Vector3(1.25 * x, 0.75, 1.35), Vector3(0.55, 0.3, 0.5), pink)   # a paw
+			prism(PackedVector2Array([Vector2(0.2 * x - 0.16, -1.9), Vector2(0.2 * x + 0.16, -1.9), Vector2(0.2 * x + 0.16, -1.7), Vector2(0.2 * x - 0.16, -1.7)]), 1.25, 1.75, tooth, n)
 
 
 ## The captive ball's lane (spec.captive): a red ball at its foot, marks up the floor that light to
@@ -2419,6 +2455,13 @@ func _process(delta: float) -> void:
 		hole_mats[i].emission_energy_multiplier = 0.25 if sim.holes[i] else 0.0
 	if mill != null:
 		mill.rotation.y = sim.mill_a
+	for i in moles.size():
+		# one comes up as the last goes down; a hit one goes down faster and squeezed
+		var up := sim.mole_h if i == sim.mole or (sim.mole < 0 and i == sim.mole_last) else 0.0
+		moles[i].visible = up > 0.0
+		moles[i].position.y = lerpf(-3.9, 0.0, up)
+		moles[i].scale.y = 0.75 if sim.mole < 0 and sim.mole_hit else 1.0
+		moles[i].rotation.y = 0.5 * sin(sim.mole_t * 2.6) if i == sim.mole else 0.0
 	if duck != null:
 		duck.position = v3(sim.duck_p)
 		# turns round at each end, towards the player's side

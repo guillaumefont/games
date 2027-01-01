@@ -122,6 +122,9 @@ func _init() -> void:
 		if spec.has("mill"):
 			check(events.get("sail", 0) > 0, "balls spin the mill (%d quarter turns), bonuses (%d)" % [events.get("sail", 0), events.get("gale", 0)])
 			_mill_rules(spec)
+		if spec.has("moles"):
+			check(events.get("mole", 0) > 0, "moles are hit (%d), bonuses (%d)" % [events.get("mole", 0), events.get("moles", 0)])
+			_mole_rules(spec)
 		if spec.has("duck"):
 			check(events.get("duck", 0) > 0, "the gliding target is hit (%d), bonuses (%d)" % [events.get("duck", 0), events.get("ducks", 0)])
 			_duck_rules(spec)
@@ -539,6 +542,60 @@ func _mill_rules(spec: Dictionary) -> void:
 			i += 1
 		stuck += int(i >= 60 * 20)
 	check(stuck == 0, "a ball dropped on the mill always comes down (%d of 18 did not)" % stuck)
+
+
+## The moles (LA TAUPE): one up at a time, never the same twice running, all of them in turn; a hit scores once
+## and sends it down, so many pay a bonus; one never comes up under a ball; down, a ball rolls over the hole.
+func _mole_rules(spec: Dictionary) -> void:
+	var sim := Sim.new(1, spec)
+	sim.start_game()
+	var b: Sim.Ball = sim.balls[0]
+	var hits := 0
+	var pays := 0
+	var back := true
+	var twice := false
+	var seen := {}
+	var last := -1
+	for k in Sim.MOLES:
+		var i := 0
+		while sim.mole < 0 and i < 300:
+			b.state = "play"
+			b.layer = 0
+			b.p = Vector2(24, 40)
+			b.v = Vector2.ZERO
+			sim.step()
+			i += 1
+		twice = twice or sim.mole == last
+		last = sim.mole
+		seen[last] = true
+		b.p = sim.moles[sim.mole] - Vector2(0, Sim.MOLE_R + Table.BALL_R + 0.3)
+		b.v = Vector2(0, 200.0)
+		for j in 12:
+			sim.step()
+			hits += sim.events.filter(func(e): return e[0] == "mole").size()
+			pays += sim.events.filter(func(e): return e[0] == "moles").size()
+		back = back and b.v.y < 0.0 and sim.mole < 0
+	check(hits == Sim.MOLES and pays == 1 and back, "a hit mole scores once, goes down and throws the ball back (%d hits, %d bonus)" % [hits, pays])
+	check(not twice and seen.size() == sim.moles.size(), "every mole takes its turn, never the same twice running (%d of %d)" % [seen.size(), sim.moles.size()])
+	var under := false
+	for i in 60 * 60:
+		b.p = sim.moles[0]
+		b.v = Vector2.ZERO
+		sim.step()
+		under = under or sim.mole == 0
+	check(not under, "a mole never comes up under a ball")
+	var two := Sim.new(2, spec)
+	two.start_game()
+	var c: Sim.Ball = two.balls[0]
+	two.mole = -1
+	two.mole_t = 99.0
+	c.state = "play"
+	c.layer = 0
+	c.p = two.moles[0] - Vector2(0, 4)
+	c.v = Vector2(0, 200.0)
+	for i in 6:
+		two.step()
+	check(c.p.y > two.moles[0].y + 2.0 and absf(c.p.x - two.moles[0].x) < 0.5, "a ball rolls over a hole whose mole is down")
 
 
 ## The gliding target (LE CANARD): it stays on its way and never stops for long, throws a ball back and counts
