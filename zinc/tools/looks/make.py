@@ -246,6 +246,18 @@ def glacier(spec):
     return a, tops("#7a4f40", "#f0c98a", "#855747", "#a06f5e"), ((.96, .9, .88), (1.45, 1.4, 1.3), (.34, .25, .22), (.64, .52, .5))
 
 
+def poule(spec):
+    """the farmyard: a few daisies on the floor; the one hen sits on the block beside her nest"""
+    a, ink = Art(), "#35607a"
+    a.shape(rect(0, 0, W, H), "#f4e0a4")
+    for x, y, r, t in ((16.6, 57.0, 1.9, 10), (30.2, 60.2, 2.4, 30), (22.4, 65.0, 1.5, 0), (14.2, 68.6, 1.35, 20), (32.6, 69.4, 1.5, 5)):
+        for k in range(8):
+            a.shape(disc(0, -r * .62, r * .21, r * .4), "#fffaf0", tf=f"translate({x},{y}) rotate({t + 45 * k})")
+        a.shape(disc(x, y, r * .3), "#f0b548")
+    marks(a, spec, "#d2433a", "#d2433a", "#fffaf0", ink, "#e3cd8c")
+    return a, tops("#46748f", "#d9584c", "#5a8ba6", "#73a0b8"), ((.9, .95, .98), (1.45, 1.42, 1.3), (.24, .32, .38), (.6, .58, .46))
+
+
 def studio(path, top, box, horizon, floor, w=256, h=128):
     """a sky of the look's colours with three soft boxes, as a flat RGBE file"""
     el, az = 90 - 180 * (np.arange(h) + .5) / h, np.arange(w) / w * 360
@@ -281,7 +293,7 @@ const {chromium} = require('playwright'), fs = require('fs');
 })();
 """
 
-BOARDS = {f.__name__: f for f in (ensemble, carrefour, eventail, kiosque, relais, train, glacier)}
+BOARDS = {f.__name__: f for f in (ensemble, carrefour, eventail, kiosque, relais, train, glacier, poule)}
 
 
 def main(ids):

@@ -87,6 +87,15 @@ const ALL := {
 		"floor": {"rough": 0.85, "spec": 0.1}, "tops": {"rough": 0.55, "spec": 0.22},
 		"mats": {"wall": {"color": "855747", "rough": 0.6, "spec": 0.25}, "cabinet": {"color": "5f3b30"}, "wood": {"color": "855747"}, "lip": {"color": "fdf0e0", "rough": 0.5}, "drain": {"color": "4f3027"}},
 	},
+	# the farmyard: a white hen on her nest, sky blue blocks on corn yellow
+	"poule": {
+		"word": "OEUF",
+		"palette": {"cream": "f4e0a4", "paper": "fffaf0", "green": "35607a", "green_dark": "46748f", "red": "d2433a", "amber": "ffc44d", "navy": "2c4f66", "sand": "a8a98a"},
+		"label": "35607a", "lane_letters": "35607a", "sign": "35607a",
+		"target": "d2433a", "caps": ["d2433a", "fffaf0"], "rings": ["fffaf0", "d2433a", "fffaf0"],
+		"floor": {"rough": 0.85, "spec": 0.1}, "tops": {"rough": 0.55, "spec": 0.22},
+		"mats": {"wall": {"color": "5a8ba6", "rough": 0.6, "spec": 0.25}, "cabinet": {"color": "35607a"}, "wood": {"color": "5a8ba6"}, "lip": {"color": "fff8ea", "rough": 0.5}, "drain": {"color": "2c4f66"}},
+	},
 }
 
 ## Parts drawn the same on every board that has a look.

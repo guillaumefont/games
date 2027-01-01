@@ -1020,6 +1020,9 @@ func _lock_tube() -> void:
 	if sim.table.spec.get("lock", {}).get("cone", false):
 		_cone()
 		return
+	if sim.table.spec.get("lock", {}).get("nest", false):
+		_hen()
+		return
 	if sim.table.lock_vertical:
 		_lock_tube_upright()
 		return
@@ -1103,6 +1106,86 @@ func _lock_tube_upright() -> void:
 		ring.inner_radius = r - 0.02
 		ring.outer_radius = r + 0.12
 		add_mesh(ring, chrome, Vector3(0, 0.95 + (q + 1) * Table.BALL_R * 2.0, 0), foot)
+
+
+var _hen_node: Node3D
+var _hen_at := Vector3.ZERO
+var _hen_t := 9.0
+var _hen_locks := 0
+var _egg_mat: StandardMaterial3D
+var _egg_age := {}
+
+
+## LA POULE's hen and her nest (spec.lock.nest), on the block left of the bumpers' way out. A stored
+## ball lies in the straw as an egg (_process gives it its colour and shape) and the hen hops when
+## she lays one; the eggs are steel balls again when they leave.
+func _hen() -> void:
+	var sl: Array[Vector2] = sim.table.lock_slots
+	var c := (sl[0] + sl[1]) * 0.5
+	var straw := mat(Color("e0b65c"), 0.9)
+	var straw2 := mat(Color("c99a44"), 0.9)
+	var turn := (sl[1] - sl[0]).angle()
+	for k in 3:
+		var ring := TorusMesh.new()
+		ring.inner_radius = 1.55 + 0.12 * k
+		ring.outer_radius = 2.35 + 0.16 * k
+		var mi := add_mesh(ring, straw if k != 1 else straw2, v3(c, 3.15 + 0.42 * k))
+		mi.rotation.y = turn
+		mi.scale = Vector3(1.38, 1.0, 1.0)
+	var bed := cyl(2.0, 2.0, 0.35, v3(c, 2.9), straw2, 28)
+	bed.rotation.y = turn
+	bed.scale = Vector3(1.38, 1.0, 1.0)
+	_egg_mat = StandardMaterial3D.new()
+	_egg_mat.albedo_color = Color("fff3e0")
+	_egg_mat.roughness = 0.55
+	_egg_mat.metallic_specular = 0.25
+	# the hen: a round russet body, a small head, a red comb, looking at the player
+	var n := Node3D.new()
+	add_child(n)
+	_hen_node = n
+	_hen_at = v3(c + Vector2(-4.3, 2.3), 2.9)
+	n.position = _hen_at
+	n.rotation.y = 0.55
+	n.scale = Vector3.ONE * 1.12
+	var russet := mat(Color("c9743f"), 0.8)      # a russet hen: white eggs and white bumpers stand out beside her
+	var dark := mat(Color("8f4a2a"), 0.8)
+	var red := mat(Color("d2433a"), 0.5)
+	var gold := mat(Color("f0a93c"), 0.5)
+	var ball := func(r: float, at: Vector3, sc: Vector3, m: Material) -> MeshInstance3D:
+		var sp := SphereMesh.new()
+		sp.radius = r
+		sp.height = r * 2.0
+		sp.radial_segments = 24
+		sp.rings = 12
+		var q := add_mesh(sp, m, at, n)
+		q.scale = sc
+		return q
+	ball.call(2.0, Vector3(0, 1.75, 0), Vector3(0.95, 0.88, 1.12), russet)
+	for k in 3:                                                   # the tail
+		var f: MeshInstance3D = ball.call(0.9, Vector3((k - 1) * 0.55, 3.0 + 0.25 * (1 - absi(k - 1)), -2.0), Vector3(0.45, 1.3, 0.6), dark)
+		f.rotation = Vector3(-0.7, 0.0, (1 - k) * 0.35)
+	for sx in [-1.0, 1.0]:
+		ball.call(1.25, Vector3(sx * 1.55, 1.9, -0.15), Vector3(0.35, 0.72, 1.05), dark)
+		ball.call(0.17, Vector3(sx * 0.62, 4.15, 2.05), Vector3.ONE, mat(Color("2a2422"), 0.3))
+	ball.call(1.15, Vector3(0, 3.0, 1.15), Vector3(0.9, 1.15, 0.9), russet)
+	ball.call(1.02, Vector3(0, 4.0, 1.5), Vector3.ONE, russet)
+	for k in 3:
+		ball.call(0.42, Vector3(0, 5.0 + 0.12 * (1 - absi(k - 1)), 2.0 - 0.52 * k), Vector3(0.55, 1.1, 0.9), red)
+	ball.call(0.3, Vector3(0, 3.35, 2.45), Vector3(0.7, 1.3, 0.7), red)
+	var beak := cyl(0.02, 0.34, 0.85, Vector3.ZERO, gold, 12, n)
+	beak.rotation.x = PI * 0.5
+	beak.position = Vector3(0, 3.95, 2.8)
+
+
+## The hen hops and turns her head when an egg comes or the eggs leave; an egg grows into its place.
+func _hen_step(delta: float) -> void:
+	if sim.locks != _hen_locks:
+		_hen_locks = sim.locks
+		_hen_t = 0.0
+	_hen_t += delta
+	var u := clampf(_hen_t / 0.7, 0.0, 1.0)
+	_hen_node.position = _hen_at + Vector3(0, absf(sin(u * TAU)) * 1.3 * (1.0 - u), 0)
+	_hen_node.rotation.y = 0.55 + sin(u * TAU) * 0.25 * (1.0 - u) + sin(_time * 0.9) * 0.05
 
 
 const SCOOPS := ["e58aa0", "a9c78a", "f6e3b0"]      # strawberry, pistachio, vanilla
@@ -3662,6 +3745,8 @@ func _process(delta: float) -> void:
 	_time += delta
 	if not _puffs.is_empty():
 		_smoke_step(delta)
+	if _hen_node != null:
+		_hen_step(delta)
 	# balls
 	var seen := {}
 	for b in sim.balls:
@@ -3675,6 +3760,14 @@ func _process(delta: float) -> void:
 		var pos := v3(b.p, Table.BALL_R + b.z)
 		var moved := pos - n.position
 		n.position = pos
+		if _hen_node != null:              # LA POULE: a ball in the nest is an egg
+			var egg: bool = b.state == "locked" and b.hold < 0.0
+			_egg_age[b.id] = minf(_egg_age.get(b.id, 0.0) + delta, 1.0) if egg else 0.0
+			n.material_override = _egg_mat if egg else _ball_mat
+			if egg:
+				n.basis = Basis(Vector3.UP, 0.5 + 0.9 * (b.id % 3)) * Basis(Vector3.RIGHT, 1.15) * Basis.from_scale(Vector3(0.84, 1.1, 0.84) * smoothstep(0.0, 0.35, _egg_age[b.id] + 0.02))
+			elif n.scale != Vector3.ONE:
+				n.basis = Basis()
 		if not _scoop_mats.is_empty():     # LE GLACIER: a ball on the cone is a scoop of ice cream
 			var on: bool = b.in_tube and b.state == "locked"
 			n.material_override = _scoop_mats[b.id % _scoop_mats.size()] if on else _ball_mat
