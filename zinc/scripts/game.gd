@@ -6,6 +6,7 @@ extends Node
 const SAVE_PATH := "user://zinc.json"
 const BACKGLASS_H := 128.0      # at 720 wide
 const PULL_TIME := 0.9          # seconds of holding for a full plunger pull
+const UP_TIME := 0.6            # seconds for the camera to go from one table to the other
 const NUDGE_SLIDE := 70.0       # px up, quickly, to nudge
 
 var sim: Sim
@@ -164,6 +165,8 @@ func _layout() -> void:
 var _pose_low := Transform3D()
 var _pose_high := Transform3D()
 var _pose_full := Transform3D()
+var _pose_up := Transform3D()   # the second table above the arch (spec.surface), if there is one
+var _cam_up := 0.0         # 0 the big table .. 1 the second one
 var _cam_t := 0.0          # 0 low .. 1 high
 var _cam_full := 1.0       # 0 follow .. 1 full table
 var _follow_on := false    # the table is long enough for the close look to help
@@ -237,6 +240,20 @@ func _fit_camera() -> void:
 	_follow_y1 = maxf(_follow_y0 + 10.0, seen - 14.0 + (lt.z - ht.z))
 	if ht.z > lt.z:
 		_pose_high = _pose_low
+	if sim != null and sim.table.has_up:
+		# the second table across the full width of the screen, so nearer than the big one; its arch at the screen's top
+		var c := sim.table.up_c
+		var r := sim.table.up_r + 1.2
+		var uwide := [Vector3(c.x - r, 2, -Table.L - 8.0), Vector3(c.x + r, 2, -Table.L - 8.0), Vector3(c.x - r, 2, -c.y), Vector3(c.x + r, 2, -c.y)]
+		var up_edge := Vector3(c.x, 2, -Table.TOP - 0.5)
+		var ut := Vector3(c.x, 0, -(Table.L + Table.TOP) * 0.5)
+		var ud := 100.0
+		for round in 4:
+			ud = _fit_distance(ut, lfwd, uwide, size, true)
+			ut.z = _slide(ut, lfwd, ud, func() -> bool:
+				return cam.unproject_position(up_edge).y < size.y * 0.004)
+		_aim(ut, lfwd, ud)
+		_pose_up = cam.transform
 	# follow when the play view is really closer than the whole table
 	_follow_on = lt.z - ht.z > 3.0
 	_place_camera()
@@ -280,12 +297,15 @@ func _follow(delta: float) -> void:
 	var k := 1.0 - exp(-delta * 4.5)
 	_cam_t = lerpf(_cam_t, want_t, k)
 	_cam_full = lerpf(_cam_full, want_full, 1.0 - exp(-delta * 2.0))
+	# up with a ball carried to the second table, back down with one that falls off it: a steady glide, no lag at the end
+	_cam_up = move_toward(_cam_up, 1.0 if sim.state == "play" and sim.on_top() else 0.0, delta / UP_TIME)
 	_place_camera()
 
 
 func _place_camera() -> void:
 	var follow := _pose_low.interpolate_with(_pose_high, _cam_t)
-	cam.transform = follow.interpolate_with(_pose_full, _cam_full)
+	var at := follow.interpolate_with(_pose_full, _cam_full)
+	cam.transform = at.interpolate_with(_pose_up, smoothstep(0.0, 1.0, _cam_up)) if sim.table.has_up else at
 
 
 ## The table y (cm up the playfield) seen at a screen height, through the middle of the screen.
@@ -511,15 +531,15 @@ func _sounds() -> void:
 				sfx.play("chime_lo")
 			"pin":
 				sfx.play("drop")
-			"strike", "holes", "ducks", "moles", "meal", "webs", "feast", "flood", "jonas", "flock", "leaps", "podium", "noon", "picnic", "croak", "lives", "gale", "zip":
+			"strike", "holes", "ducks", "nuts", "moles", "meal", "webs", "feast", "flood", "jonas", "flock", "leaps", "podium", "noon", "picnic", "croak", "lives", "gale", "zip":
 				sfx.play("jackpot")
 			"hole":
 				sfx.play("scoop")
-			"duck", "mole", "plate", "web", "monkey", "log", "lodge", "gulp", "pouch", "cuckoo", "ant", "puff", "bat":
+			"duck", "palm", "mole", "plate", "web", "monkey", "log", "lodge", "gulp", "pouch", "cuckoo", "ant", "puff", "bat":
 				sfx.play("standup")
 			"webthrow", "hop", "board", "stolen":
 				sfx.play("drop")
-			"banana", "ride", "spout", "toss", "splash", "hour":
+			"banana", "surface", "plunge_down", "ride", "spout", "toss", "splash", "hour":
 				sfx.play("lane")
 			"sail":
 				sfx.play("spin")

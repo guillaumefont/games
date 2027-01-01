@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://05tvt4g33c85"
-path="res://.godot/imported/lagon_7fbc7011.png-19e449f965334c65dc63fa5c9588d703.ctex"
+uid="uid://xf8oyxw0t6po"
+path="res://.godot/imported/lagon_c0b1d11b.png-12a2c21c26a9ba1854653c46f2619ebc.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://boards/light/lagon_7fbc7011.png"
-dest_files=["res://.godot/imported/lagon_7fbc7011.png-19e449f965334c65dc63fa5c9588d703.ctex"]
+source_file="res://boards/light/lagon_c0b1d11b.png"
+dest_files=["res://.godot/imported/lagon_c0b1d11b.png-12a2c21c26a9ba1854653c46f2619ebc.ctex"]
 
 [params]
 

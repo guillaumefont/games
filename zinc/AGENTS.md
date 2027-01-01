@@ -280,14 +280,20 @@ Notch (Guillaume, 2026-12-09: "the scoreboard interferes with the notch"): `game
 - The look: a farmyard (word OEUF). `lock: {nest: true}` draws `Stage._hen`: a russet hen beside her nest on the block. The two stored balls are eggs in the nest, and she hops when one comes. Steel balls again when the third lets them out. Daisies on the floor.
 - Bot games: 106 rules, about 80 s a ball.
 
-## LE LAGON, board 9 (on the whole layout of Black Knight, Williams 1980)
-`boards/src/lagon.yaml` (48 x 107), drawn by `gen.py` in the project files (`zinc/lagon/work/`). Black Knight's playfield, each part where it is on that table: a small table above the big one, each with two flippers; a ramp up each side joins them; a bank of three falling targets on each side of both tables; below, in the middle, a turnaround and the hole; upstairs one bumper under the lanes. The start lane feeds the upper table. Left out as too distinctive: the magnets, the knight, his voice and his lamps.
-- Each upper flipper has its own bank: rest -11, up 50, so a late shot goes back over its own shoulder (about 40 of 144 test shots each) and an early one to the bumper or the lanes. At -32 to 22 they hit the banks 10 times in 144.
-- The upper flippers' length sets how long a ball stays upstairs: 6.8 cm gave 130 s a ball, 5.2 gives about 90.
+## LE LAGON, board 9 (from the whole layout of Black Knight, Williams 1980, with a second table of its own)
+`boards/src/lagon.yaml`, drawn by `gen.py` in the project files (`zinc/lagon/work2/`). The lagoon keeps Black Knight's lower playfield: a ramp up each side, a bank of three on each side, the turnaround and the hole in the middle; above them a round bay with three bumpers and the four lanes. Left out as too distinctive: the magnets, the knight, his voice and his lamps.
+### The second table (Guillaume, 2027-01-01: "a completely separate flipper that the camera moves to when necessary", "could be smaller than the main one", "keep it tasteful")
+- `surface: {c, r, gap, exit}`: a smaller table in the same plane, above the big one's arch: round top at `c`/`r`, straight sides down to the arch, and a gap in the arch (x from `gap`) with a one-way gate, its drain. `Table.TOP` is then the board's real top (else `L`): use it for anything that covers the whole board (floor map, light map, bounds), and `L` for the big table only. `Table.rim_pieces` and `up_rim` are the two outlines.
+- Its parts are ordinary ones in the usual lists (`upper` flippers, banks, pops, blocks, sensors), on layer 0. Both ramps end above it; `carry: [d, v]` on a ramp keeps a ball moving at v at least once it is d cm along, so a good shot always gets there.
+- Losing the ball up there only drops it back into the lagoon. Everything counts double up there (`add_score`, and `_worth` for what the display says).
+- The balls in play are always all on one table, so that the camera can show them (`Sim.on_top`): in multiball the first one up waits at its ramp's end for the others, the first one down waits in the gap. Keep it so for any other board with a `surface`.
+- The camera: `_pose_up` in `game.gd`, a fourth pose beside low, high and full, reached in `UP_TIME`.
+- `palm: {c, r, nuts}`: a post with a palm tree on it (`Stage._palm_tree`). Every hit shakes a coconut off, the last one pays `SCORES.nuts`, and they grow back.
+- Length of a trip: the gap between its flippers sets it. Pivots 16.8 cm apart gave bots 20 s a trip and 120 s a ball, 17.5 gives 10 to 19 s and 80 to 115 s. It makes the board pay about twice the others.
+### The rest
 - `mouth_back: 1` on the ramps: the entrance walls are short, so the lower banks run on from them in one line.
 - A flush bank's own back is solid but not drawn (all boards): it showed as a notch on top of the block.
-- The look: a lagoon (word AZUR), white coral walls on turquoise, a few fish tone on tone. `lock: {shell: true}` draws `Stage._shell`: an open scallop on the island. The two stored balls are pearls in it, one behind the other (side by side they looked like eyes). The lid claps when one comes or they all leave.
-- Bot games: about 90 s a ball, 2 multiballs a game.
+- The look: a lagoon (word AZUR), white coral walls on turquoise, a few fish tone on tone; the surface is the same water in the sun, paler toward the palm's islet. `lock: {shell: true}` draws `Stage._shell`: an open scallop on the island. The two stored balls are pearls in it, one behind the other (side by side they looked like eyes). The lid claps when one comes or they all leave. `make.py` draws a board with a `surface` on a higher map, at 23 px/cm to stay under 4096 px.
 
 ## LE XYLOPHONE, board 10 (on the whole layout of Eight Ball Deluxe, Bally 1981)
 `boards/src/xylo.yaml` (48 x 107), drawn by `gen.py` in the project files (`zinc/xylo/work/`). Eight Ball Deluxe's playfield, each part where it is on that table: seven falling targets in one row down the right side; the hole in the top right corner behind a single falling target; a loop up the far left to the top lanes; beside it a lane with four targets one behind another and a fixed one at its end; three bumpers under the lanes; a third flipper on the left. No ramps. Left out: the pool table, the cowboy, his voice and the art.
