@@ -133,8 +133,7 @@ func gesture(dir: String) -> void:
 			cd.done = true
 			idx += 1
 			d_score += float(cd.val)
-			var turns := 2.0 if cd.key == "double" else 1.0
-			anim = {"type": "vrille" if cd.key.begins_with("vrille") else "salto", "t": 0.0, "dur": 0.38 * turns, "turns": turns}
+			_start_move(cd.key)
 			good(cd.name + " !")
 		"land":
 			if phase != "flight":
@@ -148,6 +147,25 @@ func gesture(dir: String) -> void:
 			land_q = 1.0 if left < 0.22 * tm() else 0.8
 			say("Réception parfaite !" if land_q == 1.0 else "Réception", Rules.GOOD)
 			sound("good")
+
+
+## Starts a figure of Rules.SKILLS in the air.
+func _start_move(key: String) -> void:
+	var turns := 2.0 if key == "double" else 1.0
+	anim = {"type": "vrille" if key.begins_with("vrille") else "salto", "t": 0.0, "dur": 0.38 * turns, "turns": turns}
+
+
+## Moves the figure she is doing in the air forward.
+func _tick_move(dt: float) -> void:
+	if anim.is_empty():
+		return
+	anim.t += dt
+	if anim.type == "salto":
+		rot += TAU * anim.turns * dt / anim.dur
+	if anim.t >= anim.dur:
+		if anim.type == "salto":
+			rot = roundf(rot / TAU) * TAU
+		anim = {}
 
 
 func _start_flight() -> void:
@@ -191,14 +209,7 @@ func _step(dt: float) -> void:
 				idx += 1
 				_start_flight()
 		"flight":
-			if not anim.is_empty():
-				anim.t += dt
-				if anim.type == "salto":
-					rot += TAU * anim.turns * dt / anim.dur
-				if anim.t >= anim.dur:
-					if anim.type == "salto":
-						rot = roundf(rot / TAU) * TAU
-					anim = {}
+			_tick_move(dt)
 			u += dt / flight_dur
 			if u >= 1.0:
 				u = 1.0

@@ -28,6 +28,9 @@ var stroke_in := false
 ## Guillaume, 2026-12-13: "pas seulement quand le geste est dans le carré", the next one, earlier.
 var armed := false
 var armed_idx := -1
+## Free training (Training): no cards and no score, the player asks for any move at any time.
+var free := false
+var queue: PackedStringArray = []   ## the moves asked for and not started yet, in order
 
 
 func spd() -> float:
@@ -142,6 +145,16 @@ func perfect_now() -> bool:
 ## A tap (no swipe). lx is the logical x of the finger (0-800).
 func tap(_lx: float) -> void:
 	pass
+
+
+## Free training: the player asks for a move. False when it can't be kept.
+func request(_key: String) -> bool:
+	return false
+
+
+## Free training: one short line saying what to do or what she is about to do.
+func hint() -> String:
+	return ""
 
 
 ## True while a gesture is due right now: the game slows time down a little (not on the floor,
