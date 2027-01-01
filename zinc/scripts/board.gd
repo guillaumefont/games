@@ -13,7 +13,7 @@ extends RefCounted
 ##             releases them all (multiball)
 ##   banks:    [{c: [x, y], n: [x, y], count, w}]   drop targets, facing n (line: true, gap: one behind another
 ##             down a lane, c the first; they stay down until the scoop behind them takes a ball)
-##   standups: [{c: [x, y], n: [x, y], w}]
+##   standups: [{c: [x, y], n: [x, y], w}]          flush: true where a block's face is right behind it
 ##   bumpers:  [[x, y]...]
 ##   lanes:    {guides: [x...], y0, y1}
 ##   digital:  [{kind, ...}]   elements only a digital table can have (Guillaume, 2026-12-09:
@@ -216,7 +216,11 @@ static func build(t: Table, spec: Dictionary) -> void:
 		var half: float = standups[i].w * 0.5
 		var along := n.orthogonal()
 		t.segs.append(Table.Seg.new(c - along * half, c + along * half, 0.25, 0.35, "standup", i))
-		_backing(t, c, n, half)
+		if standups[i].get("flush", false):      # a block's own face is right behind it: only its two posts
+			t.circles.append(Table.Circle.new(c - along * half, 0.55, 0.6, "post"))
+			t.circles.append(Table.Circle.new(c + along * half, 0.55, 0.6, "post"))
+		else:
+			_backing(t, c, n, half)
 	var bumpers: Array = spec.get("bumpers", [])
 	for i in bumpers.size():
 		var br: float = bumpers[i][2] if bumpers[i].size() > 2 else Table.BUMPER_R   # [x, y, r]: a big pop

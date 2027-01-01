@@ -219,6 +219,24 @@ def relais(spec):
     return a, tops("#565f98", "#eda27f", "#2f3663", "#4a5288"), ((.72, .75, .92), (1.55, 1.5, 1.55), (.20, .21, .34), (.42, .40, .52))
 
 
+def train(spec):
+    """the toy train: one small engine, and its steam going back"""
+    a, red, dark, gold, pale = Art(), "#cf4b3a", "#2c565c", "#e6ad45", "#e7f0ea"
+    a.shape(rect(0, 0, W, H), "#d3e3dc")
+    for x, y, r in ((19.6, 53.6, 1.0), (22.9, 52.6, 1.45), (27.0, 51.4, 1.9)): a.shape(blob(x, y, r, r * .9, int(x), .05), pale)
+    tf = "translate(23.2,62.6)"
+    p = lambda d, c, *k: a.shape(d, c, *k, tf=tf)
+    p(rect(3.2, -6.6, 5.0, 7.0), red); p(rect(2.6, -7.5, 6.2, 1.1), dark); p(rect(4.4, -5.3, 2.6, 2.5), pale)      # the cab
+    p("M-6.4,-3.9H3.4V.4H-6.4A2.1,2.15 0 0 1 -6.4,-3.9Z", red)                                                      # the boiler
+    p(rect(-2.9, -3.9, .7, 4.3), gold); p(rect(.5, -3.9, .7, 4.3), gold)
+    p("M-6.3,-3.8L-6.9,-7.4H-3.7L-4.3,-3.8Z", dark); p("M-1.2,-3.8A1.15,1.3 0 0 1 1.1,-3.8Z", gold)                 # chimney, dome
+    p(rect(-8.6, .3, 17.2, 1.0), dark); p("M-8.4,1.2H-6.2L-8.2,3.3H-10.2Z", dark)
+    for x, r in ((-4.9, 1.35), (-1.3, 1.35), (5.0, 2.0)):
+        p(disc(x, 3.3 - r, r), dark); p(disc(x, 3.3 - r, r * .42), gold)
+    marks(a, spec, red, red, "#f4f8f2", dark, "#bfd3cb")
+    return a, tops("#386970", "#e6ad45", "#47797e", "#5b8d91"), ((.86, .93, .92), (1.45, 1.4, 1.3), (.24, .32, .32), (.5, .6, .6))
+
+
 def studio(path, top, box, horizon, floor, w=256, h=128):
     """a sky of the look's colours with three soft boxes, as a flat RGBE file"""
     el, az = 90 - 180 * (np.arange(h) + .5) / h, np.arange(w) / w * 360
@@ -254,7 +272,7 @@ const {chromium} = require('playwright'), fs = require('fs');
 })();
 """
 
-BOARDS = {f.__name__: f for f in (ensemble, carrefour, eventail, kiosque, relais)}
+BOARDS = {f.__name__: f for f in (ensemble, carrefour, eventail, kiosque, relais, train)}
 
 
 def main(ids):
