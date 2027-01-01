@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cgwskwa0law0d"
-path="res://.godot/imported/costaud_5b8988ff.png-7adeaf8d36940119dcf587f28874ee8d.ctex"
+uid="uid://dt4t0tok8esa8"
+path="res://.godot/imported/costaud_96835ab9.png-4d1368766ee7554c3420198175ac0666.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://boards/light/costaud_5b8988ff.png"
-dest_files=["res://.godot/imported/costaud_5b8988ff.png-7adeaf8d36940119dcf587f28874ee8d.ctex"]
+source_file="res://boards/light/costaud_96835ab9.png"
+dest_files=["res://.godot/imported/costaud_96835ab9.png-4d1368766ee7554c3420198175ac0666.ctex"]
 
 [params]
 
