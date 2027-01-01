@@ -450,6 +450,8 @@ def compile_board(desc, lenient=False):
         part("moles", _moles, desc["moles"])
     if "sheep" in desc:
         part("sheep", _sheep, desc["sheep"])
+    if "ants" in desc:
+        part("ants", _ants, desc["ants"])
     if "clock" in desc:
         part("clock", _clock, desc["clock"])
     if "dive" in desc:
@@ -1215,6 +1217,17 @@ def _sheep(b, k):
         b.must(dist(p, q) >= 2 * SHEEP_R + POP_GAP_MIN, "Sheep spots", f"{i + 1} and {(i + 1) % len(at) + 1}: {dist(p, q) - 2 * SHEEP_R:.1f} cm between two sheep (>= {POP_GAP_MIN:.1f})")
     b.spec["sheep"] = {"spots": [list(p) for p in at], "count": n}
     b.solid("target", "sheep", at + [at[0]], SHEEP_R)
+
+
+def _ants(b, k):
+    """LE PIQUE-NIQUE (2027-01-01): an ant walks along `path` from the picnic, on a block's roof (first point), down to
+    the floor (second point) and over it to the ants' hole (last point), with something to eat on its back."""
+    path = [cell(p) for p in k["path"]]
+    length = sum(dist(p, q) for p, q in zip(path, path[1:]))
+    b.must(len(path) >= 3 and 18.0 <= length <= 60.0, "Ants' path", f"{length:.0f} cm in {len(path) - 1} pieces")
+    b.spec["ants"] = {"path": [list(p) for p in path]}
+    for p in path[1:-1]:
+        b.dives.append((p, "where the ants walk"))
 
 
 def _clock(b, k):

@@ -37,6 +37,12 @@ var zip_at := 0.0
 var zipper: Node3D                 # the slider of the zip on the floor (spec.zip)
 var spider: Node3D                 # it hangs over its web, higher than a ball (spec.web)
 var spider_p := Vector2.ZERO
+var ant: Node3D                    # spec.ants
+var food_nodes: Array[Node3D] = []
+var food_home: Array[Vector3] = []
+var food_from := Vector3.ZERO      # a dropped piece flies back from here
+var food_back := -1
+var food_t := 1.0
 var clock_hands: Array[Node3D] = []   # hour and minute hand (spec.clock)
 var clock_shown := -1.0
 var cuckoo: Node3D
@@ -261,6 +267,7 @@ func setup(s: Sim) -> void:
 	_kangaroo()
 	_diving_board()
 	_cuckoo_clock()
+	_picnic()
 	_mill()
 
 
@@ -530,6 +537,8 @@ func moving_parts() -> Array:
 	out.append_array(sheep_nodes)
 	if kangaroo != null:
 		out.append(kangaroo)
+	if ant != null:
+		out.append_array([ant] + food_nodes)
 	if cuckoo != null:
 		out.append_array([cuckoo, cuckoo_arm] + clock_hands)
 	if dive_plank != null:
@@ -1363,6 +1372,163 @@ func _moles() -> void:
 			ball.call(Vector3(0.62 * x, 3.1, 0.95), Vector3(0.2, 0.24, 0.2), black)
 			ball.call(Vector3(1.25 * x, 0.75, 1.35), Vector3(0.55, 0.3, 0.5), pink)   # a paw
 			prism(PackedVector2Array([Vector2(0.2 * x - 0.16, -1.9), Vector2(0.2 * x + 0.16, -1.9), Vector2(0.2 * x + 0.16, -1.7), Vector2(0.2 * x - 0.16, -1.7)]), 1.25, 1.75, tooth, n)
+
+
+## The picnic (spec.ants): a checked cloth with five good things on the block's roof, the ant, and its hole in the wall.
+func _picnic() -> void:
+	if not sim.ants:
+		return
+	var red := own_mat(Color("e0453a"))
+	var cream := own_mat(Color("fff6e0"))
+	var green := own_mat(Color("4f9a4a"))
+	var gold := own_mat(Color("e8a848"))
+	var brown := own_mat(Color("9a5a34"))
+	var yellow := own_mat(Color("ffd24a"))
+	var pink := own_mat(Color("f7a3b5"))
+	var dark := own_mat(Color("3a2a2c"))
+	var sp := SphereMesh.new()
+	sp.radius = 1.0
+	sp.height = 2.0
+	sp.radial_segments = 16
+	sp.rings = 8
+	var parts := {}
+	var ball := func(pos: Vector3, size: Vector3, m: Material, turn := Vector3.ZERO) -> void:
+		if not parts.has(m):
+			parts[m] = SurfaceTool.new()
+		parts[m].append_from(sp, 0, Transform3D(Basis.from_euler(turn) * Basis.from_scale(size), pos))
+	var shape := func(mesh: Mesh, pos: Vector3, m: Material, turn := Vector3.ZERO) -> void:
+		if not parts.has(m):
+			parts[m] = SurfaceTool.new()
+		parts[m].append_from(mesh, 0, Transform3D(Basis.from_euler(turn), pos))
+	var made := func() -> MeshInstance3D:
+		var mesh := ArrayMesh.new()
+		for m in parts:
+			parts[m].commit(mesh)
+			mesh.surface_set_material(mesh.get_surface_count() - 1, m)
+		parts.clear()
+		var one := MeshInstance3D.new()
+		one.mesh = mesh
+		add_child(one)
+		return one
+	# the cloth, checked by a small picture of its own
+	var block: PackedVector2Array = []
+	for b in sim.table.spec.blocks:
+		if b.name == "table":
+			for p in b.pts:
+				block.append(Board.v2(p))
+	var mid := sim.ant_way[0]
+	var img := Image.create(4, 4, false, Image.FORMAT_RGB8)
+	for x in 4:
+		for y in 4:
+			img.set_pixel(x, y, [Color("fffaf0"), Color("f29a90"), Color("dd4a3f")][int(x < 2) + int(y < 2)])
+	var check := own_mat(Color.WHITE)
+	check.albedo_texture = ImageTexture.create_from_image(img)
+	check.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	check.roughness = 0.9
+	var top := -INF
+	var lo := INF
+	var hi := -INF
+	for p in block:
+		top = maxf(top, p.y)
+		lo = minf(lo, p.x)
+		hi = maxf(hi, p.x)
+	var peak := Vector2((lo + hi) * 0.5, top)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var cloth := PackedVector2Array([Vector2(lo + 0.6, top - 8.6), Vector2(lo + 0.6, top - 5.7), Vector2(peak.x - 0.5, top - 0.8), Vector2(hi - 0.6, top - 5.8), Vector2(hi - 0.6, top - 8.6)])
+	var tri := Geometry2D.triangulate_polygon(cloth)
+	for k in range(0, tri.size(), 3):
+		var t3 := [cloth[tri[k]], cloth[tri[k + 1]], cloth[tri[k + 2]]]
+		if (t3[1] - t3[0]).cross(t3[2] - t3[0]) > 0.0:
+			t3.reverse()
+		for p: Vector2 in t3:
+			st.set_normal(Vector3.UP)
+			st.set_uv(p / 2.0)
+			st.add_vertex(v3(p, 3.08))
+	add_mesh(st.commit(), check, Vector3.ZERO)
+	# five good things: a strawberry, cheese, a croissant, a cupcake, two cherries
+	ball.call(Vector3(0, 0.95, 0), Vector3(0.95, 1.05, 0.95), red)
+	ball.call(Vector3(0, 0.55, 0), Vector3(0.68, 0.6, 0.68), red)
+	for k in 5:
+		ball.call(Vector3(cos(TAU * k / 5.0) * 0.5, 1.9, sin(TAU * k / 5.0) * 0.5), Vector3(0.5, 0.12, 0.24), green, Vector3(0, -TAU * k / 5.0, 0))
+	food_nodes.append(made.call())
+	var wedge := PrismMesh.new()
+	wedge.size = Vector3(2.5, 2.3, 1.3)
+	shape.call(wedge, Vector3(0, 0.66, 0), yellow, Vector3(-PI / 2.0, 0, 0))
+	for q in [Vector3(-0.4, 1.3, 0.5), Vector3(0.45, 1.3, 0.55), Vector3(0.05, 1.3, -0.3)]:
+		ball.call(q, Vector3(0.24, 0.07, 0.24), gold)
+	food_nodes.append(made.call())
+	for k in 7:
+		var t := (k - 3) / 3.0
+		var r := 0.85 - 0.5 * absf(t)
+		ball.call(Vector3(t * 1.45, 0.75, 0.7 * t * t), Vector3(0.42, r, r), gold if k % 2 == 0 else brown, Vector3(0, -0.8 * t, 0))
+	food_nodes.append(made.call())
+	var cup := CylinderMesh.new()
+	cup.top_radius = 1.0
+	cup.bottom_radius = 0.7
+	cup.height = 1.0
+	shape.call(cup, Vector3(0, 0.5, 0), brown)
+	ball.call(Vector3(0, 1.15, 0), Vector3(1.1, 0.55, 1.1), pink)
+	ball.call(Vector3(0, 1.6, 0), Vector3(0.75, 0.5, 0.75), pink)
+	ball.call(Vector3(0, 2.15, 0), Vector3(0.32, 0.32, 0.32), red)
+	food_nodes.append(made.call())
+	for x in [-0.65, 0.65]:
+		ball.call(Vector3(x, 0.68, 0.2), Vector3(0.68, 0.66, 0.68), red)
+		ball.call(Vector3(x * 0.5, 1.6, -0.1), Vector3(0.09, 0.75, 0.09), green, Vector3(-0.3, 0, x * 0.75))
+	ball.call(Vector3(0.35, 2.3, -0.35), Vector3(0.6, 0.1, 0.3), green, Vector3(0, 0.5, 0.2))
+	food_nodes.append(made.call())
+	for q in [Vector2(-3.7, -6.2), Vector2(-1.9, -3.6), Vector2(3.7, -7.0), Vector2(0.7, -2.6), Vector2(3.0, -4.9)]:
+		food_home.append(v3(peak + q, 3.1))
+	# the ant: three round parts, six legs, two feelers
+	ball.call(Vector3(0, 0.95, -1.35), Vector3(0.85, 0.75, 1.0), dark)
+	ball.call(Vector3(0, 0.85, 0.0), Vector3(0.55, 0.5, 0.65), dark)
+	ball.call(Vector3(0, 1.1, 1.15), Vector3(0.75, 0.7, 0.68), dark)
+	for x in [-1.0, 1.0]:
+		ball.call(Vector3(0.36 * x, 1.4, 1.62), Vector3(0.26, 0.28, 0.2), cream)
+		ball.call(Vector3(0.36 * x, 1.42, 1.8), Vector3(0.12, 0.14, 0.08), dark)
+		ball.call(Vector3(0.42 * x, 1.95, 1.5), Vector3(0.08, 0.5, 0.08), dark, Vector3(0.6, 0, -0.35 * x))
+		ball.call(Vector3(0.6 * x, 2.35, 1.8), Vector3(0.16, 0.16, 0.16), red)
+		for z in [-0.55, 0.05, 0.6]:
+			ball.call(Vector3(0.95 * x, 0.55, z * 1.5), Vector3(0.62, 0.12, 0.12), dark, Vector3(0, -0.5 * z * x, -0.65 * x))
+	ant = made.call()
+	# its hole at the foot of the wall
+	var last := sim.ant_way[-1]
+	var dir := (sim.ant_way[-2] - last).normalized()
+	for k in 2:
+		var disc := CylinderMesh.new()
+		disc.top_radius = 2.2 - 0.45 * k
+		disc.bottom_radius = disc.top_radius
+		disc.height = 2.4 + 0.2 * k
+		add_mesh(disc, brown if k == 0 else dark, v3(last - dir * 1.6, 1.0)).rotation = Vector3(PI / 2.0, dir.angle() + PI / 2.0, 0)
+	for q in [Vector3(0, 1.3, 2.4), Vector3(-1.9, 0.9, 1.7), Vector3(1.8, 0.8, 1.6)]:
+		ball.call(v3(last - dir * 2.2, 2.9) + Vector3(0, 0, q.x), Vector3(1.0, q.y, q.z), brown)
+	made.call()
+
+
+func _ant_walk(delta: float) -> void:
+	var t := Time.get_ticks_msec() * 0.001
+	var at := sim.ant_p()
+	var down := sim.ant_way[0].distance_to(sim.ant_way[1])
+	var h := 3.1 * (1.0 - smoothstep(0.45, 1.0, sim.ant_s / down))
+	ant.visible = sim.ant_go != 0
+	var turn := Vector2(0, -1).angle_to(sim.ant_dir) + 0.12 * sin(t * 16.0)
+	ant.rotation.y = lerp_angle(ant.rotation.y, turn, 1.0 - exp(-12.0 * delta))
+	ant.position = v3(at, h + 0.08 * absf(sin(t * 20.0)))
+	food_t = minf(1.0, food_t + delta / 0.6)
+	var load := sim.food - 1
+	for i in food_nodes.size():
+		var n := food_nodes[i]
+		n.visible = i < sim.food
+		n.scale = Vector3.ONE
+		if i == load and sim.ant_go == 1:
+			n.position = ant.position + Vector3(0, 1.75, 0)
+			food_from = n.position
+			food_back = i
+			food_t = 0.0
+		elif i == food_back and food_t < 1.0:
+			n.position = food_from.lerp(food_home[i], food_t) + Vector3(0, 20.0 * food_t * (1.0 - food_t), 0)
+		else:
+			n.position = food_home[i]
 
 
 ## The cuckoo clock (spec.clock): two hands that turn on the painted face, a small house on the block's roof, and the
@@ -3219,6 +3385,8 @@ func _process(delta: float) -> void:
 		plate_nodes[i].scale = Vector3.ONE * maxf(left, 0.01)
 	if kangaroo != null:
 		_leap(delta)
+	if ant != null:
+		_ant_walk(delta)
 	if cuckoo != null:
 		_clockwork(delta)
 	if dive_plank != null:
