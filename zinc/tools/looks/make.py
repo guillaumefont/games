@@ -805,6 +805,24 @@ def rapide(spec):
     return a, top, ((.95, .88, .82), (1.55, 1.45, 1.35), (.3, .23, .2), (.6, .47, .4))
 
 
+def hippodrome(spec):
+    """a race horse's head; the floor lane is the track, with the infield in its middle"""
+    a, ink, cream, gold = Art(), "#222b49", "#fff6e8", "#ffc53d"
+    a.shape(rect(0, 0, W, H), "#dc8a78")
+    x0, x1, yc, yb = 16.6, 32.0, 72.4, 63.5                                             # the track's surface
+    a.shape(f"M{x0},{H - yb}V{H - yc}A7.7,7.7 0 0 1 {x1},{H - yc}V{H - yb}Z", "#e8a592")
+    tf = "translate(24.8 58.4) scale(.95)"
+    a.shape("M1.6,-10.2L3.9,-6.9C7.9,-4.6 9.9,1.4 10.2,9.4H-.9C.1,5.6 -.6,3.2 -2.0,1.9C-3.6,2.6 -4.9,3.5 -6.1,5.0C-7.3,6.2 -9.4,5.7 -9.8,3.9C-10.1,2.5 -9.3,1.1 -8.2,-.7C-6.5,-3.7 -4.3,-6.4 -.6,-7.5Z", ink, ink, .6, tf=tf)
+    a.shape("M3.3,-7.6C5.4,-8.0 6.6,-6.6 6.7,-5.2C8.5,-5.0 9.4,-3.2 9.1,-1.8C10.8,-1.2 11.3,.8 10.8,2.2C12.3,3.0 12.5,5.2 11.7,6.4C12.7,7.4 12.5,8.8 12.1,9.5H9.2C9.1,2.6 7.3,-3.4 3.0,-6.6Z", cream, tf=tf)          # mane
+    a.shape("M-8.9,.4L-5.0,3.9", "none", gold, 1.0, tf=tf)                              # bridle
+    a.shape("M-1.2,-7.2L1.6,-1.2L-2.0,1.9", "none", gold, 1.0, tf=tf)
+    a.shape("M-6.9,2.2L1.6,-1.2", "none", gold, .9, tf=tf)
+    a.shape(disc(-2.9, -3.3, .8), cream, tf=tf)
+    a.shape(disc(-8.5, 3.2, .42), cream, tf=tf)
+    marks(a, spec, ink, gold, cream, ink, "#2a3557")
+    return a, tops("#2a3557", ink, "#2a3557", "#34406a"), ((.92, .87, .85), (1.38, 1.36, 1.34), (.34, .26, .26), (.64, .52, .5))
+
+
 # ---------------------------------------------------------------- files
 
 def studio(path, top, box, horizon, floor, w=256, h=128):
@@ -842,7 +860,7 @@ const {chromium} = require('playwright'), fs = require('fs');
 })();
 """
 
-BOARDS = {f.__name__: f for f in (ensemble, carrefour, eventail, kiosque, relais, velodrome, swing, slalom, toucan, ballon, phare, voltige, aimant, vague, cobra, corsaire, chevalier, manoir, stade, escargot, volcan, papillon, tournesol, paquebot, renard, rapide)}
+BOARDS = {f.__name__: f for f in (ensemble, carrefour, eventail, kiosque, relais, velodrome, swing, slalom, toucan, ballon, phare, voltige, aimant, vague, cobra, corsaire, chevalier, manoir, stade, escargot, volcan, papillon, tournesol, paquebot, renard, rapide, hippodrome)}
 
 
 def main(ids):
