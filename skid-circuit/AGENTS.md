@@ -559,7 +559,8 @@ supersedes the notes above on `design.py`, `shapes3d.py`, `car_shapes.gd`, `_sho
   starts where the last one was and eases to its place, its wind streaks blowing on; on a screen with no car or
   circuit it thins away (into a race the car no longer drives off: the intro below). The stripe is the car's paint, but dark grey
   behind a white car and light grey behind a black one (`Garage.stripe_for`, Guillaume, 2027-01-01). Menu buttons take the same greys
-  (`Ui.button_fill`, "Make the buttons grey as well"), text rows the page's ink (grey text looks disabled); ratings, title rules and the race HUD stay orange for those. Text and buttons change at once. Tests that tap those buttons set `drive_off = false` or wait.
+  (`Ui.button_fill`, "Make the buttons grey as well"), text rows the page's ink (grey text looks disabled); ratings and title rules
+  the greys stepped to read on the page (`Ui.bar_on_page`); the other marks and the race HUD stay orange for those. Text and buttons change at once. Tests that tap those buttons set `drive_off = false` or wait.
 - **The way into a race** (Guillaume, 2026-12-24: "transition into a pre race animation instead of just starting the
   car ... a 3d transition into a driving car in the selected circuit"). `Intro` (`scripts/intro.gd`), one shot with no
   cut, 3.6 s to the countdown: the car pick's text goes, its flat car shrinks as the camera pulls up from it, the page

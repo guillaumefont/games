@@ -1213,13 +1213,15 @@ class RatingBar:
 		var gap := 4.0
 		var w := (size.x - gap * (n - 1)) / n
 		var k := size.y * 0.3
-		var acc := Ui.accent_mark()
-		var pale := Ui.contrast(Ui.accent, Ui.page()) < 3.0  # a yellow or white paint on the light page
+		var acc := Ui.bar_on_page()
+		var grey := Ui.button_fill() != Garage.paint()  # a white or black car
+		var fill := acc if grey else Ui.accent
+		var pale := Ui.contrast(fill, Ui.page()) < 3.0  # a yellow paint on the light page
 		for i in n:
 			var r := Rect2(Vector2(i * (w + gap), 0), Vector2(w, size.y))
 			var col := Ui.ink(0.12)
 			if i < base:
-				col = Ui.accent
+				col = fill
 			elif i < value:
 				col = Ui.ink()
 			draw_colored_polygon(Ui.slant(r, k), col)
