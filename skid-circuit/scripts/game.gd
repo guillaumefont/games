@@ -34,6 +34,10 @@ var drift: Drift = null
 var battle: Drift.Battle = null
 var _auto_rival: Drift.Rival = null  # --autoplay drives like a rival
 
+# the daily challenge being driven (Daily.pick), or empty
+var daily := {}
+var _shown_day := -1  # the day the menu on the screen was made for
+
 # the tutorial in progress, or null
 var tut: Tutorial = null
 
@@ -78,6 +82,8 @@ func _ready() -> void:
 	_shot_when = args.get("shot-when", "")  # "under": as soon as the followed car is under a see-through bridge; "air": in mid jump
 	if args.has("theme"):  # screenshots: --theme=light|dark|auto (saved, like the Settings row)
 		Save.set_setting("theme", args.theme)
+	if args.has("day"):  # another day's challenge
+		Daily.day_override = int(args.day)
 	if args.has("car"):
 		Save.set_setting("car_model", int(args.car))
 	if args.has("paint"):
@@ -116,6 +122,16 @@ func _ready() -> void:
 				world.race = null
 				show_results()
 			"settings": show_settings()
+			"daily": show_daily()
+			"daily_results":  # a made-up run, --score=<n>
+				_on_action("daily_go", Daily.pick(Daily.today()))
+				drift.score = int(args.get("score", "9240"))
+				drift.judged = 16
+				drift.score_sum = 16 * 71
+				drift.links = 5
+				drift.lost = 1
+				drift.penalties = 300
+				show_results()
 			"garage":  # --car=<model id> to show that car
 				garage_view = Garage.MODELS.map(func(m): return m.id).find(args.get("car", ""))
 				show_garage()
@@ -156,7 +172,8 @@ func built(def: Dictionary) -> Sim.Track:
 # ---------------------------------------------------------------------------------------
 # Races
 
-## opts: mode ("drift": Score Attack, alone; "drift_race": against drifting rivals), car_class.
+## opts: mode ("drift": Score Attack, alone; "drift_race": against drifting rivals), car_class,
+## daily (a Daily.pick: Score Attack's rules in the day's car).
 func start_race(def: Dictionary, opts := {}) -> void:
 	_drop_intro()
 	_auto_rival = null  # a fresh autopilot each run (it keeps its own clock and plan)
@@ -188,6 +205,9 @@ func start_race(def: Dictionary, opts := {}) -> void:
 		ro.car_class = opts.car_class
 		if Sim.class_of(ro.player_model) != opts.car_class:
 			ro.player_model = Garage.car_for_class(opts.car_class)
+	daily = opts.get("daily", {})
+	if not daily.is_empty():
+		ro.player_model = daily.model  # lent for the day, yours or not
 	ro.player_rating = Garage.rating(ro.player_model)
 	if Garage.MODELS[ro.player_model].has("secret"):
 		ro.player_secret = Garage.MODELS[ro.player_model].secret
@@ -214,11 +234,14 @@ func start_race(def: Dictionary, opts := {}) -> void:
 	hud.set_touch(touch_seen)
 	hud.drift = drift
 	hud.battle = battle
+	hud.daily_target = Daily.target(daily) if not daily.is_empty() else 0
 	hud._layout()  # a drift race's bigger gap line moves the bend readout down
 	hud.drift_target = _drift_next_target() if not battle else 0
 	var sub := "Slide to score · link slides · keep off walls and grass"
 	if battle:
 		sub = "Most points wins · once someone finishes, the rest lose points"
+	elif not daily.is_empty():
+		sub = "%s · %s to beat" % [Garage.MODELS[daily.model].name, _thousands(hud.daily_target)]
 	if _intro_from.is_empty():
 		hud.flash(def.name, sub, 2.4, true)
 		state = "race"
@@ -295,6 +318,12 @@ func _process(dt: float) -> void:
 	match state:
 		"menu":
 			_menu_t += dt
+			# left open past midnight (a phone's app often is): on to the new day's challenge
+			if _shown_day >= 0 and fmod(_menu_t, 1.0) < dt and Daily.today() != _shown_day:
+				if hud.screen is Home:
+					show_menu()
+				elif hud.screen and hud.screen.has_meta("daily"):
+					show_daily()
 			if world.track:
 				world.fly(_menu_t, dt, view)
 			sfx.update(null, [], false)
@@ -385,7 +414,7 @@ func _on_event(e: Dictionary) -> void:
 	elif e.type == "finish":
 		for b in drift.bank():
 			_on_drift(b)
-		var best := Save.drift_best(track_def.id)
+		var best := Save.drift_best(track_def.id) if daily.is_empty() else Daily.best(daily.day)
 		hud.flash(_thousands(drift.score), "New best!" if drift.score > best else "Best %s" % _thousands(best), 2.5)
 		sfx.shot("win", 1.0)
 		player.ai = Sim.make_ai(0.85)
@@ -541,10 +570,10 @@ var drive_off := true
 
 
 func _press(act: String, arg: Variant) -> void:
-	if act == "car" and drive_off:
+	if (act == "car" or act == "daily_go") and drive_off:
 		_into_the_race(act, arg)
 		return
-	var leaves := act == "garage_race" or (act == "pick" and hud.screen is Home)
+	var leaves := act == "garage_race" or (act in ["pick", "daily"] and hud.screen is Home)
 	var d: DriveOff = _car_leaving() if leaves and drive_off else null
 	if d == null:
 		_on_action(act, arg)
@@ -691,6 +720,14 @@ func _on_action(act: String, arg: Variant) -> void:
 		"drift", "drift_race":
 			tut = null
 			start_race(Tracks.by_id(arg), _pick_opts({"mode": act}))
+		"daily":
+			car_pick = {}
+			garage_drive_in = true
+			show_daily()
+			sfx.rev(Daily.pick(_shown_day).model)
+		"daily_go":
+			tut = null
+			start_race(Tracks.by_id(arg.id), {"mode": "drift", "daily": arg})
 		"settings":
 			show_settings()
 		"garage":
@@ -774,6 +811,8 @@ func _on_action(act: String, arg: Variant) -> void:
 
 
 func _opts_now() -> Dictionary:
+	if not daily.is_empty():
+		return {"mode": "drift", "daily": daily}
 	return _pick_opts({"mode": race.mode})
 
 
@@ -834,6 +873,7 @@ func show_menu() -> void:
 	if shown.get("model", -1) == h.model:
 		h.from = shown  # the garage's car goes back to its place
 	h.rows = _home_rows()
+	_shown_day = Daily.today()
 	var build: String = ProjectSettings.get_setting("application/config/version", "")
 	if new_build > 0:
 		h.build_text = "UPDATE TO BUILD %d" % new_build
@@ -854,7 +894,7 @@ func show_menu() -> void:
 	hud.focus_first()
 
 
-## The main menu: the two drift modes and the garage, each with one line of where you are in it
+## The main menu: the two drift modes, the daily challenge and the garage, each with one line of where you are in it
 ## (Guillaume, 2026-12-12: drift only, so Race and Score Attack sit on the main menu itself).
 func _home_rows() -> Array:
 	var rows := []
@@ -869,6 +909,11 @@ func _home_rows() -> Array:
 			best_id = id
 	rows.append({"title": "Race", "sub": "%d drifting rivals · most points wins%s" % [Drift.RACE_RIVALS, (" · %d won" % wins) if wins > 0 else ""], "act": "pick", "arg": "drift_race"})
 	rows.append({"title": "Score Attack", "sub": ("Alone · best %s" % _thousands(best)) if best > 0 else "Alone · %d laps · beat the medals" % Drift.LAPS, "act": "pick", "arg": "drift", "medals": best_id})
+	var c := Daily.pick(Daily.today())
+	var row := Daily.streak(c.day)
+	var in_row := (" · %d in a row" % row) if row > 1 else ""
+	rows.append({"title": "Daily", "sub": ("Beaten · best %s" % _thousands(Daily.best(c.day)) if Daily.beaten(c.day)
+		else "%s on %s" % [Garage.MODELS[c.model].name, Tracks.by_id(c.id).name]) + in_row, "act": "daily"})
 	var mi := Garage.model_index()
 	var owned := 0
 	for i in Garage.MODELS.size():
@@ -958,6 +1003,73 @@ func show_tracks(kind: String) -> void:
 	hud.focus_first()
 
 
+## The daily challenge (Daily): the day's circuit and the day's car, nothing to choose, and the score to beat.
+func show_daily() -> void:
+	_shown_day = Daily.today()
+	var c := Daily.pick(_shown_day)
+	var d := Tracks.by_id(c.id)
+	var m: Dictionary = Garage.MODELS[c.model]
+	var v := hud.open_screen("Daily", "Same circuit and car for everyone  ·  next in %s" % Daily.left(), 560, true)
+	hud.screen.set_meta("sub", true)
+	hud.screen.set_meta("daily", true)
+	var line := func(text: String, size: int, font: Font, a := 1.0) -> Label:
+		var l := Ui.shadow_label(hud.label(text, size, true, Color(1, 1, 1, a)))
+		l.add_theme_font_override("font", font)
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		l.clip_text = true
+		l.custom_minimum_size.x = 1
+		v.add_child(l)
+		return l
+	v.add_child(_spacer())
+	var map := MapSlot.new()
+	map.pts = map_line(d)
+	map.custom_minimum_size = Vector2(0, 290)
+	v.add_child(map)
+	line.call(d.name, 34, Ui.italic())
+	v.add_child(_spacer())
+	var car := Carousel.new()
+	car.fixed = true
+	for k in 5:
+		car.models.append(c.model)
+	car.paint = Garage.paint()
+	car.stage = _car_stage()
+	car.drive_in = garage_drive_in
+	garage_drive_in = false
+	car.custom_minimum_size = Vector2(0, 240)
+	_hero_band(car)
+	v.add_child(car)
+	line.call(m.name, 34, Ui.italic())
+	line.call("%s%s" % [Ui.class_name_of(Sim.class_of(c.model)), "" if Garage.owns(c.model) else "  ·  lent to you for the day"], 16, Ui.italic_med(), 0.85)
+	v.add_child(_spacer())
+	line.call("SCORE TO BEAT", 16, Ui.italic(), 0.85)
+	line.call(_thousands(Daily.target(c)), 64, Ui.italic())
+	var best := Daily.best(c.day)
+	var row := Daily.streak(c.day)
+	var said := "Beat it for %s credits" % _thousands(Daily.PRIZE)
+	if Daily.beaten(c.day):
+		said = "Beaten  ·  your best %s" % _thousands(best)
+	elif best > 0:
+		said = "Your best %s  ·  %s credits if you beat it" % [_thousands(best), _thousands(Daily.PRIZE)]
+	if row > 1:
+		said += "  ·  %d in a row" % row
+	line.call(said, 18, Ui.italic_med())
+	v.add_child(_spacer())
+	hud.back_button("Back", "menu")
+	hud.go_button(hud.actions(), "Drift", "daily_go", c)
+	hud.focus_first()
+
+
+## The cars' own layer on the open screen, over the stripe and under the text (Carousel.stage).
+func _car_stage() -> Control:
+	var st := Control.new()
+	st.name = "Stage"
+	st.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	st.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud.screen.add_child(st)
+	hud.screen.move_child(st, hud.stripe.get_index() + 1)
+	return st
+
+
 ## The cars of a circuit's car pick: every car of the classes that drive there (garage order), yours
 ## to race and the others to buy on the spot (Guillaume, 2026-12-16). A circuit is driven by its
 ## world's two classes (Sim.WORLDS): the menus list each ground's version of a shared track in its own world.
@@ -1014,12 +1126,7 @@ func show_garage(focus := -1) -> void:
 	for d in range(-2, 3):
 		car.models.append(order[posmod(at + d, order.size())])
 	car.paint = Garage.paint()
-	car.stage = Control.new()
-	car.stage.name = "Stage"
-	car.stage.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	car.stage.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hud.screen.add_child(car.stage)
-	hud.screen.move_child(car.stage, hud.stripe.get_index() + 1)  # over the stripe, under the text
+	car.stage = _car_stage()
 	car.off = garage_slide
 	garage_slide = 0.0
 	car.from = garage_from
@@ -1317,12 +1424,16 @@ class Carousel:
 	# drives in (`drive_in`). In step with the Stripe under it. Flips only slide: a car at rest points right.
 	var from := {}
 	var drive_in := false
+	var fixed := false  # one car to look at (the daily challenge): no arrows, no swipe
 	var _enter_t := 0.0
 
 	func _ready() -> void:
 		mouse_filter = Control.MOUSE_FILTER_STOP
 		set_meta("own_drag", true)  # sideways swipes step the cars; menus leave it its drag
 		focus_mode = Control.FOCUS_ALL
+		if fixed:
+			mouse_filter = Control.MOUSE_FILTER_IGNORE
+			focus_mode = Control.FOCUS_NONE
 		clip_contents = true
 		# each car its own node: the paint shader is per canvas item
 		for mi in models:
@@ -1478,6 +1589,8 @@ class Carousel:
 
 		func _draw() -> void:
 			var p := get_parent() as Carousel
+			if p.fixed:
+				return
 			var y := size.y * 0.5
 			var a := 1.0 if p.has_focus() else 0.85
 			for side in [-1.0, 1.0]:
@@ -1594,6 +1707,9 @@ func show_results() -> void:
 	if battle:
 		_drift_race_results()
 		return
+	if not daily.is_empty():
+		_daily_results()
+		return
 	_drift_results()
 
 
@@ -1672,6 +1788,42 @@ func _drift_results() -> void:
 	var a := hud.actions()
 	hud.back_button("Menu", "menu")
 	hud.go_button(a, "Drift again", "restart")
+	hud.focus_first()
+
+
+## The end of a daily challenge run: beaten or how far off, the day's prize, and how it was made.
+func _daily_results() -> void:
+	var goal := Daily.target(daily)
+	var before := Daily.best(daily.day)
+	var won := Daily.offer(daily, drift.score)
+	var pay := mini(3000, maxi(0, drift.score / 10)) + (Daily.PRIZE if won else 0)
+	Garage.add_credits(pay)
+	var sub := "%s short of %s" % [_thousands(goal - drift.score), _thousands(goal)]
+	if won:
+		var row := Daily.streak(daily.day)
+		sub = "Daily challenge beaten" + (", %d in a row!" % row if row > 1 else "!")
+	elif drift.score >= goal:
+		sub = "New best today!" if drift.score > before else "Beaten again"
+	var v := hud.open_screen(_thousands(drift.score), sub, 600)
+	if pay > 0:
+		var pl := Ui.shadow_label(hud.label("+%s credits  ·  %s in the bank" % [_thousands(pay), _thousands(Garage.credits())], 22, true, Ui.accent_on_page()))
+		pl.add_theme_font_override("font", Ui.italic())
+		v.add_child(pl)
+	hud.gap(v, 6)
+	for r in [
+		["Score", _thousands(drift.score)],
+		["Score to beat", _thousands(goal)],
+		["Your best before", _thousands(before) if before > 0 else "-"],
+		["Average corner", ("%d / 100" % drift.average()) if drift.judged > 0 else "-"],
+		["Corners linked", ("%d of %d" % [drift.links, drift.judged]) if drift.judged > 0 else "-"],
+		["Penalties", ("-" + _thousands(drift.penalties)) if drift.penalties > 0 else "-"],
+		["Circuit", track_def.name],
+		["Car", Garage.MODELS[daily.model].name],
+	]:
+		_board_row(v, ["", r[0], r[1]], Ui.accent_on_page() if r[0] == "Score" else Color.WHITE, 22, r[0] == "Score")
+	var a := hud.actions()
+	hud.back_button("Menu", "menu")
+	hud.go_button(a, "Drift again" if Daily.beaten(daily.day) else "Try again", "restart")
 	hud.focus_first()
 
 

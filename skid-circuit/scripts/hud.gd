@@ -54,6 +54,7 @@ var wedge: Wedge
 var drift: Drift = null
 var battle: Drift.Battle = null  # a drift race: rank and gap by points
 var drift_target := 0
+var daily_target := 0  # the daily challenge's score to beat (0: not in one)
 var drift_box: Control
 var chain_l: Label
 var mult_l: Label
@@ -331,8 +332,8 @@ func _layout() -> void:
 		time_top = clampf(Ui.safe_insets(get_viewport()).x + 14.0, 92.0, 130.0)
 	top_left.position = Vector2(mx, top - 6.0)
 	time_card.position = Vector2((v.x - 260.0) / 2.0, time_top)
-	# a drift race's gap line is bigger than the other modes' line: the bend readout moves down for it
-	var under := 78.0 + (BATTLE_LINE - 14.0 if battle else 0.0)
+	# a drift race's gap line (and the daily challenge's) is bigger than Score Attack's: the bend readout moves down for it
+	var under := 78.0 + (BATTLE_LINE - 14.0 if battle or daily_target > 0 else 0.0)
 	drift_box.position = Vector2((v.x - 300.0) / 2.0, time_top + under)
 	board_card.position = Vector2(v.x - 206.0, 14)
 	pause_btn.position = Vector2(v.x - mx - 54.0, top)
@@ -465,9 +466,12 @@ func _update_drift(p: Sim.Car, dt: float) -> void:
 		sub_l.add_theme_font_size_override("font_size", BATTLE_LINE)
 		sub_l.add_theme_color_override("font_color", Ui.accent if battle.bleeding(p) else Color.WHITE)
 	else:
+		var day := daily_target > 0
 		sub_l.text = ("next medal %s" % Game._thousands(drift_target)) if drift_target > 0 else "all three medals"
-		sub_l.add_theme_font_size_override("font_size", 14)
-		sub_l.add_theme_color_override("font_color", Color(1, 1, 1, 0.8))
+		if day:
+			sub_l.text = "%s to beat" % Game._thousands(daily_target) if d.score < daily_target else "target beaten"
+		sub_l.add_theme_font_size_override("font_size", BATTLE_LINE if day else 14)
+		sub_l.add_theme_color_override("font_color", Color.WHITE if day else Color(1, 1, 1, 0.8))
 	# the bend being judged: its score so far out of 100, LINK if it was entered still in the drift
 	var live := d.zone >= 0 and d.live() > 0
 	chain_l.text = str(d.live()) if live else ""

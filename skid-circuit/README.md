@@ -28,6 +28,7 @@ Skidit is a drift game only (Guillaume, 2026-12-12; the races, cups and time tri
 - **Race:** three drifting rivals, two laps. The most points wins, not the first home: once a car finishes,
   every car still out loses 100 points a second.
 - **Score Attack:** alone, two laps, bronze / silver / gold scores on each circuit.
+- **Daily:** one circuit and one car a day, the same for everyone, with one score to beat. The car is lent.
 - **Garage:** buy cars with the credits both modes pay, upgrade Power, Angle and Control, pick a paint.
 
 Five drift tracks, each both ways round and on tarmac or dirt. **Tutorial:** offered on first launch and on
@@ -42,6 +43,7 @@ tunnel on ice whose clear roof is very slippery to drive across.
 | --- | --- |
 | `scripts/sim.gd` | All the rules: tracks (Catmull-Rom centreline, racing line), the car (grip limit, held slide angle, drafting, dirt), collisions, laps. No nodes, so tests run it headless. |
 | `scripts/drift.gd` | Drift scoring, medal targets, the drifting rivals and the drift race. |
+| `scripts/daily.gd` | The daily challenge: the day's circuit, car and score to beat, the days won in a row. |
 | `scripts/tracks.gd` | Track control points and themes. |
 | `scripts/world.gd` | Drawing: ground meshes, kerbs, dirt, skid marks, cars, particles, the camera. |
 | `scripts/scenery.gd` | Barriers, woods and trackside things, per theme. |
