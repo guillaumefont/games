@@ -432,6 +432,14 @@ physics, drafting, road dirt".
   2026-12-21 he said: "Right, quality is good. So make it the default behavior, remove the old ones": Settings >
   Physics, `--physics=`, `_step_real`, the old `step_car` body and their probes were removed. Git history before
   PR "Skidit clean is the only physics" keeps them (and the notes on them in this file).
+- **Daily challenge** (Guillaume, 2027-01-01, yes to "one track and one car a day, same for everyone, with one score
+  to beat"): `scripts/daily.gd` (`Daily`, node-free), main menu row 3, one screen (`Game.show_daily`), nothing to
+  choose. No server: the day's number on the phone's calendar picks the circuit and the car, so adding a circuit or a
+  car changes the days to come. The car is lent if you don't own it. Score Attack's rules (`mode` "drift" with
+  `daily` in the run's opts), its own save section, never Score Attack's bests or medals. To beat: `SHARE` (0.45) of
+  par on every circuit and in every car; the autopilot earns 0.53-0.86 in all of them (`tools/probe/daily_par.gd`).
+  The first win of a day pays `PRIZE` and counts the days in a row. Numbers are my picks. Screens:
+  `--screen=daily|daily_results --day=<n>`.
 
 ## The car model: Skidit clean (2026-12-20, the only one since 2026-12-21)
 After a critique of the Skidit model (a pile of special cases: held angle, shallow band, countersteer catch,

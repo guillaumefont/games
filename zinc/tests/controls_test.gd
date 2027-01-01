@@ -126,6 +126,20 @@ func run() -> void:
 	await frames(5)
 	check(game.sim.t == t0, "nothing moves while paused")
 	check(_find_button(game.hud.card, "BALL SPEED: NORMAL") == null, "no ball speed setting: the pace is part of the table")
+	# the cards take each board's colours: every button and name must stand out on all of them
+	for b in Boards.menu():
+		game.stage._dress(b)
+		var faint := []
+		game.hud.show_pause()
+		_faint(game.hud.card, faint)
+		game.hud.show_menu({"board": b.id, "can_update": true}, "pause")
+		_faint(game.hud.card, faint)
+		game.hud.show_boards(Boards.menu(), 0, [], b.id)
+		_faint(game.hud.card, faint)
+		check(faint.is_empty(), "the cards' buttons and names can be read in %s's colours %s" % [b.name, faint])
+	game.stage._dress(game.sim.table.spec)
+	game.hud.show_pause()
+	await frames(2)
 	var res: Button = _find_button(game.hud.card, "RESUME")
 	await click(res.get_global_rect().get_center())
 	await frames(3)
@@ -288,6 +302,26 @@ func _find_slider(n: Node) -> HSlider:
 		if l != null:
 			return l
 	return null
+
+
+## Adds to `out` the buttons and big labels under `n` whose words are too close to what is behind
+## them (contrast under 4.5 to 1; the small red heads are accents and are left out).
+func _faint(n: Node, out: Array) -> void:
+	if (n is Button or n is Label) and n.text != "":
+		var ink: Color = n.get_theme_color("font_color")
+		var back := Stage.PAPER
+		if n is Button:
+			back = back.blend(n.get_theme_stylebox("normal").bg_color)
+		if ink != Stage.RED and _contrast(back.blend(ink), back) < (4.5 if ink.a == 1.0 else 3.0):
+			out.append(n.text)
+	for ch in n.get_children():
+		_faint(ch, out)
+
+
+func _contrast(a: Color, b: Color) -> float:
+	var la := a.srgb_to_linear().get_luminance() + 0.05
+	var lb := b.srgb_to_linear().get_luminance() + 0.05
+	return maxf(la, lb) / minf(la, lb)
 
 
 ## The next slider after `first` in the tree.
