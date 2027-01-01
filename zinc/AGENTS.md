@@ -393,7 +393,7 @@ Notch (Guillaume, 2026-12-09: "the scoreboard interferes with the notch"): `game
 - Undersides for the kickbacks: left .78 (good from .77), right .83 (good from .82 to .84; .8 and .808 are bad).
 
 ## LE BOWLING, board 29 (Guillaume, 2026-12-31: "keep adding boards"; loosely after Strikes and Spares, layout only)
-- `boards/src/bowling.yaml` (48 x 107), working name. From Strikes and Spares only the triangle of ten pins; there they are flat switches, here they are real pins standing on the floor, upper right, that the ball rattles through on its way up or down. Left of them the scoop (from L) with the upright lock tube, then a horseshoe ramp (from R) that comes down on wires to the left inlane, over the left loop. Spinner in the left loop, right loop behind the pins, three bumpers above, two standing targets on each side, two flippers. Left out as too distinctive: the second pair of flippers, the lit numbers.
+- `boards/src/bowling.yaml` (48 x 107), working name. Redrawn 2027-01-01 (see "Originals"). The ten pins stand in the middle, the first of them towards the player, real pins on the floor that the ball rattles through from both flippers. Round them goes one great arch ramp: mouth on the far left wall (from R), over the three bumpers that sit under it behind the pins, down on wires along the right side to the right inlane. The scoop is a dock in the right wall (from L) with the upright lock tube behind it. One standing target in each side wall, two flippers, no spinner and no loops. Only the triangle of pins comes from Strikes and Spares; there they are flat switches.
 - `pins: [[x, y], ...]`: thin round posts (`PIN_R` .9, circles of kind "pin"). A pin that is hit turns red and stays so from ball to ball (`Sim.pins`, event `pin`); the last one clears them all and pays a strike (event `strike`). Leave at least a ball and a bit between two pins (here 4.72 between centres): at 2.6 cm of gap balls jam. `_pin_rules` in `tests/board_test.gd` covers it. A bot makes 1 to 6 strikes a game.
 - Undersides for the kickbacks: left .78 (.77 is good too), right .83 (good from .82 to .84; .805 and .812 are bad).
 
@@ -508,6 +508,12 @@ Loosely after Bad Cats (Williams 1989): only two ramps that change sides and fal
 - New part `cat: {at, r}` (`Sim._cat`, `Stage._cat`, `Stage._cat_moves`): awake, the cat bats away what comes within r of `at`, to the side it came from (2,000 points), then sleeps for 14 s (`CAT_NAP`); that is the time to shoot the hole. Five blows (`LIVES`) pay 50,000. A ball the hole throws out is let go. Its eyes follow the ball.
 - Ramp entrances at x 13.8 and 34.8 were hit half as often as at 16.5 and 32.4.
 - Bot games: 86 rules, about 62 s a ball (24 games).
+
+## Originals (Guillaume, 2027-01-01: "All boards should be originals. Costaud and piano are 90% the same. Bowling is 50% the mirror of costaud")
+- Draw every new board's plan from nothing; never start from a copy of another board's file. Only the bottom (flippers, slingshots, inlanes), the top lanes and the start lane are shared.
+- `python3 tools/model/alike.py [id]` measures how much of one plan lies on another's, kind by kind (ramps, blocks, bumpers, targets, hole), mirrored too. Two unrelated boards share .2 to .35. No pair may reach .5 (`--check`, run by `zinc-test.yml`); aim below .45.
+- `OLD` in that file lists the boards drawn before this rule that are still too much alike. Each one redrawn comes off the list; nothing is ever added.
+- Ways to differ: where the ramp starts (far left wall, far right wall, middle), which way it turns and where it lands, the hole's wall, the bumpers' cluster (side, middle, column), what stands in the middle.
 
 ## The scoop's throw (2027-01-01, all boards)
 - `BoardGen._eject_ok` is not enough: it takes a ball near a flipper's pivot for a good one, also when it then falls between the tips. Fourteen boards threw 3 to 15 of 15 balls down the middle (L'ARAIGNÉE lost half its thrown balls in bot games). `_scoop_lost` in `tests/board_test.gd` now throws 15 times, a touch different each time, and allows 2 that come down between x 22 and 26 at y 15 without help.

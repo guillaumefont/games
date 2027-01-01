@@ -98,6 +98,8 @@ func _init() -> void:
 				continue     # no top lanes on this board (La Mezzanine's mezzanine stands there)
 			if kind == "bumper" and spec.get("bumpers", []).is_empty():
 				continue     # no pops on this board (board 3's first build: shots only)
+			if kind == "orbit" and not spec.get("sensors", []).any(func(q): return q.kind == "orbit"):
+				continue     # no lane up a side wall on this board (LE BOWLING, redrawn: the arch ramp starts there)
 			check(events.get(kind, 0) > 0, "%s made (%d)" % [kind, events.get(kind, 0)])
 		if spec.has("scoop"):
 			check(events.get("scoop", 0) > 0, "saucer made (%d)" % events.get("scoop", 0))
