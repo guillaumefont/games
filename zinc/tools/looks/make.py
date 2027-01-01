@@ -963,7 +963,7 @@ def moulin(spec):
     a.shape("M-1.6,24.5L-1.6,19.8C-1.6,17.8 1.6,17.8 1.6,19.8L1.6,24.5Z", "#5f83c4", tf=g)                          # door and windows
     for x, y in ((-2.6, 14.8), (2.9, 14.8)): a.shape(rect(x - .7, y - .9, 1.4, 1.8), white, tf=g)
     base = cy + 24.5
-    for x, s, c in ((31.2, 1.0, orange), (35.0, 1.25, "#7f9dd2"), (38.8, .95, orange)):                              # tulips
+    for x, s, c in ((34.9, .8, orange), (38.6, 1.05, "#7f9dd2")):                              # tulips
         t = f"translate({x} {base}) scale({s})"
         a.shape("M0,0L0,-8", "none", "#7f9dd2", .55, tf=t)
         a.shape("M0,0C-3.2,-1.0 -3.4,-4.2 -2.9,-6.0C-1.2,-4.6 -.2,-2.6 0,0Z", light, tf=t); a.shape("M0,0C2.8,-1.0 3.0,-3.4 2.6,-5.0C1.0,-3.8 .2,-2.2 0,0Z", light, tf=t)
