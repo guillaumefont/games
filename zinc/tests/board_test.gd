@@ -116,6 +116,9 @@ func _init() -> void:
 			_disc_rules(spec)
 		if spec.has("small_loop"):
 			_lap_rules(spec)
+		if spec.has("captive"):
+			check(events.get("captive", 0) + events.get("bell", 0) > 0, "the captive ball climbs (%d), rings the bell (%d)" % [events.get("captive", 0), events.get("bell", 0)])
+			_captive_rules(spec)
 		if spec.has("pins"):
 			check(events.get("pin", 0) > 0, "pins hit (%d)" % events.get("pin", 0))
 			_pin_rules(spec)
@@ -433,6 +436,34 @@ func _disc_rules(spec: Dictionary) -> void:
 		bend.append(rad_to_deg(Vector2.UP.angle_to(Vector2(b.v.x, -b.v.y))))
 	check(absf(bend[0]) > 8.0 and absf(bend[1]) > 8.0 and bend[0] * bend[1] < 0.0,
 		"the record bends a shot, the other way after a target hit (%.0f, %.0f deg)" % bend)
+
+
+## The captive ball (LE COSTAUD): a soft hit climbs to a mark, a hard one rings the bell, harder is never
+## lower, it always comes back to rest, and the ball that hit it never ends up behind it.
+func _captive_rules(spec: Dictionary) -> void:
+	var got := []
+	var back := true
+	var out := true
+	for v in [20.0, 90.0, 130.0, 170.0, 210.0, 320.0]:
+		var sim := Sim.new(1, spec)
+		sim.start_game()
+		var b: Sim.Ball = sim.balls[0]
+		b.p = sim.cap_a - sim.cap_dir * (Table.BALL_R * 2.0 + 0.1)
+		b.v = sim.cap_dir * v
+		var best := 0
+		for k in 180:
+			sim.step()
+			for e in sim.events:
+				if e[0] == "captive":
+					best = maxi(best, e[1])
+				elif e[0] == "bell":
+					best = Sim.CAP_MARKS + 1
+			out = out and (b.p - sim.cap_a).dot(sim.cap_dir) < sim.cap_s
+		got.append(best)
+		back = back and sim.cap_s == 0.0
+	var rising := range(1, got.size()).all(func(i): return got[i] >= got[i - 1])
+	check(got[0] == 0 and got[-1] == Sim.CAP_MARKS + 1 and rising and got.any(func(x): return x in [1, 2, 3, 4, 5]), "the harder the hit, the higher the captive ball climbs %s" % [got])
+	check(back and out, "the captive ball comes back down, and no ball gets behind it")
 
 
 ## Bowling pins (LE BOWLING): a hit lights a pin once, the last one makes a strike and clears them all.
