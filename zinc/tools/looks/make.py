@@ -773,6 +773,38 @@ def renard(spec):
     return a, top, ((.95, .97, .9), (1.5, 1.5, 1.45), (.34, .4, .32), (.62, .68, .52))
 
 
+def rapide(spec):
+    """a steam locomotive head on, sleepers in the tunnel, snow on the mountain"""
+    a, ink, cream, red, brass = Art(), "#2c2022", "#f7ead6", "#e8502f", "#f0b350"
+    a.shape(rect(0, 0, W, H), "#80594a")
+    th = math.radians(87)
+    for k in range(9):                                                                  # sleepers
+        x, y = 27.1 + math.cos(th) * (1.2 + 1.75 * k), 64.5 + math.sin(th) * (1.2 + 1.75 * k)
+        a.shape(rect(-1.5, -.28, 3.0, .56), "#694638", tf=f"translate({x:.2f},{H - y:.2f}) rotate(3)")
+    tf = "translate(24 59.3) scale(.84)"
+    for x, y, r in ((1.2, -12.7, 1.3), (-.8, -14.0, 1.8), (-3.6, -14.5, 1.5), (-5.8, -14.1, 1.0)): a.shape(disc(x, y, r), cream, tf=tf)
+    a.shape("M-1.5,-7.4L-2.0,-10.8H2.0L1.5,-7.4Z", ink, ink, .5, tf=tf)                # chimney
+    a.shape(disc(0, -1.2, 7.0), ink, tf=tf)
+    a.shape(disc(0, -1.2, 5.6), red, tf=tf)
+    a.shape(disc(0, -1.2, 4.7), ink, tf=tf)
+    a.shape(disc(0, -1.2, 1.9), brass, tf=tf)                                           # the lamp
+    a.shape(disc(0, -1.2, 1.25), cream, tf=tf)
+    a.shape("M-8.2,5.0H8.2V7.8H-8.2Z", red, red, .8, tf=tf)                             # buffer beam
+    for m in (1, -1):
+        a.shape(disc(m * 5.7, 6.4, 1.75), ink, tf=tf)
+        a.shape(disc(m * 5.7, 6.4, .95), cream, tf=tf)
+    a.shape("M-6.6,9.1H6.6L4.6,12.2H-4.6Z", ink, ink, .6, tf=tf)                        # the plough
+    marks(a, spec, red, red, cream, cream, "#4a322b")
+    top = tops("#4a322b", ink, "#4a322b", "#563b33")
+    for b in spec["blocks"]:                                                            # snow on the two rocks beside the tunnel
+        xs, ys = [p[0] for p in b["pts"]], [p[1] for p in b["pts"]]
+        if min(xs) < 7 or max(xs) > 34: continue
+        x0, x1, y = min(xs) - 1, max(xs) + 1, max(ys) - (4.6 if max(xs) < 27 else 5.4)
+        n = max(2, round((x1 - x0) / 2.6)); z = [(x0 + (x1 - x0) * k / n, H - y + (1.0 if k % 2 else -.7)) for k in range(n + 1)]
+        top.shape(poly([(x0, 0), *z, (x1, 0)]), cream)
+    return a, top, ((.95, .88, .82), (1.55, 1.45, 1.35), (.3, .23, .2), (.6, .47, .4))
+
+
 # ---------------------------------------------------------------- files
 
 def studio(path, top, box, horizon, floor, w=256, h=128):
@@ -810,7 +842,7 @@ const {chromium} = require('playwright'), fs = require('fs');
 })();
 """
 
-BOARDS = {f.__name__: f for f in (ensemble, carrefour, eventail, kiosque, relais, velodrome, swing, slalom, toucan, ballon, phare, voltige, aimant, vague, cobra, corsaire, chevalier, manoir, stade, escargot, volcan, papillon, tournesol, paquebot, renard)}
+BOARDS = {f.__name__: f for f in (ensemble, carrefour, eventail, kiosque, relais, velodrome, swing, slalom, toucan, ballon, phare, voltige, aimant, vague, cobra, corsaire, chevalier, manoir, stade, escargot, volcan, papillon, tournesol, paquebot, renard, rapide)}
 
 
 def main(ids):

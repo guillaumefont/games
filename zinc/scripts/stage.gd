@@ -2050,7 +2050,7 @@ func _apron() -> void:
 	# no apron panel or instruction cards (Guillaume, 2026-12-09: "remove the bottom off-white
 	# panel"): the table ends at the corner guides, with the drain between them
 	prism(PackedVector2Array([Vector2(sim.table.drain_x, -1.0), Vector2(Table.PLAY_W - sim.table.drain_x, -1.0), Vector2(Table.PLAY_W - sim.table.drain_x, 5.5), Vector2(sim.table.drain_x, 5.5)]),
-		-0.6, 0.02, mat(NAVY, 0.9))
+		-0.6, 0.02, part("drain", mat(NAVY, 0.9)))     # by name: on a dark floor NAVY is the same cream as the walls
 	prism(PackedVector2Array([Vector2(sim.table.drain_x, -1.0), Vector2(Table.PLAY_W - sim.table.drain_x, -1.0), Vector2(Table.PLAY_W - sim.table.drain_x, 0.2), Vector2(sim.table.drain_x, 0.2)]),
 		0.0, 2.2, mat(GREEN))
 
