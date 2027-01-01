@@ -54,6 +54,8 @@ func _ready() -> void:
 		"nudge": _thunk(50.0, 0.12, 0.5, 0.2),
 		"thud": _thunk(52.0, 0.09, 0.55, 0.12),
 	}
+	for k in 7:                   # LE XYLOPHONE's bars, C to B
+		sounds["bar%d" % k] = _mix([_thunk(85.0, 0.1, 0.25, 0.3), _bell([523.3, 587.3, 659.3, 698.5, 784.0, 880.0, 987.8][k], 0.7, 0.4)])
 	# the ball rolling on the wood: a low rumble that follows the ball's speed
 	_rumble = AudioStreamPlayer.new()
 	_rumble.stream = _rumble_loop()

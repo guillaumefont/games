@@ -96,6 +96,10 @@ func _init() -> void:
 		var what: String = Sim.new(1, spec).orders[3].what
 		check(events.get(what, 0) > 0, "the last order can be filled here (%s)" % what)
 		for kind in ["ramp", "orbit", "bumper", "lane"]:
+			if kind == "ramp" and spec.ramps.is_empty():
+				# no ramps on this board (LE XYLOPHONE): the lane up the side pays the jackpot instead
+				_no_ramp_rules(spec)
+				continue
 			if kind == "lane" and not spec.has("lanes"):
 				continue     # no top lanes on this board (La Mezzanine's mezzanine stands there)
 			if kind == "bumper" and spec.get("bumpers", []).is_empty():
@@ -119,6 +123,8 @@ func _init() -> void:
 			_line_test(spec)
 		if spec.get("banks", []).any(func(k): return k.get("gate", false)):
 			_gate_test(spec)
+		if spec.get("banks", []).any(func(k): return k.get("row", false)):
+			_row_test(spec)
 		if spec.has("disc"):
 			_disc_rules(spec)
 		if spec.has("small_loop"):
@@ -441,6 +447,60 @@ func _line_test(spec: Dictionary) -> void:
 	for i in int(3.0 * Sim.HZ):
 		sim.step()
 	check(down.call() == 0, "once the scoop has taken a ball its targets come back up")
+
+
+## No ramps (LE XYLOPHONE): no order asks for one, and in multiball a shot up the side lane wins the jackpot.
+func _no_ramp_rules(spec: Dictionary) -> void:
+	var sim := Sim.new(1, spec)
+	check(not sim.orders.any(func(o): return o.what == "ramp"), "no ramps: no order asks for one")
+	sim.step({"start": true})
+	sim._start_multiball()
+	var gate: Dictionary = spec.sensors.filter(func(q): return q.kind == "orbit")[0]
+	var b: Sim.Ball = sim.balls[0]
+	b.state = "play"
+	b.layer = 0
+	b.p = (Board.v2(gate.a) + Board.v2(gate.b)) * 0.5 - Vector2(0, 4.0)
+	b.v = Vector2(0, 250.0)
+	var won := false
+	for i in 30:
+		sim.step()
+		won = won or sim.events.any(func(e): return e[0] == "jackpot")
+	check(won, "no ramps: the lane up the side pays the jackpot")
+
+
+## Targets one behind another in a lane that ends at a wall (a bank's `row`): they fall front to back, pay as a bank
+## and come back up only once the ball has left the lane.
+func _row_test(spec: Dictionary) -> void:
+	var sim := Sim.new(9, spec)
+	sim.step({"start": true})
+	var ids: Array = sim.table.drop_groups.filter(func(g): return g.row)[0].ids
+	var segs: Array = ids.map(func(i): return sim.table.segs.filter(func(s): return s.kind == "drop" and s.id == i)[0])
+	var mid := segs.map(func(s): return (s.a + s.b) * 0.5)
+	var into: Vector2 = (mid[-1] - mid[0]).normalized()
+	var b: Sim.Ball = sim.balls[0]
+	b.state = "play"
+	b.layer = 0
+	var order := []
+	var paid := 0
+	for k in ids.size():
+		b.p = mid[0] - into * 2.5
+		b.v = into * 220.0
+		for i in 30:
+			sim.step()
+			for e in sim.events:
+				if e[0] == "drop" and e[1] in ids:
+					order.append(e[1])
+				paid += int(e[0] == "bank")
+			if order.size() > k:
+				break
+	check(order == ids and paid == 1, "the row falls front to back, one hit each, and pays once %s (%d)" % [order, paid])
+	b.p = mid[1]
+	b.v = Vector2.ZERO
+	sim.step()
+	check(ids.all(func(i): return sim.drops[i]), "the row stays down while a ball is in its lane")
+	b.p = Vector2(24, 50)
+	sim.step()
+	check(not ids.any(func(i): return sim.drops[i]), "the row comes back up once the ball has left")
 
 
 ## Every standup counts a square hit on its face (a bank's own body once stood in front of its

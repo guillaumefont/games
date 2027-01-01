@@ -542,7 +542,11 @@ func _sounds() -> void:
 				sfx.play("jackpot")
 			"door":
 				sfx.play("knocker")
-			"warning", "tilt", "flip", "unflip", "bumper", "sling", "drop", "standup", "scoop", "eject", "plunge", "saved", "skill", "cafe", "jackpot", "multiball", "lock", "order", "served", "game_over", "nudge":
+			"drop":
+				# LE XYLOPHONE: a target rings its own bar
+				var bar := Stage.bar_of(sim.table, int(ev[1])) if sim.table.spec.get("lock", {}).get("bars", false) else -1
+				sfx.play("drop" if bar < 0 else "bar%d" % bar)
+			"warning", "tilt", "flip", "unflip", "bumper", "sling", "standup", "scoop", "eject", "plunge", "saved", "skill", "cafe", "jackpot", "multiball", "lock", "order", "served", "game_over", "nudge":
 				sfx.play(kind)
 	_roll_sound()
 	if _spin_ticks > 0:

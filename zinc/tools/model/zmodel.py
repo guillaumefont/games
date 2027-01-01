@@ -528,6 +528,7 @@ def compile_board(desc, lenient=False):
     # a point given twice makes a wall of no length, which would break the ball's maths (sim.gd)
     b.spec["rails"] = [r[:1] + [q for p, q in zip(r, r[1:]) if dist(p, q) > 1e-6]
                        for r in b.spec.get("rails", [])]
+    b.spec.setdefault("ramps", [])   # a board may have none (LE XYLOPHONE); the game and the tests read the list
     return b
 
 
@@ -1429,10 +1430,10 @@ def _bank(b, k):
     b.spec.setdefault("banks", []).append({"c": list(c), "n": list(n), "count": int(k.get("count", 3)), "w": float(k.get("w", 3.2))})
     if k.get("flush"):
         b.spec["banks"][-1]["flush"] = True   # a block stands right behind the row: no housing of its own to draw
-    if k.get("line"):
+    if k.get("line") or k.get("row"):
         # one behind another down a lane: each one knocked down opens the way to the next
         cnt, w, gap = int(k.get("count", 3)), float(k.get("w", 3.2)), float(k.get("gap", 3.2))
-        b.spec["banks"][-1].update({"line": True, "gap": gap})
+        b.spec["banks"][-1].update({"line" if k.get("line") else "row": True, "gap": gap})   # line: the scoop at its end; row: a wall
         b.must(gap - 0.6 < BALL - 0.02, "Targets in line", f"{gap - 0.6:.1f} cm between two of them: a ball could sit there when they come back up")
         s = mul(perp(n), w / 2)
         q = sub(c, mul(n, gap * (cnt - 1)))
@@ -1593,6 +1594,9 @@ def _lock(b, lk):
     # `nest: true` (LA POULE): the stored balls are eggs lying side by side in a hen's nest (Stage._hen)
     if lk.get("nest"):
         b.spec["lock"]["nest"] = True
+    # `bars: true` (LE XYLOPHONE): the stored balls are the heads of two crossed mallets, and the seven targets ring bars (Stage._xylo)
+    if lk.get("bars"):
+        b.spec["lock"]["bars"] = True
     # `shell: true` (LE LAGON): the stored balls are pearls side by side in an open shell (Stage._shell)
     if lk.get("shell"):
         b.spec["lock"]["shell"] = True

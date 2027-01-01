@@ -1079,6 +1079,9 @@ func _lock_tube() -> void:
 	if sim.table.spec.get("lock", {}).get("shell", false):
 		_shell()
 		return
+	if sim.table.spec.get("lock", {}).get("bars", false):
+		_xylo()
+		return
 	if sim.table.spec.get("lock", {}).get("nest", false):
 		_hen()
 		return
@@ -1329,6 +1332,99 @@ func _shell_step(delta: float) -> void:
 	_shell_t += delta
 	var u := clampf(_shell_t / 0.8, 0.0, 1.0)
 	_shell_lid.rotation.x = -SHELL_OPEN + 0.5 * sin(u * PI) * (1.0 - u * 0.4) + 0.02 * sin(_time * 1.3)
+
+
+## LE XYLOPHONE (spec.lock.bars): one bar per target of the flush bank, lying on the block right behind it, long and low at
+## the bottom, short and high at the top. A struck bar hops, and shines while its target is down (game.gd plays its note).
+## The stored balls are the heads of two crossed mallets above them.
+const BARS := ["d9776c", "e5a063", "e8cb72", "93b985", "6fb3ae", "7c9ccb", "a288c2"]
+var _bar_nodes: Array[Node3D] = []
+var _bar_mats: Array[StandardMaterial3D] = []
+var _bar_ids: Array[int] = []
+var _bar_t := PackedFloat32Array()
+var _bar_down := PackedByteArray()
+
+
+## Which bar (0 = the lowest on the board) a falling target rings, -1 for the targets that have none.
+static func bar_of(table: Table, id: int) -> int:
+	var first := 0
+	for bank in table.spec.get("banks", []):
+		var n := int(bank.count)
+		if id < first + n:
+			if not bank.get("flush", false):
+				return -1
+			var own: Array = table.segs.filter(func(s: Table.Seg) -> bool: return s.kind == "drop" and s.id >= first and s.id < first + n)
+			own.sort_custom(func(s: Table.Seg, t: Table.Seg) -> bool: return s.a.y + s.b.y < t.a.y + t.b.y)
+			for k in own.size():
+				if own[k].id == id:
+					return k
+		first += n
+	return -1
+
+
+func _xylo() -> void:
+	var z: float = sim.table.lock_z
+	var wood := StandardMaterial3D.new()
+	wood.albedo_color = Color("b98350")
+	wood.roughness = 0.6
+	var steel := mat(ZINC, 0.3, 0.7)
+	var mids: Array[Vector2] = []
+	var back := Vector2.RIGHT
+	for s in sim.table.segs:
+		if s.kind != "drop" or bar_of(sim.table, s.id) < 0:
+			continue
+		var k := bar_of(sim.table, s.id)
+		back = (s.b - s.a).normalized().orthogonal()
+		if back.x < 0.0:
+			back = -back
+		var m := StandardMaterial3D.new()
+		m.albedo_color = Color(BARS[k])
+		m.roughness = 0.35
+		m.metallic_specular = 0.5
+		m.emission = Color(BARS[k])
+		m.emission_enabled = true
+		m.emission_energy_multiplier = 0.0
+		var n := Node3D.new()
+		add_child(n)
+		var c := (s.a + s.b) * 0.5 + back * 3.3
+		mids.append(c)
+		n.position = v3(c, z + 0.3)
+		n.rotation.y = back.angle()
+		var l := 4.1 - 0.17 * k
+		var w := (s.b - s.a).length() - 0.4
+		prism(soft(PackedVector2Array([Vector2(-l, -w) * 0.5, Vector2(l, -w) * 0.5, Vector2(l, w) * 0.5, Vector2(-l, w) * 0.5]), 0.45), 0.0, 0.5, m, n)
+		for e in [-1.0, 1.0]:
+			cyl(0.2, 0.24, 0.16, Vector3(e * (l * 0.5 - 0.65), 0.55, 0), steel, 12, n)
+		_bar_nodes.append(n)
+		_bar_mats.append(m)
+		_bar_ids.append(s.id)
+		_bar_t.append(9.0)
+		_bar_down.append(0)
+	# the two rails the bars lie on
+	mids.sort_custom(func(a: Vector2, b: Vector2) -> bool: return a.y < b.y)
+	var up := (mids[-1] - mids[0]).normalized()
+	for e in [-1.0, 1.0]:
+		wall(mids[0] - up * 1.5 + back * e * 1.4, mids[-1] + up * 1.5 + back * e * 0.9, 0.45, 0.3, wood, z, false)
+	# the mallets: two sticks that cross, each from the cup that waits for its ball
+	var sl: Array[Vector2] = sim.table.lock_slots
+	var top := (sl[0] + sl[1]) * 0.5 + Vector2(0, 6.9)
+	for i in 2:
+		var far := top + (top - sl[i]) * Vector2(0.75, 0.0)
+		wall(sl[i], far, 0.5, 0.4, wood, z + (0.05 if i == 0 else 0.5), false)
+		cyl(1.0, 1.15, 0.4, v3(sl[i], z + 0.2), steel, 24)
+
+
+func _xylo_step(delta: float) -> void:
+	for i in _bar_nodes.size():
+		var down := int(sim.drops.has(_bar_ids[i]) and sim.drops[_bar_ids[i]])
+		if down != _bar_down[i]:
+			_bar_down[i] = down
+			if down:
+				_bar_t[i] = 0.0
+		_bar_t[i] += delta
+		var t := _bar_t[i]
+		_bar_nodes[i].position.y = sim.table.lock_z + 0.3 + 0.55 * absf(sin(t * 16.0)) * exp(-t * 6.0)
+		_bar_mats[i].emission_energy_multiplier = move_toward(_bar_mats[i].emission_energy_multiplier, 0.45 if down else 0.0, delta * 3.0)
 
 
 const SCOOPS := ["e58aa0", "a9c78a", "f6e3b0"]      # strawberry, pistachio, vanilla
@@ -2939,6 +3035,9 @@ func _targets() -> void:
 			if gen:
 				# in the board's own target colours, a hair apart so a row reads as separate targets
 				var tc := _target_colours()
+				if sim.table.spec.get("lock", {}).get("bars", false):
+					var k := bar_of(sim.table, s.id)
+					tc = [Color(BARS[k])] if k >= 0 else [tc[0]]
 				box(Vector3(0.6, 2.4, l - 0.35), Vector3(0, 1.2, 0), mat(tc[s.id % tc.size()], 0.7), 0.0, n)
 			else:
 				box(Vector3(0.7, 2.8, l), Vector3(0, 1.4, 0), mat(CROISSANT, 0.7), 0.0, n)
@@ -3015,7 +3114,7 @@ func _deck() -> void:
 ## A generated board's target backs (wood, pointed behind the faces) and its saucer.
 func _gen_targets() -> void:
 	for t in sim.table.spec.get("banks", []) + sim.table.spec.get("standups", []):
-		if t.get("line", false) or t.get("flush", false) or t.get("gate", false):
+		if t.get("line", false) or t.get("row", false) or t.get("flush", false) or t.get("gate", false):
 			continue             # one behind another in a lane, or a block's own face right behind them
 		var c := Board.v2(t.c)
 		var n := Board.v2(t.n).normalized()
@@ -3898,6 +3997,8 @@ func _process(delta: float) -> void:
 		_hen_step(delta)
 	if _shell_lid != null:
 		_shell_step(delta)
+	if not _bar_nodes.is_empty():
+		_xylo_step(delta)
 	# balls
 	var seen := {}
 	for b in sim.balls:
