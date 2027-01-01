@@ -541,10 +541,14 @@ scoop:
   light: [20.57, 57.52]
 lock:
   slots:
-  - [24.6, 73.5]
-  - [24.6, 73.5]
+  - [23.7, 74.2]
+  - [23.7, 74.2]
+  - [23.7, 74.2]
   vertical: true
-  z: 2.6
+  z: 6.2
+  chimney: true
+  tilt: 35
+  lean: [0, 1]
 captive:
   at: [9.3, 64.5]
   bell: [8.97, 73.4]
