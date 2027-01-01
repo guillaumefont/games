@@ -20,6 +20,8 @@ jobs:
         working-directory: zinc
     steps:
       - uses: actions/checkout@v4
+      - name: Every board's layout is its own (no two share half their plan, mirrored too)
+        run: python3 tools/model/alike.py --check
       - name: Download Godot
         run: |
           curl -sSL -o godot.zip https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip
