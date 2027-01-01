@@ -138,6 +138,8 @@ func _init() -> void:
 		if spec.has("web"):
 			check(events.get("web", 0) > 0, "the web catches balls (%d), bonuses (%d)" % [events.get("web", 0), events.get("webs", 0)])
 			_web_rules(spec)
+		if spec.has("dive"):
+			_dive_rules(spec)
 		if spec.has("roo"):
 			_roo_rules(spec)
 		if spec.has("sheep"):
@@ -798,6 +800,39 @@ func _scoop_lost(spec: Dictionary) -> int:
 				lost += int(b.state == "play" and b.p.x > 22.0 and b.p.x < 26.0 and absf(b.v.y) > 60.0)
 				break
 	return lost
+
+
+## The diving board (LE PLONGEOIR): a slow ball rolls back to the flippers' side, a faster one dives farther and gets
+## better marks, all in the pool; 24 points of marks pay the podium.
+func _dive_rules(spec: Dictionary) -> void:
+	var sim := Sim.new(1, spec)
+	sim.start_game()
+	var b: Sim.Ball = sim.balls[0]
+	var throw := func(speed: float) -> Array:
+		b.state = "play"
+		b.layer = 0
+		b.p = sim.dive_at - sim.dive_u * 3.0
+		b.v = sim.dive_u * speed
+		var got := [-1, 0]
+		for i in 200:
+			sim.step()
+			for e in sim.events:
+				if e[0] == "splash":
+					got[0] = e[1]
+				got[1] += int(e[0] == "podium")
+			if b.state == "play" and (got[0] >= 0 or i > 5) and sim.dive_ball == null:
+				break
+		return got
+	check(throw.call(65.0)[0] == -1 and b.p.y < sim.dive_at.y and b.v.y < 0.0, "a slow ball rolls back down the board")
+	var rings := [throw.call(130.0)[0], throw.call(250.0)[0], throw.call(380.0)[0]]
+	check(rings == [0, 1, 2], "the faster the farther %s" % [rings])
+	var far := []
+	var paid: int = throw.call(400.0)[1]           # 6 + 8 + 10 came first: this one starts anew
+	for k in 8:
+		paid += throw.call(400.0)[1]
+		far.append(snappedf(b.p.y, 0.1))
+	check(paid == 3, "every third perfect dive pays the podium (%d in 9)" % paid)
+	check(far.max() < 99.0 and far.min() > 88.0, "perfect dives end at the far end of the pool %s" % [far])
 
 
 ## The kangaroo (LE KANGOUROU): a ball shot up at it goes into the pouch and comes down one of the top lanes, a slow

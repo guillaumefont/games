@@ -492,6 +492,18 @@ const ALL := {
 			"wire": {"color": "f4f0f0", "rough": 0.25, "metal": 0.8},
 		},
 	},
+	"plongeoir": {
+		"word": "SAUT",
+		"target": "ffc94d",
+		"palette": {"cream": "eadfca", "paper": "fffaf0", "green": "1f5f95", "green_dark": "184c78", "red": "d2342e", "amber": "ffe08a", "navy": "173b5e", "sand": "d9ccb2"},
+		"label": "173b5e", "lane_letters": "173b5e", "sign": "fffaf0",
+		"caps": ["d83a34", "2b7fc0"], "rings": ["fffaf0", "fffaf0", "fffaf0"],
+		"floor": {"rough": 0.45, "spec": 0.35}, "tops": {"rough": 0.5, "spec": 0.3},
+		"mats": {
+			"wall": {"color": "fffaf0", "rough": 0.4, "spec": 0.4}, "cabinet": {"color": "1f5f95"}, "wood": {"color": "fffaf0"}, "lip": {"color": "ffffff", "rough": 0.4}, "drain": {"color": "173b5e"},
+			"wire": {"color": "eef2f6", "rough": 0.25, "metal": 0.8},
+		},
+	},
 }
 
 ## Parts drawn the same on every board that has a look.

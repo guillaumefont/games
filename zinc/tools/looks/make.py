@@ -1175,6 +1175,40 @@ def kangourou(spec):
     return a, tops("#a8432e", ink, "#8f3527", "#bb5238"), ((1, .95, .92), (1.45, 1.4, 1.38), (.44, .3, .36), (.68, .54, .58))
 
 
+def plongeoir(spec):
+    """a 1950s lido: a terrazzo terrace, the pool in front of the real diving board with its three rings, a lifebuoy"""
+    a, ink, cream, red, water, deep = Art(), "#173b5e", "#fffaf0", "#d83a34", "#62bfe0", "#4bafd5"
+    a.shape(rect(0, 0, W, H), "#eadfca")
+    rnd = random.Random(43)
+    for i in range(210):                                                                                            # terrazzo chips
+        x, y, s, r = rnd.uniform(1, 47), rnd.uniform(6, 92), rnd.uniform(.35, .8), rnd.uniform(0, 360)
+        a.shape("M-1,-.4L.2,-.9L1,.1L.3,.8L-.8,.6Z", ("#e3c3ae", "#cfd6cf", "#dcc99e", "#d6cbb9")[i % 4], tf=f"translate({x:.2f} {y:.2f}) rotate({r:.0f}) scale({s:.2f})")
+    (ax, ay), (tx, ty) = spec["dive"]["at"], spec["dive"]["tip"]                                                     # the pool
+    n_ = math.hypot(tx - ax, ty - ay); ux, uy = (tx - ax) / n_, (ty - ay) / n_
+    cx, cy = tx + ux * 14, H - ty - uy * 14
+    pool = lambda g: f"M{cx - 5.6 - g},{cy - 9.5}a{5.6 + g},{2.6 + g} 0 0 1 {5.6 + g},{-2.6 - g}a{5.6 + g},{2.6 + g} 0 0 1 {5.6 + g},{2.6 + g}V{cy + 8.5}a{5.6 + g},{2.6 + g} 0 0 1 {-5.6 - g},{2.6 + g}a{5.6 + g},{2.6 + g} 0 0 1 {-5.6 - g},{-2.6 - g}Z"
+    a.shape(pool(.75), cream)
+    a.shape(pool(0), water)
+    for k, r_ in enumerate(spec["dive"]["rings"]):                                                                   # three rings, 6, 8 and 10 points
+        x, y = tx + ux * r_, H - ty - uy * r_
+        a.shape(disc(x, y, 2.75), (deep, "#ffc94d", red)[k]); a.shape(disc(x, y, 2.05), cream)
+        six = "M.45,-1.15C-.5,-.9 -.75,-.1 -.72,.45A.72,.66 0 1 0 -.6,.1"
+        eight = "M0,-.05A.56,.54 0 1 1 .01,-.05A.7,.62 0 1 1 0,-.05Z"
+        ten = "M-1.1,-.75L-.6,-1.1L-.6,1.15M.65,-1.1C1.35,-1.1 1.35,1.15 .65,1.15C-.05,1.15 -.05,-1.1 .65,-1.1Z"
+        a.shape((six, eight, ten)[k], "none", ink, .42, tf=f"translate({x} {y})")
+    g = "translate(23.5 59) rotate(-14)"                                                                              # the lifebuoy
+    for k in range(8):
+        a0, a1 = math.radians(45 * k), math.radians(45 * k + 45.3)
+        p = lambda r, t: f"{r * math.cos(t):.3f},{r * math.sin(t):.3f}"
+        a.shape(f"M{p(8.6, a0)}A8.6,8.6 0 0 1 {p(8.6, a1)}L{p(4.5, a1)}A4.5,4.5 0 0 0 {p(4.5, a0)}Z", red if k % 2 else cream, tf=g)
+    for k in range(4):                                                                                             # its rope
+        a0, a1 = math.radians(90 * k + 67), math.radians(90 * k + 23 + 90)
+        p = lambda r, t: f"{r * math.cos(t):.3f},{r * math.sin(t):.3f}"
+        a.shape(f"M{p(8.5, a0 - .78)}Q{p(11.4, (a0 + a1) / 2 - .78)} {p(8.5, a1 - .78)}", "none", ink, .34, tf=g)
+    marks(a, spec, red, red, cream, ink, "#1f5f95")
+    return a, tops("#1f5f95", ink, "#1f5f95", "#2b72ad"), ((1, .99, .95), (1.44, 1.43, 1.4), (.4, .42, .48), (.66, .68, .72))
+
+
 # ---------------------------------------------------------------- files
 
 def studio(path, top, box, horizon, floor, w=256, h=128):
@@ -1212,7 +1246,7 @@ const {chromium} = require('playwright'), fs = require('fs');
 })();
 """
 
-BOARDS = {f.__name__: f for f in (ensemble, carrefour, eventail, kiosque, relais, velodrome, swing, slalom, toucan, ballon, phare, voltige, aimant, vague, cobra, corsaire, chevalier, manoir, stade, escargot, volcan, papillon, tournesol, paquebot, renard, rapide, hippodrome, piano, bowling, costaud, gruyere, canard, moulin, taupe, jean, sushi, araignee, singe, castor, baleine, mouton, kangourou)}
+BOARDS = {f.__name__: f for f in (ensemble, carrefour, eventail, kiosque, relais, velodrome, swing, slalom, toucan, ballon, phare, voltige, aimant, vague, cobra, corsaire, chevalier, manoir, stade, escargot, volcan, papillon, tournesol, paquebot, renard, rapide, hippodrome, piano, bowling, costaud, gruyere, canard, moulin, taupe, jean, sushi, araignee, singe, castor, baleine, mouton, kangourou, plongeoir)}
 
 
 def main(ids):

@@ -311,6 +311,7 @@ class Board:
         self.d = desc
         self.spec = {}
         self.checks = []       # (ok, rule, detail)
+        self.dives = []        # (point, name) where a diving ball comes down (spec.dive)
         self.floor = []        # floor solids for the pinch check: (kind, name, segments [(a, b)], radius)
         self.tracks = []       # (name, kind, pts [(x, y)], z [..], half width, over [names])
         self.draw = {"lanes": [], "labels": []}
@@ -449,6 +450,8 @@ def compile_board(desc, lenient=False):
         part("moles", _moles, desc["moles"])
     if "sheep" in desc:
         part("sheep", _sheep, desc["sheep"])
+    if "dive" in desc:
+        part("dive", _dive, desc["dive"])
     if "roo" in desc:
         part("roo", _roo, desc["roo"])
     if "whale" in desc:
@@ -1176,6 +1179,7 @@ def _holes(b, holes):
 DUCK_R = 1.7                   # the gliding target (Sim.DUCK_R)
 MONKEY_R, VINE_MAX = 1.9, 62.0      # Sim.MONKEY_R, Sim.VINE_MAX
 LOG_R, LODGE_R = 0.7, 2.1      # Sim.LOG_R, Sim.LODGE_R
+DIVE_SWAY = 0.07   # Sim.DIVE_SWAY
 ROO_R = 2.2        # Sim.ROO_R
 SHEEP_R = 2.0      # Sim.SHEEP_R
 MOLE_R = 1.9      # Sim.MOLE_R
@@ -1209,6 +1213,23 @@ def _sheep(b, k):
         b.must(dist(p, q) >= 2 * SHEEP_R + POP_GAP_MIN, "Sheep spots", f"{i + 1} and {(i + 1) % len(at) + 1}: {dist(p, q) - 2 * SHEEP_R:.1f} cm between two sheep (>= {POP_GAP_MIN:.1f})")
     b.spec["sheep"] = {"spots": [list(p) for p in at], "count": n}
     b.solid("target", "sheep", at + [at[0]], SHEEP_R)
+
+
+def _dive(b, k):
+    """LE PLONGEOIR (2027-01-01): a ball that runs into the notch `at` climbs the diving board, leaves it over `tip`
+    and comes down in the pool in front of it, the faster the farther. `rings`: how far from the tip the three rings
+    lie. The tower is an ordinary block; the pool is floor, and nothing may stand where a ball comes down."""
+    at, tip, rings = cell(k["at"]), cell(k["tip"]), [float(v) for v in k["rings"]]
+    u = norm(sub(tip, at))
+    b.must(len(rings) == 3 and 4.0 <= rings[0] < rings[1] < rings[2], "Dive rings", f"{rings} cm from the tip")
+    b.must(u[1] > 0.8, "Dive", "up the table")
+    b.spec["dive"] = {"at": list(at), "tip": list(tip), "rings": rings}
+    for side in (-1, 0, 1):
+        a = DIVE_SWAY * side
+        w = (u[0] * math.cos(a) - u[1] * math.sin(a), u[0] * math.sin(a) + u[1] * math.cos(a))
+        for s in (rings[0] - 2.0, rings[0], rings[1], rings[2], rings[2] + 2.0):
+            p = (tip[0] + w[0] * s, tip[1] + w[1] * s)
+            b.dives.append((p, f"{s:.0f} cm out"))
 
 
 def _roo(b, k):
@@ -1719,6 +1740,9 @@ def _pinches(b):
             if "bumper" in (gi[0], gj[0]) and g < -0.05:
                 # a pop bumper never stands in a wall (2026-12-12: a zone wall drawn through a pop passed)
                 b.must(False, "Pops clear of walls", f"the {gi[1]} and the {gj[1]} overlap by {-g:.1f} cm")
+    for p, name in b.dives:
+        room, by = min((min(segseg(p, p, e, f) for e, f in g[2]) - g[3], g[1]) for g in sol)
+        b.must(room >= BALL / 2 + 0.3, "Dive landing", f"{room:.1f} cm from ({p[0]:.0f}, {p[1]:.0f}), {name}, to the {by} (a ball fits with .3 to spare)")
     b.must(worst is None, "No pinch gaps", "every gap between floor parts is closed or wider than a ball" if worst is None
            else f"{worst[0]:.1f} cm between the {worst[1]} and the {worst[2]}: close it or open it to a ball")
 

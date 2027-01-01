@@ -37,6 +37,9 @@ var zip_at := 0.0
 var zipper: Node3D                 # the slider of the zip on the floor (spec.zip)
 var spider: Node3D                 # it hangs over its web, higher than a ball (spec.web)
 var spider_p := Vector2.ZERO
+var dive_plank: Node3D             # the diving board (spec.dive): it bends and swings after a jump
+var dive_splash: Node3D
+var dive_swing := 0.0
 var kangaroo: Node3D               # carries the ball up the table (spec.roo)
 var sheep_nodes := []               # the walking bumpers (spec.sheep)
 var whale: Node3D                 # over its block, higher than a ball (spec.whale)
@@ -252,6 +255,7 @@ func setup(s: Sim) -> void:
 	_whale()
 	_sheep()
 	_kangaroo()
+	_diving_board()
 	_mill()
 
 
@@ -521,6 +525,8 @@ func moving_parts() -> Array:
 	out.append_array(sheep_nodes)
 	if kangaroo != null:
 		out.append(kangaroo)
+	if dive_plank != null:
+		out.append_array([dive_plank, dive_splash])
 	if whale != null:
 		out.append_array([whale, whale_spout])
 	if beaver != null:
@@ -1350,6 +1356,94 @@ func _moles() -> void:
 			ball.call(Vector3(0.62 * x, 3.1, 0.95), Vector3(0.2, 0.24, 0.2), black)
 			ball.call(Vector3(1.25 * x, 0.75, 1.35), Vector3(0.55, 0.3, 0.5), pink)   # a paw
 			prism(PackedVector2Array([Vector2(0.2 * x - 0.16, -1.9), Vector2(0.2 * x + 0.16, -1.9), Vector2(0.2 * x + 0.16, -1.7), Vector2(0.2 * x - 0.16, -1.7)]), 1.25, 1.75, tooth, n)
+
+
+const DIVE_S0 := 1.4    # how far into the tower the ball is taken (tools/model: `at` lies this far behind its front)
+
+## How high the board stands `s` cm behind the front of the tower: a steep chute up to its roof, then the long plank.
+static func dive_h(s: float) -> float:
+	return lerpf(0.05, 3.0, clampf((s + 0.5) / 3.3, 0.0, 1.0)) if s < 2.8 else 3.0 + (s - 2.8) * 0.3
+
+
+## The diving board (spec.dive): a blue chute from the floor onto the tower and a springy white plank with a red end
+## between two rails, over the tower's tip; and the splash, a crown of drops.
+func _diving_board() -> void:
+	if not sim.dive:
+		return
+	var blue := own_mat(Color("2b7fc0"))
+	var white := own_mat(Color("fffaf0"))
+	var red := own_mat(Color("d83a34"))
+	var steel := own_mat(Color("dfe6ec"))
+	steel.metallic = 0.7
+	steel.roughness = 0.3
+	var base := Node3D.new()
+	base.position = v3(sim.dive_at - sim.dive_u * DIVE_S0, 0.0)
+	base.rotation.y = sim.dive_u.angle() - PI / 2.0
+	add_child(base)
+	var run := DIVE_S0 + sim.dive_at.distance_to(sim.dive_tip)
+	var box := func(s0: float, s1: float, wide: float, thick: float, m: Material, parent: Node3D, x := 0.0, up := 0.0) -> void:
+		var h0 := dive_h(s0) + up
+		var h1 := dive_h(s1) + up
+		var mesh := BoxMesh.new()
+		mesh.size = Vector3(wide, thick, Vector2(s1 - s0, h1 - h0).length())
+		var n := add_mesh(mesh, m, Vector3(x, (h0 + h1) * 0.5 - thick * 0.5, -(s0 + s1) * 0.5), parent)
+		n.rotation.x = atan2(h1 - h0, s1 - s0)
+	box.call(-0.5, 2.8, 3.9, 0.3, blue, base)
+	dive_plank = Node3D.new()
+	dive_plank.position = Vector3(0, dive_h(2.8), -2.8)
+	base.add_child(dive_plank)
+	var on := Node3D.new()                          # so that the plank's own numbers stay those of the tower
+	on.position = -dive_plank.position
+	dive_plank.add_child(on)
+	box.call(2.8, run + 1.0, 3.3, 0.32, white, on)
+	box.call(run + 1.0, run + 1.9, 3.3, 0.33, red, on)
+	for x in [-1.0, 1.0]:
+		box.call(2.9, run - 1.6, 0.26, 0.26, steel, base, 1.95 * x, 1.7)
+		for s in [3.0, run - 1.7]:
+			var post := CylinderMesh.new()
+			post.top_radius = 0.14
+			post.bottom_radius = 0.14
+			post.height = 2.2
+			add_mesh(post, steel, Vector3(1.95 * x, dive_h(s) + 0.5, -s), base)
+	var spray := own_mat(Color("f4fbff"))
+	dive_splash = Node3D.new()
+	dive_splash.visible = false
+	add_child(dive_splash)
+	var sp := SphereMesh.new()
+	sp.radius = 1.0
+	sp.height = 2.0
+	sp.radial_segments = 10
+	sp.rings = 5
+	var st := SurfaceTool.new()
+	for i in 24:                                    # two crowns of drops, the inner one higher
+		var t := TAU * (i % 12) / 12.0 + (0.0 if i < 12 else 0.26)
+		var r := 2.6 if i < 12 else 1.5
+		var size := 0.34 if i < 12 else 0.44
+		st.append_from(sp, 0, Transform3D(Basis.from_scale(Vector3(size, size * 1.3, size)), Vector3(cos(t) * r, (1.4 if i < 12 else 2.6) + 0.5 * (i % 2), sin(t) * r)))
+	add_mesh(st.commit(), spray, Vector3.ZERO, dive_splash)
+
+
+## Every frame: the ball climbs the board, which bends under it and swings when it has jumped, and flies in an arc.
+func _jump(delta: float) -> void:
+	dive_swing = move_toward(dive_swing, 0.0, delta * 1.2)
+	var bend := 0.0
+	if sim.dive_ball != null and balls.has(sim.dive_ball.id):
+		var n: Node3D = balls[sim.dive_ball.id]
+		var top := dive_h(DIVE_S0 + sim.dive_at.distance_to(sim.dive_tip)) + Table.BALL_R
+		if sim.dive_t < 1.0 or sim.dive_ring < 0:
+			var s := DIVE_S0 + (sim.dive_ball.p - sim.dive_at).dot(sim.dive_u)
+			bend = -0.09 * clampf((s - 4.0) / 5.0, 0.0, 1.0)
+			n.position = v3(sim.dive_ball.p, dive_h(s) + Table.BALL_R + 12.0 * bend * clampf((s - 3.0) / 6.0, 0.0, 1.0))
+			dive_swing = 1.0
+		else:
+			var u := clampf(sim.dive_t - 1.0, 0.0, 1.0)
+			n.position = v3(sim.dive_ball.p, lerpf(top, Table.BALL_R * 0.3, u) + 26.0 * u * (1.0 - u))
+	dive_plank.rotation.x = bend if bend != 0.0 else 0.1 * dive_swing * sin(dive_swing * 38.0)
+	dive_splash.visible = sim.dive_flash > 0.0
+	if dive_splash.visible:
+		var t := 1.0 - sim.dive_flash
+		dive_splash.position = v3(sim.dive_to, -3.0 + 14.0 * t * (1.0 - t))
+		dive_splash.scale = Vector3(0.6 + 0.9 * t, 1.0, 0.6 + 0.9 * t)
 
 
 ## The kangaroo (spec.roo): upright on two big feet, with its tail on the ground behind it, a red scarf and a pouch
@@ -3007,6 +3101,8 @@ func _process(delta: float) -> void:
 		plate_nodes[i].scale = Vector3.ONE * maxf(left, 0.01)
 	if kangaroo != null:
 		_leap(delta)
+	if dive_plank != null:
+		_jump(delta)
 	for i in sheep_nodes.size():
 		var s: Dictionary = sim.sheep[i]
 		var n: Node3D = sheep_nodes[i]
