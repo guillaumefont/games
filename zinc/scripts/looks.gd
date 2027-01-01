@@ -263,6 +263,18 @@ const ALL := {
 			"wire": {"color": "f2efe6", "rough": 0.25, "metal": 0.8}, "disc": {"color": "5d3822", "rough": 0.6}, "groove": {"color": "a8713c", "rough": 0.6},
 		},
 	},
+	"paquebot": {
+		"word": "PORT",
+		"target": "d8432f",
+		"palette": {"cream": "b3bcc2", "paper": "fbf8f0", "green": "26344a", "green_dark": "1f2c40", "red": "d8432f", "amber": "ffdf9a", "navy": "182234", "sand": "93a0a9"},
+		"label": "1f2c40", "lane_letters": "1f2c40", "sign": "f0e9da",
+		"caps": ["d8432f", "26344a"], "rings": ["fbf6ea", "fbf6ea", "fbf6ea"],
+		"floor": {"rough": 0.8, "spec": 0.12}, "tops": {"rough": 0.6, "spec": 0.2},
+		"mats": {
+			"wall": {"color": "efeae0", "rough": 0.45, "spec": 0.35}, "cabinet": {"color": "26344a"}, "wood": {"color": "efeae0"}, "lip": {"color": "f2ede3", "rough": 0.45}, "drain": {"color": "182234"},
+			"wire": {"color": "f4f4f4", "rough": 0.25, "metal": 0.8},
+		},
+	},
 }
 
 ## Parts drawn the same on every board that has a look.
