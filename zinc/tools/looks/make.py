@@ -220,38 +220,28 @@ def relais(spec):
 
 
 def train(spec):
-    """the toy train: one small engine, and its steam going back"""
-    a, red, dark, gold, pale = Art(), "#cf4b3a", "#2c565c", "#e6ad45", "#e7f0ea"
+    """the toy train: only its steam on the floor, in slow round puffs; the engine itself stands on the island with the kept
+    balls in its chimney (Guillaume, 2027-01-01: "2 trains in a board is too much")"""
+    a, red, dark = Art(), "#cf4b3a", "#2c565c"
     a.shape(rect(0, 0, W, H), "#d3e3dc")
-    for x, y, r in ((19.6, 53.6, 1.0), (22.9, 52.6, 1.45), (27.0, 51.4, 1.9)): a.shape(blob(x, y, r, r * .9, int(x), .05), pale)
-    tf = "translate(23.2,62.6)"
-    p = lambda d, c, *k: a.shape(d, c, *k, tf=tf)
-    p(rect(3.2, -6.6, 5.0, 7.0), red); p(rect(2.6, -7.5, 6.2, 1.1), dark); p(rect(4.4, -5.3, 2.6, 2.5), pale)      # the cab
-    p("M-6.4,-3.9H3.4V.4H-6.4A2.1,2.15 0 0 1 -6.4,-3.9Z", red)                                                      # the boiler
-    p(rect(-2.9, -3.9, .7, 4.3), gold); p(rect(.5, -3.9, .7, 4.3), gold)
-    p("M-6.3,-3.8L-6.9,-7.4H-3.7L-4.3,-3.8Z", dark); p("M-1.2,-3.8A1.15,1.3 0 0 1 1.1,-3.8Z", gold)                 # chimney, dome
-    p(rect(-8.6, .3, 17.2, 1.0), dark); p("M-8.4,1.2H-6.2L-8.2,3.3H-10.2Z", dark)
-    for x, r in ((-4.9, 1.35), (-1.3, 1.35), (5.0, 2.0)):
-        p(disc(x, 3.3 - r, r), dark); p(disc(x, 3.3 - r, r * .42), gold)
+    for x, y, r, c in ((29.4, 53.2, 1.3, "#dfeae4"), (26.6, 56.2, 2.1, "#e2ece7"), (22.4, 60.0, 3.1, "#e5eeea"), (17.2, 65.2, 4.2, "#e8f1ed")):
+        for dx, dy, k in ((0, 0, 1), (-.95, .25, .68), (.9, .3, .62), (.15, -.55, .7)): a.shape(disc(x + dx * r, y + dy * r, r * k, r * k * .92), c)
     marks(a, spec, red, red, "#f4f8f2", dark, "#bfd3cb")
     return a, tops("#386970", "#e6ad45", "#47797e", "#5b8d91"), ((.86, .93, .92), (1.45, 1.4, 1.3), (.24, .32, .32), (.5, .6, .6))
 
 
 def glacier(spec):
-    """the ice-cream maker: one cone, three scoops"""
-    a, rose, pist, van, waf, deep, choc = Art(), "#e58aa0", "#a9c78a", "#f6e3b0", "#dba565", "#c48848", "#5f3b30"
+    """the ice-cream maker: sugar sprinkles on the floor; the one cone stands on the block and holds the kept balls"""
+    a, choc, rng = Art(), "#5f3b30", np.random.default_rng(5)
     a.shape(rect(0, 0, W, H), "#f3d8d6")
-    tf = "translate(22.8,61.9) scale(.9)"
-    p = lambda d, c, *k: a.shape(d, c, *k, tf=tf)
-    p("M-4.5,.2H4.5L.5,11.2Q0,12 -.5,11.2Z", waf)
-    for x0, y0, x1, y1 in ((-2.9, .9, 1.6, 8.1), (.2, .9, 2.9, 5.0), (2.9, .9, -1.6, 8.1), (-.2, .9, -2.9, 5.0)):
-        n = np.hypot(x1 - x0, y1 - y0); nx, ny = (y0 - y1) / n * .13, (x1 - x0) / n * .13
-        p(poly([(x0 + nx, y0 + ny), (x1 + nx, y1 + ny), (x1 - nx, y1 - ny), (x0 - nx, y0 - ny)]), deep)
-    def scoop(x, y, c):
-        p(f"M{x - 3.1},{y}A3.1,3.1 0 0 1 {x + 3.1},{y}Q{x + 3.3},{y + 1.2} {x + 2.3},{y + 1.1}Q{x + 1.6},{y + 1.9} {x + .7},{y + 1.1}Q{x - .2},{y + 2.2} {x - 1.1},{y + 1.1}Q{x - 1.9},{y + 1.8} {x - 2.4},{y + 1.1}Q{x - 3.4},{y + 1.1} {x - 3.1},{y}Z", c)
-    scoop(0, -5.0, van); scoop(-2.1, -.9, rose); scoop(2.1, -.9, pist)
-    p(rect(-4.8, .0, 9.6, 1.2), waf)
-    p(disc(.3, -8.6, .85), "#cf4a68")
+    at = []
+    while len(at) < 30:
+        u, r = rng.uniform(0, 2 * math.pi), math.sqrt(rng.uniform(0, 1))
+        q = (23.6 + 9.6 * r * math.cos(u), 62.4 + 10.5 * r * math.sin(u))
+        if not (q[0] > 28 and q[1] < 59) and all(math.hypot(q[0] - x, q[1] - y) > 2.5 for x, y in at): at.append(q)
+    for k, (x, y) in enumerate(at):
+        a.shape("M-.5,-.19H.5A.19,.19 0 0 1 .5,.19H-.5A.19,.19 0 0 1 -.5,-.19Z", ("#e58aa0", "#a9c78a", "#f4d98e", "#c98f6e", "#fffaf4")[k % 5],
+                tf=f"translate({x:.2f},{y:.2f}) rotate({rng.uniform(0, 180):.0f}) scale(1.35)")
     marks(a, spec, "#cf4a68", "#cf4a68", "#fffaf4", choc, "#e2bcb6")
     return a, tops("#7a4f40", "#f0c98a", "#855747", "#a06f5e"), ((.96, .9, .88), (1.45, 1.4, 1.3), (.34, .25, .22), (.64, .52, .5))
 
