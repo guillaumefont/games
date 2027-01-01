@@ -355,7 +355,7 @@ func trick(what: String, points := 0) -> void:
 ## Seconds against the best at a gate.
 func gap(s: float) -> void:
 	_gap.text = "%+.2f" % s
-	_gap.add_theme_color_override("font_color", Color("5fe08a") if s <= 0.0 else Color("ff7a66"))
+	_gap.add_theme_color_override("font_color", Color("5fe08a") if s < 0.005 else Color("ff7a66"))
 	_gap_t = 1.3
 
 
@@ -509,6 +509,7 @@ func refresh(dt: float) -> void:
 			_speed.text += "   %d m up" % roundi(up)
 	var on := roam.tasks.on
 	_clock.visible = riding and on != null
+	_place.position.y = _clock.position.y + (126.0 if _clock.visible else 52.0)        # under the best time, never over it
 	_record.visible = _clock.visible and (on.best > 0.0 or on.kind == Challenges.CROSS)
 	if _record.visible:
 		_record.text = "Best  " + worth(on, on.best) if on.kind != Challenges.CROSS else PLACES[roam.tasks.place - 1]
