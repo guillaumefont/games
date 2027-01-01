@@ -1270,6 +1270,28 @@ def grenouille(spec):
     return a, tops("#5b9a5c", ink, "#3f7f4f", "#70ad6c"), ((1.02, 1, .96), (1.45, 1.42, 1.36), (.48, .42, .36), (.72, .66, .6))
 
 
+def chat(spec):
+    """a living room: oak laid in chevrons, and a ball of red wool"""
+    a, ink, cream, red = Art(), "#2b3c4a", "#fffaf0", "#c93a2e"
+    tones = ["#edd0a0", "#e9ca98", "#f0d6aa", "#ebcd9d", "#f2d9b0"]
+    a.shape(rect(0, 0, W, H), tones[0])
+    for c in range(0, 9):
+        x0, x1 = c * 6, c * 6 + 6
+        for r in range(-3, 42):
+            y, d = r * 2.8, 4.2 * (1 if c % 2 else -1)
+            a.shape(f"M{x0},{y}L{x1},{y + d}V{y + d + 2.66}L{x0},{y + 2.66}Z", tones[(r * 3 + c * 7 + r * r) % 5])
+    g = "translate(22.5 58.5) rotate(-20) scale(.84)"                                                                          # the wool
+    a.shape("M6.6,5.2C12,8 14.5,4.5 12.4,2.6C10.8,1.3 9.2,3.4 11,4.6L11.3,4C10.3,3.4 11,2.6 11.9,3.2C13.1,4.2 11.4,6.6 7.2,4.2Z", "#d95a48", tf=g)
+    a.shape("M-8,0A8,8 0 1 0 8,0A8,8 0 1 0 -8,0Z", "#d94f3d", tf=g)
+    for k in range(5):
+        y = -5.2 + k * 2.3; w = (64 - y * y) ** .5 - .5
+        a.shape(f"M{-w},{y}Q0,{y - 3.2} {w},{y}L{w - .2},{y + .75}Q0,{y - 2.4} {-w + .2},{y + .75}Z", "#ea7a66", tf=g)
+    for k in range(3):
+        a.shape(f"M{1.2 + k * 1.9},{-7.3 + k * 1.1}Q{7.4 - k * .2},{-1 + k} {3.4 + k * .9},{6.8 - k * .7}L{2.7 + k * .9},{7.1 - k * .7}Q{6.3 - k * .2},{-1 + k} {.4 + k * 1.9},{-7.5 + k * 1.1}Z", "#c2402f", tf=g)
+    marks(a, spec, red, red, cream, ink, "#2c6178")
+    return a, tops("#3a7690", ink, "#2c6178", "#4b88a2"), ((1.02, 1, .97), (1.44, 1.42, 1.38), (.46, .43, .4), (.7, .67, .63))
+
+
 # ---------------------------------------------------------------- files
 
 def studio(path, top, box, horizon, floor, w=256, h=128):
@@ -1307,7 +1329,7 @@ const {chromium} = require('playwright'), fs = require('fs');
 })();
 """
 
-BOARDS = {f.__name__: f for f in (ensemble, carrefour, eventail, kiosque, relais, velodrome, swing, slalom, toucan, ballon, phare, voltige, aimant, vague, cobra, corsaire, chevalier, manoir, stade, escargot, volcan, papillon, tournesol, paquebot, renard, rapide, hippodrome, piano, bowling, costaud, gruyere, canard, moulin, taupe, jean, sushi, araignee, singe, castor, baleine, mouton, kangourou, plongeoir, coucou, piquenique, grenouille)}
+BOARDS = {f.__name__: f for f in (ensemble, carrefour, eventail, kiosque, relais, velodrome, swing, slalom, toucan, ballon, phare, voltige, aimant, vague, cobra, corsaire, chevalier, manoir, stade, escargot, volcan, papillon, tournesol, paquebot, renard, rapide, hippodrome, piano, bowling, costaud, gruyere, canard, moulin, taupe, jean, sushi, araignee, singe, castor, baleine, mouton, kangourou, plongeoir, coucou, piquenique, grenouille, chat)}
 
 
 def main(ids):

@@ -37,6 +37,11 @@ var zip_at := 0.0
 var zipper: Node3D                 # the slider of the zip on the floor (spec.zip)
 var spider: Node3D                 # it hangs over its web, higher than a ball (spec.web)
 var spider_p := Vector2.ZERO
+var cat: Node3D                    # spec.cat
+var cat_pupils: Node3D
+var cat_lids: Node3D
+var cat_paws: Array[Node3D] = []
+var cat_hit := 1.0                 # seconds since it last batted a ball
 var throat: Node3D                 # spec.puff
 var frog_lids: Node3D
 var frog: Node3D
@@ -272,6 +277,7 @@ func setup(s: Sim) -> void:
 	_cuckoo_clock()
 	_picnic()
 	_frog()
+	_cat()
 	_mill()
 
 
@@ -541,6 +547,8 @@ func moving_parts() -> Array:
 	out.append_array(sheep_nodes)
 	if kangaroo != null:
 		out.append(kangaroo)
+	if cat != null:
+		out.append_array([cat, cat_pupils, cat_lids] + cat_paws)
 	if throat != null:
 		out.append_array([throat, frog, frog_lids])
 	if ant != null:
@@ -1378,6 +1386,101 @@ func _moles() -> void:
 			ball.call(Vector3(0.62 * x, 3.1, 0.95), Vector3(0.2, 0.24, 0.2), black)
 			ball.call(Vector3(1.25 * x, 0.75, 1.35), Vector3(0.55, 0.3, 0.5), pink)   # a paw
 			prism(PackedVector2Array([Vector2(0.2 * x - 0.16, -1.9), Vector2(0.2 * x + 0.16, -1.9), Vector2(0.2 * x + 0.16, -1.7), Vector2(0.2 * x - 0.16, -1.7)]), 1.25, 1.75, tooth, n)
+
+
+## The cat (spec.cat): it lies on the block behind the scoop, its bowl, follows the ball with its eyes, and sleeps after a blow.
+func _cat() -> void:
+	if not sim.cat:
+		return
+	var coat := own_mat(Color("34343e"))
+	coat.roughness = 0.55
+	var white := own_mat(Color("fffaf0"))
+	var pink := own_mat(Color("f29aa8"))
+	var iris := own_mat(Color("f2c832"))
+	iris.roughness = 0.2
+	var dark := own_mat(Color("16161c"))
+	dark.roughness = 0.1
+	var sp := SphereMesh.new()
+	sp.radius = 1.0
+	sp.height = 2.0
+	sp.radial_segments = 20
+	sp.rings = 10
+	var parts := {}
+	var ball := func(pos: Vector3, size: Vector3, m: Material, turn := Vector3.ZERO) -> void:
+		if not parts.has(m):
+			parts[m] = SurfaceTool.new()
+		parts[m].append_from(sp, 0, Transform3D(Basis.from_euler(turn) * Basis.from_scale(size), pos))
+	var cone := CylinderMesh.new()
+	cone.top_radius = 0.06
+	cone.bottom_radius = 0.72
+	cone.height = 1.5
+	cone.radial_segments = 12
+	var ear := func(pos: Vector3, k: float, m: Material, turn: Vector3) -> void:
+		if not parts.has(m):
+			parts[m] = SurfaceTool.new()
+		parts[m].append_from(cone, 0, Transform3D(Basis.from_euler(turn) * Basis.from_scale(Vector3(k, k, k * 0.6)), pos))
+	var home := v3(Vector2(sim.table.scoop.x + 0.6, sim.table.scoop.y + 4.6), 3.0)
+	var made := func(at: Vector3) -> MeshInstance3D:
+		var mesh := ArrayMesh.new()
+		for m in parts:
+			parts[m].commit(mesh)
+			mesh.surface_set_material(mesh.get_surface_count() - 1, m)
+		parts.clear()
+		var one := MeshInstance3D.new()
+		one.mesh = mesh
+		one.position = at
+		add_child(one)
+		return one
+	ball.call(Vector3(0.2, 1.1, -2.4), Vector3(2.1, 1.3, 2.3), coat)               # body, chest, head
+	ball.call(Vector3(0, 1.0, -0.6), Vector3(1.5, 1.0, 1.2), white)
+	ball.call(Vector3(0, 2.1, 0.3), Vector3(1.95, 1.6, 1.55), coat)
+	ball.call(Vector3(0, 1.75, 1.35), Vector3(0.95, 0.65, 0.65), white)
+	ball.call(Vector3(0, 2.7, 1.3), Vector3(0.3, 0.9, 0.5), white, Vector3(-0.5, 0, 0))
+	ball.call(Vector3(0, 2.1, 1.95), Vector3(0.25, 0.18, 0.16), pink)
+	for x in [-1.0, 1.0]:
+		ear.call(Vector3(1.25 * x, 3.7, -0.15), 1.0, coat, Vector3(0.1, 0, -0.3 * x))
+		ear.call(Vector3(1.22 * x, 3.65, 0.08), 0.68, pink, Vector3(0.1, 0, -0.3 * x))
+		ball.call(Vector3(0.85 * x, 2.75, 1.2), Vector3(0.6, 0.62, 0.5), iris)
+		for k in 2:
+			ball.call(Vector3(1.75 * x, 1.85 + 0.28 * k, 1.45), Vector3(0.85, 0.035, 0.035), white, Vector3(0, -0.25 * x, (0.12 - 0.3 * k) * -x))
+	for k in 9:                                                                     # the tail, curled along its side
+		var a := 0.5 + k * 0.33
+		ball.call(Vector3(0.2 + cos(a) * 2.5, 0.45, -2.5 - sin(a) * 2.1), Vector3.ONE * 0.48, white if k == 8 else coat)
+	cat = made.call(home)
+	for x in [-1.0, 1.0]:
+		ball.call(Vector3(0.85 * x, 2.95, 1.55), Vector3(0.26, 0.44, 0.3), dark)
+	cat_pupils = made.call(home)
+	for x in [-1.0, 1.0]:
+		ball.call(Vector3(0.85 * x, 2.8, 1.24), Vector3(0.7, 0.74, 0.62), coat)
+		ball.call(Vector3(0.85 * x, 2.66, 1.84), Vector3(0.48, 0.07, 0.07), pink)
+	cat_lids = made.call(home)
+	for x in [-1.0, 1.0]:
+		ball.call(Vector3(0, 0, 0), Vector3(0.55, 0.5, 1.5), coat)
+		ball.call(Vector3(0, 0, 1.3), Vector3(0.75, 0.6, 0.8), white)
+		cat_paws.append(made.call(home + Vector3(1.5 * x, 0.5, 0.6)))
+
+
+func _cat_moves(delta: float) -> void:
+	var t := Time.get_ticks_msec() * 0.001
+	var naps := sim.cat_nap > 0.0
+	cat_hit = Sim.CAT_NAP - sim.cat_nap if naps else 9.0
+	var home := v3(Vector2(sim.table.scoop.x + 0.6, sim.table.scoop.y + 4.6), 3.0)
+	cat.scale = Vector3(1.0, 1.0 + (0.035 * sin(t * 1.8) if naps else 0.01 * sin(t * 3.0)), 1.0)
+	cat_lids.visible = (naps and cat_hit > 0.5) or fmod(t, 3.7) < 0.12
+	cat_pupils.visible = not cat_lids.visible
+	var look := Vector2.DOWN
+	if not sim.balls.is_empty():
+		look = (sim.balls[0].p - Vector2(home.x, -home.z)).normalized()
+	cat_pupils.position = cat_pupils.position.lerp(home + Vector3(look.x * 0.24, 0, -look.y * 0.1 - 0.06), 1.0 - exp(-10.0 * delta))
+	for i in 2:
+		var side := -1.0 if i == 0 else 1.0
+		var out := 0.0
+		if naps and side == sim.cat_side:
+			out = sin(PI * clampf(cat_hit / 0.4, 0.0, 1.0))
+		var rest := home + Vector3(1.5 * side, 0.5, 0.6)
+		var far := v3(sim.cat_at + Vector2(side * 2.2, 0.8), 1.6)
+		cat_paws[i].position = rest.lerp(far, out) + Vector3(0, 1.6 * out * (1.0 - out), 0)
+		cat_paws[i].scale = Vector3(1.0, 1.0, 1.0 + 1.5 * out)
 
 
 ## The frog (spec.puff): it sits on the block and looks down the table; its throat is the bumper, a round bag that grows.
@@ -3457,6 +3560,8 @@ func _process(delta: float) -> void:
 		plate_nodes[i].scale = Vector3.ONE * maxf(left, 0.01)
 	if kangaroo != null:
 		_leap(delta)
+	if cat != null:
+		_cat_moves(delta)
 	if throat != null:
 		_breathe()
 	if ant != null:

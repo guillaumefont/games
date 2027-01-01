@@ -138,6 +138,8 @@ func _init() -> void:
 		if spec.has("web"):
 			check(events.get("web", 0) > 0, "the web catches balls (%d), bonuses (%d)" % [events.get("web", 0), events.get("webs", 0)])
 			_web_rules(spec)
+		if spec.has("cat"):
+			_cat_rules(spec)
 		if spec.has("puff"):
 			_puff_rules(spec)
 		if spec.has("ants"):
@@ -806,6 +808,39 @@ func _scoop_lost(spec: Dictionary) -> int:
 				lost += int(b.state == "play" and b.p.x > 22.0 and b.p.x < 26.0 and absf(b.v.y) > 60.0)
 				break
 	return lost
+
+
+## The cat (LE CHAT): awake it bats a ball away from the scoop, asleep it lets it in, and it lets go a ball that comes out.
+func _cat_rules(spec: Dictionary) -> void:
+	var sim := Sim.new(1, spec)
+	sim.start_game()
+	var seen := {}
+	var hole := sim.table.scoop
+	var shoot := func(from: Vector2, v: Vector2) -> void:
+		var b: Sim.Ball = sim.balls[0]
+		b.state = "play"
+		b.layer = 0
+		b.p = from
+		b.v = v
+		for i in int(0.4 * Sim.HZ):
+			sim.step()
+			for e in sim.events:
+				seen[e[0]] = seen.get(e[0], 0) + 1
+			if seen.has("scoop"):
+				return
+	shoot.call(Vector2(hole.x, 50), Vector2(0, 150))
+	check(seen.get("bat", 0) == 1 and not seen.has("scoop"), "the cat bats a ball away from its bowl")
+	check(sim.cat_nap > 0.0, "then it sleeps")
+	shoot.call(Vector2(hole.x, 50), Vector2(0, 150))
+	check(seen.get("bat", 0) == 1 and seen.has("scoop"), "while it sleeps the ball gets in")
+	sim.start_game()
+	seen.clear()
+	shoot.call(hole + Vector2(0, -2.5), Board.v2(spec.scoop.kick))
+	check(not seen.has("bat") and sim.balls[0].p.y < hole.y - 10.0, "a ball thrown out of the hole is let go")
+	for k in Sim.LIVES:
+		sim.cat_nap = 0.0
+		shoot.call(Vector2(hole.x + (0.5 if k % 2 == 0 else -0.5), 55), Vector2(0, 150))
+	check(seen.get("bat", 0) == Sim.LIVES and seen.get("lives", 0) == 1, "%d blows pay a bonus (%d, %d)" % [Sim.LIVES, seen.get("bat", 0), seen.get("lives", 0)])
 
 
 ## The swelling bumper (LA GRENOUILLE): grows with every hit, croaks at the last one and is small again, leaks when left alone,
