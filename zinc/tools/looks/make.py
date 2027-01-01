@@ -268,6 +268,16 @@ def lagon(spec):
     return a, tops("#e6dac6", "#ee7a5f", "#f0e7d8", "#fbf6ec"), ((.88, .97, 1.0), (1.45, 1.42, 1.34), (.2, .38, .42), (.5, .68, .68))
 
 
+def xylo(spec):
+    """the xylophone: a few notes, tone on tone, on lavender; the seven bars lie on the right block behind their targets"""
+    a, ink = Art(), "#4a3b78"
+    a.shape(rect(0, 0, W, H), "#cdc6e4")
+    for x, y, s, t in ((20.5, 62.5, 1.5, 8), (28.6, 57.4, 1.2, -10), (19.0, 49.6, 1.0, -6), (31.4, 68.4, 1.0, 10), (26.4, 46.0, .9, 6)):
+        a.shape("M-1.15,-1.2C-1.15,-1.8 .3,-2 .55,-1.35L.55,2.1C1.2,1.9 1.75,1.35 1.7,.5C2.3,1.7 1.5,2.5 .9,3.1L.22,3.3L.22,-.65C-.3,-.35 -1.15,-.55 -1.15,-1.2Z", "#b9b0d8", tf=f"translate({x},{y}) rotate({t}) scale({s},{-s})")
+    marks(a, spec, "#6a56a3", "#d9776c", "#fffaf2", ink, "#b5abd5")
+    return a, tops("#e6ca98", "#6a56a3", "#efd9b0", "#f7e8cb"), ((.95, .94, 1.0), (1.45, 1.4, 1.34), (.36, .32, .42), (.66, .6, .76))
+
+
 def studio(path, top, box, horizon, floor, w=256, h=128):
     """a sky of the look's colours with three soft boxes, as a flat RGBE file"""
     el, az = 90 - 180 * (np.arange(h) + .5) / h, np.arange(w) / w * 360
@@ -303,7 +313,7 @@ const {chromium} = require('playwright'), fs = require('fs');
 })();
 """
 
-BOARDS = {f.__name__: f for f in (ensemble, carrefour, eventail, kiosque, relais, train, glacier, poule, lagon)}
+BOARDS = {f.__name__: f for f in (ensemble, carrefour, eventail, kiosque, relais, train, glacier, poule, lagon, xylo)}
 
 
 def main(ids):

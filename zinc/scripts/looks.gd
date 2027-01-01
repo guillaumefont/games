@@ -105,6 +105,15 @@ const ALL := {
 		"floor": {"rough": 0.6, "spec": 0.25}, "tops": {"rough": 0.6, "spec": 0.2},
 		"mats": {"wall": {"color": "ece2d0", "rough": 0.6, "spec": 0.25}, "cabinet": {"color": "e9dfcd"}, "wood": {"color": "f6efe2"}, "lip": {"color": "ffffff", "rough": 0.4}, "drain": {"color": "1c4a57"}},
 	},
+	# the xylophone: seven coloured bars on pale wood, the rest in lavender and plum
+	"xylo": {
+		"word": "NOTE",
+		"palette": {"cream": "cdc6e4", "paper": "fffaf2", "green": "4a3b78", "green_dark": "f0dcb8", "red": "d9776c", "amber": "e8cb72", "navy": "3a2f5e", "sand": "a79cc9"},
+		"label": "4a3b78", "lane_letters": "4a3b78", "sign": "4a3b78",
+		"target": "6a56a3", "caps": ["6a56a3", "fffaf2"], "rings": ["fffaf2", "6a56a3", "fffaf2"],
+		"floor": {"rough": 0.7, "spec": 0.2}, "tops": {"rough": 0.55, "spec": 0.25},
+		"mats": {"wall": {"color": "e9cf9f", "rough": 0.6, "spec": 0.25}, "cabinet": {"color": "e6ca98"}, "wood": {"color": "e9cf9f"}, "lip": {"color": "fffaf2", "rough": 0.5}, "drain": {"color": "3a2f5e"}},
+	},
 }
 
 ## Parts drawn the same on every board that has a look.

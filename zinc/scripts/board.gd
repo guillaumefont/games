@@ -196,8 +196,8 @@ static func build(t: Table, spec: Dictionary) -> void:
 		var count := int(bank.count)
 		var w: float = bank.w
 		var ids := range(id, id + count)
-		t.drop_groups.append({"ids": ids, "line": bank.get("line", false) or bank.get("gate", false)})
-		if bank.get("line", false):
+		t.drop_groups.append({"ids": ids, "line": bank.get("line", false) or bank.get("gate", false), "row": bank.get("row", false)})
+		if bank.get("line", false) or bank.get("row", false):
 			# one behind another down a lane, the first in front
 			for k in count:
 				var m := c - n * float(bank.gap) * k

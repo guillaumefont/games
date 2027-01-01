@@ -573,6 +573,9 @@ func _init(seed_value: int = 1, board: Dictionary = {}) -> void:
 		orders[3] = {"name": "L'ADDITION", "hint": "SHOOT THE ORBITS", "what": "orbit", "goal": 4, "award": 125000}
 		if not table.spec.get("sensors", []).any(func(q): return q.kind == "orbit"):   # no lane up a side wall on this board
 			orders[3] = {"name": "L'ADDITION", "hint": "SHOOT THE HOLE", "what": "scoop", "goal": 3, "award": 125000}
+		if table.ramps.is_empty():   # no ramps (LE XYLOPHONE): the lane up the side does their work, here and for the jackpot
+			orders[2] = {"name": "UN CREME", "hint": "SHOOT THE LANE", "what": "orbit", "goal": 3, "award": 150000}
+			orders[3] = {"name": "L'ADDITION", "hint": "SHOOT THE HOLE", "what": "scoop", "goal": 3, "award": 125000}
 		if table.spec.get("banks", []).is_empty():
 			orders[1] = {"name": "UN CROISSANT", "hint": "HIT THE TARGETS", "what": "standup", "goal": 4, "award": 100000}
 	if not table.has_upper:
@@ -875,6 +878,7 @@ func step(input: Dictionary = {}) -> void:
 	kick_flash = maxf(0.0, kick_flash - dt)
 	kick_flash_r = maxf(0.0, kick_flash_r - dt)
 	_line_rules()
+	_row_rules()
 	_rules(dt)
 
 
@@ -2399,6 +2403,24 @@ func _line_of(id: int) -> Dictionary:
 	return {}
 
 
+func _row_of(id: int) -> bool:
+	return table.drop_groups.any(func(g): return g.get("row", false) and id in g.ids)
+
+
+## Targets one behind another in a lane that ends at a wall (a bank's `row`, LE XYLOPHONE): all down, they
+## pay like any bank and come back up together once no ball is left among them.
+func _row_rules() -> void:
+	for g in table.drop_groups:
+		if not g.get("row", false) or not g.ids.all(func(i): return drops[i]):
+			continue
+		var mids := []
+		for s in table.segs:
+			if s.kind == "drop" and s.id in g.ids:
+				mids.append((s.a + s.b) * 0.5)
+		if not balls.any(func(b): return b.state == "play" and b.layer == 0 and b.p.distance_to(Geometry2D.get_closest_point_to_segment(b.p, mids[0], mids[-1])) < 4.0):
+			_raise_drops(g.ids)
+
+
 ## Targets one behind another down a lane, the scoop at its end (a bank's `line`): once the scoop
 ## has taken a ball they come back up, never over a ball and never during multiball.
 func _line_rules() -> void:
@@ -2787,7 +2809,10 @@ func _on(kind: String, id: int, value: float) -> void:
 			_count("orbit")
 			_order_progress("orbit", 1)
 			_flow_lock()
-			_combo()
+			if multiball and table.ramps.is_empty():
+				_jackpot()
+			else:
+				_combo()
 		"disc":
 			add_score(SCORES.disc)
 			_count("disc")
@@ -2828,7 +2853,8 @@ func _on(kind: String, id: int, value: float) -> void:
 			elif _bank_of(id).all(func(i): return drops[i]):
 				add_score(SCORES.bank)
 				_count("bank")
-				_raise_drops(_bank_of(id))
+				if not _row_of(id):           # a row comes back up when the ball has left its lane (_row_rules)
+					_raise_drops(_bank_of(id))
 				if not multiball and not lock_lit and table.has_scoop and table.lock_slots.is_empty():
 					lock_lit = true
 					say("CROISSANTS", "LOCK IS LIT", 2.0)
@@ -2850,12 +2876,7 @@ func _on(kind: String, id: int, value: float) -> void:
 			_crate_progress("ramp")
 			_flow_lock()
 			if multiball:
-				add_score(jackpot)
-				say("JACKPOT", _fmt(jackpot), 2.5)
-				jackpots += 1
-				_count("jackpot")
-				jackpot += 50000
-				_event("jackpot", 0)
+				_jackpot()
 			else:
 				_combo()
 				# the steel bar top up the middle is the harder climb: it pays double
@@ -2990,7 +3011,7 @@ func _lock_ball(b: Ball) -> void:
 				if o != b and o.state == "locked" and o.hold < 0.0:
 					o.lz += 2.0 * Table.BALL_R
 		locks += 1
-		say("BALL %d STORED" % locks, "LA CHEMINÉE" if table.spec.lock.get("chimney", false) else ("LE CORNET" if table.spec.lock.get("cone", false) else ("LE NID" if table.spec.lock.get("nest", false) else ("LE COQUILLAGE" if table.spec.lock.get("shell", false) else "LA CAFETIÈRE"))), 2.0)
+		say("BALL %d STORED" % locks, "LA CHEMINÉE" if table.spec.lock.get("chimney", false) else ("LE CORNET" if table.spec.lock.get("cone", false) else ("LE NID" if table.spec.lock.get("nest", false) else ("LE COQUILLAGE" if table.spec.lock.get("shell", false) else ("LA MAILLOCHE" if table.spec.lock.get("bars", false) else "LA CAFETIÈRE")))), 2.0)
 		_event("lock", locks)
 		_add_ball_in_lane(0.8)
 		return
@@ -3068,12 +3089,21 @@ func _restock_lock() -> void:
 		balls.append(o)
 
 
+func _jackpot() -> void:
+	add_score(jackpot)
+	say("JACKPOT", _fmt(jackpot), 2.5)
+	jackpots += 1
+	_count("jackpot")
+	jackpot += 50000
+	_event("jackpot", 0)
+
+
 func _start_multiball(serve: bool = true) -> void:
 	multiball = true
 	jackpot = SCORES.jackpot
 	ball_save = MB_BALL_SAVE
 	ball_save_armed = true
-	say("HAPPY HOUR", "JACKPOT ON THE RAMP", 3.0)
+	say("HAPPY HOUR", "JACKPOT ON THE LANE" if table.ramps.is_empty() else "JACKPOT ON THE RAMP", 3.0)
 	_event("multiball", 0)
 	if serve:
 		_add_ball_in_lane(0.6)
