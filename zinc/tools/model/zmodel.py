@@ -1039,6 +1039,8 @@ def _ramp(b, rid, r, i):
         # Guillaume, 2026-12-13: balls out of ramp 3's left end must still drop onto the U flipper
         # to be fed back in: a lower share keeps them from rushing past it
         spec["exit_keep"] = float(r["exit_keep"])
+    if "mouth_back" in r:
+        spec["mouth_back"] = float(r["mouth_back"])   # how far its entrance walls reach down before the sensor line
     if "inner_half" in r:
         spec["inner_half"] = float(r["inner_half"])   # this ramp's own inside half-width
     if "top_half" in r:
@@ -1591,6 +1593,9 @@ def _lock(b, lk):
     # `nest: true` (LA POULE): the stored balls are eggs lying side by side in a hen's nest (Stage._hen)
     if lk.get("nest"):
         b.spec["lock"]["nest"] = True
+    # `shell: true` (LE LAGON): the stored balls are pearls side by side in an open shell (Stage._shell)
+    if lk.get("shell"):
+        b.spec["lock"]["shell"] = True
     # `vertical: true` (Guillaume, 2026-12-16): one upright glass tube at the slots' centre, filled
     # from below (each stored ball is pushed up into the tube's foot and lifts the ones above)
     if lk.get("vertical"):

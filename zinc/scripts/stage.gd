@@ -1076,6 +1076,9 @@ func _lock_tube() -> void:
 	if sim.table.spec.get("lock", {}).get("cone", false):
 		_cone()
 		return
+	if sim.table.spec.get("lock", {}).get("shell", false):
+		_shell()
+		return
 	if sim.table.spec.get("lock", {}).get("nest", false):
 		_hen()
 		return
@@ -1242,6 +1245,90 @@ func _hen_step(delta: float) -> void:
 	var u := clampf(_hen_t / 0.7, 0.0, 1.0)
 	_hen_node.position = _hen_at + Vector3(0, absf(sin(u * TAU)) * 1.3 * (1.0 - u), 0)
 	_hen_node.rotation.y = 0.55 + sin(u * TAU) * 0.25 * (1.0 - u) + sin(_time * 0.9) * 0.05
+
+
+var _shell_lid: Node3D
+var _shell_t := 9.0
+var _shell_locks := 0
+var _pearl_mat: StandardMaterial3D
+
+
+## One valve of a scallop: a fan of ribs from its hinge (the origin) along +z, hollow side up (the lid: the same, hollow side down).
+func _valve(size: float, depth: float, thick: float, lid: bool = false) -> ArrayMesh:
+	const RIBS := 9
+	const A := 54
+	const U := 12
+	const WIDE := 1.25            # half the fan's angle
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_smooth_group(0)
+	for face in 2:
+		for i in U + 1:
+			for k in A + 1:
+				var u := i / float(U)
+				var t := (k / float(A) * 2.0 - 1.0)
+				var rib := cos(t * RIBS * PI)
+				var r := size * u * (1.0 - 0.16 * t * t) * (1.0 + 0.035 * u * rib)
+				var bowl := depth * (pow(u, 2.2) + 0.45 * t * t * u) - depth * 0.95 * sin(PI * minf(u * 0.9, 1.0)) * 0.55
+				var y := bowl + 0.13 * u * rib - (thick if face == 1 else 0.0) * (1.0 - 0.75 * pow(u, 6.0))
+				st.add_vertex(Vector3(r * sin(t * WIDE) * (-1.0 if lid else 1.0), -y if lid else y, r * cos(t * WIDE)))
+		for i in U:
+			for k in A:
+				var q := face * (U + 1) * (A + 1) + i * (A + 1) + k
+				var w := A + 1
+				for v in ([q, q + w, q + 1, q + 1, q + w, q + w + 1] if face == 0 else [q, q + 1, q + w, q + 1, q + w + 1, q + w]):
+					st.add_index(v)
+	for k in A:                   # the rim between the two faces
+		var a := U * (A + 1) + k
+		var b := a + (U + 1) * (A + 1)
+		for v in [a, b, a + 1, a + 1, b, b + 1]:
+			st.add_index(v)
+	st.generate_normals()
+	return st.commit()
+
+
+## LE LAGON's shell (spec.lock.shell): an open scallop on the island, its hinge at the back. A stored
+## ball is a pearl in it (_process); the lid claps when one comes in or they all leave.
+func _shell() -> void:
+	var sl: Array[Vector2] = sim.table.lock_slots
+	var c := (sl[0] + sl[1]) * 0.5
+	var out := StandardMaterial3D.new()
+	out.albedo_color = Color("f29a83")
+	out.roughness = 0.5
+	out.metallic_specular = 0.35
+	out.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var n := Node3D.new()
+	add_child(n)
+	n.position = v3(c + Vector2(0, 2.5), sim.table.lock_z)
+	add_mesh(_valve(5.3, 1.3, 0.3), out, Vector3.ZERO, n)
+	_shell_lid = Node3D.new()
+	n.add_child(_shell_lid)
+	_shell_lid.position = Vector3(0, 0.0, 0.15)
+	var inside := out.duplicate()
+	inside.albedo_color = Color("fbd9cb")
+	add_mesh(_valve(5.3, 1.3, 0.3, true), inside, Vector3.ZERO, _shell_lid)
+	var knob := cyl(0.55, 0.55, 2.6, Vector3.ZERO, out, 16, n)
+	knob.rotation.z = PI / 2
+	_shell_lid.rotation.x = -SHELL_OPEN
+	_pearl_mat = StandardMaterial3D.new()
+	_pearl_mat.albedo_color = Color("f6e6ea")
+	_pearl_mat.roughness = 0.16
+	_pearl_mat.metallic = 0.25
+	_pearl_mat.metallic_specular = 0.8
+	_pearl_mat.rim_enabled = true
+	_pearl_mat.rim = 0.35
+
+
+const SHELL_OPEN := 1.75          # how far back the lid stands, from lying shut
+
+
+func _shell_step(delta: float) -> void:
+	if sim.locks != _shell_locks:
+		_shell_locks = sim.locks
+		_shell_t = 0.0
+	_shell_t += delta
+	var u := clampf(_shell_t / 0.8, 0.0, 1.0)
+	_shell_lid.rotation.x = -SHELL_OPEN + 0.5 * sin(u * PI) * (1.0 - u * 0.4) + 0.02 * sin(_time * 1.3)
 
 
 const SCOOPS := ["e58aa0", "a9c78a", "f6e3b0"]      # strawberry, pistachio, vanilla
@@ -3809,6 +3896,8 @@ func _process(delta: float) -> void:
 		_smoke_step(delta)
 	if _hen_node != null:
 		_hen_step(delta)
+	if _shell_lid != null:
+		_shell_step(delta)
 	# balls
 	var seen := {}
 	for b in sim.balls:
@@ -3830,6 +3919,8 @@ func _process(delta: float) -> void:
 				n.basis = Basis(Vector3.UP, 0.5 + 0.9 * (b.id % 3)) * Basis(Vector3.RIGHT, 1.15) * Basis.from_scale(Vector3(0.84, 1.1, 0.84) * smoothstep(0.0, 0.35, _egg_age[b.id] + 0.02))
 			elif n.scale != Vector3.ONE:
 				n.basis = Basis()
+		if _pearl_mat != null:             # LE LAGON: a ball in the shell is a pearl
+			n.material_override = _pearl_mat if b.state == "locked" and b.hold < 0.0 else _ball_mat
 		if not _scoop_mats.is_empty():     # LE GLACIER: a ball on the cone is a scoop of ice cream
 			var on: bool = b.in_tube and b.state == "locked"
 			n.material_override = _scoop_mats[b.id % _scoop_mats.size()] if on else _ball_mat
