@@ -37,6 +37,9 @@ var zip_at := 0.0
 var zipper: Node3D                 # the slider of the zip on the floor (spec.zip)
 var spider: Node3D                 # it hangs over its web, higher than a ball (spec.web)
 var spider_p := Vector2.ZERO
+var monkey: Node3D                 # on its vine (spec.vine)
+var vine: Node3D
+var banana_nodes := [[], []]
 var plate_nodes: Array[Node3D] = []   # the plates going round (spec.belt)
 var plate_up: Array[float] = []
 var cat_paw: Node3D                # the cat on the counter waves it when a plate is taken
@@ -234,6 +237,7 @@ func setup(s: Sim) -> void:
 	_zipper()
 	_belt()
 	_spider()
+	_monkey()
 	_mill()
 
 
@@ -500,6 +504,10 @@ func moving_parts() -> Array:
 	out.append_array(plate_nodes)
 	if spider != null:
 		out.append(spider)
+	if monkey != null:
+		out.append(monkey)
+		out.append(vine)
+		out.append_array(banana_nodes[0] + banana_nodes[1])
 	if cat_paw != null:
 		out.append(cat_paw)
 	if mill != null:
@@ -1320,6 +1328,69 @@ func _moles() -> void:
 			ball.call(Vector3(0.62 * x, 3.1, 0.95), Vector3(0.2, 0.24, 0.2), black)
 			ball.call(Vector3(1.25 * x, 0.75, 1.35), Vector3(0.55, 0.3, 0.5), pink)   # a paw
 			prism(PackedVector2Array([Vector2(0.2 * x - 0.16, -1.9), Vector2(0.2 * x + 0.16, -1.9), Vector2(0.2 * x + 0.16, -1.7), Vector2(0.2 * x - 0.16, -1.7)]), 1.25, 1.75, tooth, n)
+
+
+## The monkey (spec.vine): a branch above the balls, the vine, the monkey with both hands on it, and a bunch of
+## bananas just out of its reach on each side.
+func _monkey() -> void:
+	if not sim.vine:
+		return
+	var at := sim.vine_at
+	var bark := own_mat(Color("7a5236"))
+	var leaf := own_mat(Color("2f7d4f"))
+	leaf.roughness = 0.6
+	var fur := own_mat(Color("7b4a2d"))
+	var skin := own_mat(Color("f4cda0"))
+	var black := own_mat(Color("20140d"))
+	black.roughness = 0.2
+	var yellow := own_mat(Color("ffd33d"))
+	yellow.roughness = 0.45
+	var ball := func(pos: Vector3, size: Vector3, m: Material, parent: Node3D) -> void:
+		var sp := SphereMesh.new()
+		sp.radius = 1.0
+		sp.height = 2.0
+		sp.radial_segments = 24
+		sp.rings = 12
+		add_mesh(sp, m, pos, parent).scale = size
+	prism(PackedVector2Array([at + Vector2(-5.6, 2.3), at + Vector2(-5.4, 1.5), at + Vector2(0.2, -0.5), at + Vector2(1.6, -0.5), at + Vector2(1.5, 0.3), at + Vector2(0.3, 0.55)]), 3.2, 3.6, bark)
+	for k in [[Vector2(-5.2, 1.9), 2.9, 1.5], [Vector2(-5.0, 2.0), 1.7, 1.3], [Vector2(-5.3, 1.8), 4.1, 1.2], [Vector2(-2.6, 1.1), 1.3, 1.1], [Vector2(1.3, 0.0), 0.5, 1.1], [Vector2(1.3, -0.2), -0.7, 1.1]]:
+		var tip: Vector2 = Vector2.from_angle(k[1]) * k[2] * 1.7
+		var wide: Vector2 = tip.orthogonal() * 0.28
+		prism(PackedVector2Array([at + k[0], at + k[0] + tip * 0.45 - wide, at + k[0] + tip, at + k[0] + tip * 0.45 + wide]), 3.55, 3.7, leaf)
+	vine = Node3D.new()
+	vine.position = v3(at)
+	add_child(vine)
+	prism(PackedVector2Array([Vector2(0, -0.13), Vector2(1, -0.13), Vector2(1, 0.13), Vector2(0, 0.13)]), 3.0, 3.2, leaf, vine)
+	monkey = Node3D.new()
+	add_child(monkey)
+	# it hangs along the table: hands towards the branch (-z), feet towards the player
+	ball.call(Vector3(0, 1.2, 0.75), Vector3(0.85, 0.85, 1.0), fur, monkey)
+	ball.call(Vector3(0, 1.6, 0.8), Vector3(0.55, 0.6, 0.72), skin, monkey)
+	ball.call(Vector3(0, 1.9, -0.5), Vector3(1.05, 0.95, 0.95), fur, monkey)
+	ball.call(Vector3(0, 2.35, -0.25), Vector3(0.78, 0.6, 0.62), skin, monkey)
+	for x in [-1.0, 1.0]:
+		ball.call(Vector3(1.02 * x, 2.2, -0.5), Vector3(0.4, 0.3, 0.42), skin, monkey)
+		ball.call(Vector3(0.28 * x, 2.88, -0.42), Vector3(0.12, 0.1, 0.15), black, monkey)
+		prism(PackedVector2Array([Vector2(0.95 * x, -0.55), Vector2(1.35 * x, -0.3), Vector2(1.5 * x, 0.7), Vector2(0.18 * x, 2.1), Vector2(-0.05 * x, 1.75), Vector2(1.0 * x, 0.65)]), 1.5, 2.0, fur, monkey)   # an arm, out past the ear and up to the vine
+		ball.call(Vector3(0.75 * x, 0.9, 1.65), Vector3(0.3, 0.3, 0.55), fur, monkey)
+		ball.call(Vector3(0.85 * x, 0.9, 2.1), Vector3(0.28, 0.25, 0.26), skin, monkey)
+	ball.call(Vector3(0.0, 3.0, -1.95), Vector3(0.42, 0.3, 0.3), skin, monkey)                  # both hands on the vine
+	prism(PackedVector2Array([Vector2(-0.4, 0.0), Vector2(0.0, -0.16), Vector2(0.4, 0.0), Vector2(0.3, 0.06), Vector2(0.0, -0.07), Vector2(-0.3, 0.06)]), 2.86, 2.95, black, monkey)
+	for side in 2:
+		var out := Vector2(0, -1).rotated(deg_to_rad(Sim.VINE_MAX) * (1.0 if side == 1 else -1.0))
+		for i in Sim.BUNCH:
+			var b := Node3D.new()
+			b.position = v3(at + out * (sim.vine_len + 0.6) + out.orthogonal() * (i - 1) * 0.75, 3.0)
+			b.rotation.y = out.angle() + (i - 1) * 0.3
+			add_child(b)
+			banana_nodes[side].append(b)
+			var skin_of := PackedVector2Array()
+			for k in 9:
+				skin_of.append(Vector2(-1.1 + 2.2 * k / 8.0, 0.55 - 0.75 * sin(PI * k / 8.0)))
+			for k in range(7, 0, -1):
+				skin_of.append(Vector2(-1.1 + 2.2 * k / 8.0, 0.62 - 0.22 * sin(PI * k / 8.0)))
+			prism(skin_of, 0.0, 0.4, yellow, b)
+			ball.call(Vector3(-1.08, 0.2, -0.57), Vector3(0.14, 0.18, 0.14), bark, b)
 
 
 ## The web (spec.web): its threads are painted, the spider hangs over it. Eight legs, two big eyes, one sock.
@@ -2627,6 +2698,15 @@ func _process(delta: float) -> void:
 		plate_nodes[i].visible = left > 0.0
 		plate_nodes[i].position = v3(sim.belt_point(sim.belt_s + i * sim.belt_len / sim.plates.size(), 1.2), 2.42 + (0.0 if on else 5.0 * (1.0 - left)))
 		plate_nodes[i].scale = Vector3.ONE * maxf(left, 0.01)
+	if monkey != null:
+		var hang := sim.monkey_p - sim.vine_at
+		monkey.position = v3(sim.monkey_p)
+		monkey.rotation.y = Vector2(0, -1).angle_to(hang)
+		vine.rotation.y = hang.angle()
+		vine.scale.x = maxf(1.0, hang.length() - 1.5)
+		for side in 2:
+			for i in Sim.BUNCH:
+				banana_nodes[side][i].visible = i < sim.bananas[side]
 	if spider != null:
 		# at home in the middle of the web; to a ball that sticks, down to it, and back
 		var home := sim.web_c + Vector2(0, 0.6)

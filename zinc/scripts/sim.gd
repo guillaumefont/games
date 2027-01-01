@@ -66,7 +66,7 @@ const SCORES := {
 	"bumper": 1000, "sling": 110, "lane": 500, "lane_lit": 5000, "spin": 100, "standup": 1500,
 	"drop": 2500, "bank": 25000, "ramp": 10000, "orbit": 5000, "inlane": 500, "outlane": 5000,
 	"scoop": 5000, "skill": 50000, "jackpot": 100000, "burst": 100000, "blast": 50000, "cellar": 150000, "stage": 75000, "loop": 15000, "disc": 1000, "cuplane": 5000, "tournee": 500000,
-	"deck": 20000, "bottle": 3000, "pin": 1000, "strike": 50000, "sail": 500, "gale": 50000, "duck": 5000, "ducks": 50000, "plate": 3000, "meal": 50000, "web": 5000, "webs": 50000, "mole": 5000, "moles": 50000, "hole": 3000, "holes": 50000, "captive": 1000, "bell": 50000, "champagne": 50000, "deckloop": 25000, "door": 250000,
+	"deck": 20000, "bottle": 3000, "pin": 1000, "strike": 50000, "sail": 500, "gale": 50000, "duck": 5000, "ducks": 50000, "plate": 3000, "meal": 50000, "web": 5000, "webs": 50000, "monkey": 1000, "banana": 5000, "feast": 50000, "mole": 5000, "moles": 50000, "hole": 3000, "holes": 50000, "captive": 1000, "bell": 50000, "champagne": 50000, "deckloop": 25000, "door": 250000,
 }
 ## La caisse bursts every few visits in a ball and opens the secret door for a while.
 const CAISSE_BURST_EVERY := 3
@@ -227,6 +227,13 @@ var web_p := Vector2.ZERO      # where
 var web_t := 0.0               # since when
 var web_free := {}             # ball id -> seconds it can't be caught again
 var web_n := 0                 # catches towards the next bonus
+var vine := false              # a monkey swinging on a vine (spec.vine)
+var vine_at := Vector2.ZERO
+var vine_len := 10.0
+var monkey_p := Vector2.ZERO
+var monkey_v := Vector2.ZERO
+var bananas := [BUNCH, BUNCH]  # left on each side
+var _monkey_back := true       # it has come back through the middle since its last banana
 var moles: Array[Vector2] = []  # targets that take turns to come up (spec.moles)
 var mole := -1                 # the one that is up, or -1 between two
 var mole_t := 1.5              # seconds until it goes down, or until the next comes up
@@ -267,6 +274,11 @@ const WEB_CATCH := 70.0        # a ball slower than this sticks
 const WEB_HOLD := 1.3          # seconds until the spider has reached it and throws it
 const WEB_THROW := 230.0
 const WEBS := 6                # so many catches pay the bonus
+const MONKEY_R := 1.9
+const MONKEY_M := 1.6          # a ball is 1
+const VINE_MAX := 62.0         # degrees to each side
+const BANANA_AT := 50.0        # from here on it can reach a banana
+const BUNCH := 3
 const MOLE_R := 1.9
 const MOLE_UP := Vector2(3.0, 5.0)    # seconds a mole stays up
 const MOLE_GAP := Vector2(0.5, 1.2)   # and until the next
@@ -325,6 +337,11 @@ func _init(seed_value: int = 1, board: Dictionary = {}) -> void:
 	pin_flash.fill(0.0)
 	holes.resize(table.spec.get("holes", []).size())
 	holes.fill(false)
+	vine = table.spec.has("vine")
+	if vine:
+		vine_at = Board.v2(table.spec.vine.at)
+		vine_len = float(table.spec.vine.length)
+		monkey_p = vine_at - Vector2(0, vine_len)
 	web = table.spec.has("web")
 	if web:
 		web_c = Board.v2(table.spec.web.c)
@@ -627,6 +644,8 @@ func step(input: Dictionary = {}) -> void:
 			_mill(h)
 		if zip_time > 0.0:
 			_zip(dt / SUB)
+		if vine:
+			_vine(h)
 		if web:
 			_web(h, dt / SUB)
 		if belt:
@@ -1075,6 +1094,54 @@ func _zip(h: float) -> void:
 	zip_shut = move_toward(zip_shut, 1.0 if zip_t > 0.0 else 0.0, h / ZIP_MOVE)
 	for i in 2:
 		flippers[i].pivot = _zip_home[i] + Vector2(ZIP_SHIFT * zip_shut * (1.0 if i == 0 else -1.0), 0.0)
+
+
+## The monkey on its vine (spec.vine): it hangs, swings and is knocked about like a ball on a string that gives a
+## little. Far enough out it takes a banana, one a swing; when both bunches are gone there are new ones.
+func _vine(h: float) -> void:
+	monkey_v.y -= G * h
+	monkey_v *= exp(-0.9 * h)
+	monkey_p += monkey_v * h
+	var d := monkey_p - vine_at
+	var dist := maxf(d.length(), 0.01)
+	var n := d / dist
+	var l := clampf(dist, vine_len * 0.8, vine_len)
+	if l != dist:
+		var out := monkey_v.dot(n)
+		if (dist > vine_len and out > 0.0) or (dist < l and out < 0.0):
+			monkey_v -= out * n
+	var ang := Vector2(0, -1).angle_to(n)
+	var top := deg_to_rad(VINE_MAX)
+	if absf(ang) > top:
+		n = Vector2(0, -1).rotated(signf(ang) * top)
+		var way := Vector2(-n.y, n.x) * signf(ang)
+		monkey_v -= 1.3 * maxf(0.0, monkey_v.dot(way)) * way
+	monkey_p = vine_at + n * l
+	if absf(ang) < deg_to_rad(12.0):
+		_monkey_back = true
+	elif absf(ang) > deg_to_rad(BANANA_AT) and _monkey_back:
+		_monkey_back = false
+		var side := 1 if ang > 0.0 else 0
+		if bananas[side] > 0:
+			bananas[side] -= 1
+			_event("banana", side)
+	for b in balls:
+		if b.state != "play" or b.layer != 0:
+			continue
+		var e := b.p - monkey_p
+		var gap := e.length()
+		if gap >= Table.BALL_R + MONKEY_R or gap < 1e-6:
+			continue
+		var m := e / gap
+		b.p = monkey_p + m * (Table.BALL_R + MONKEY_R)
+		var vn := (b.v - monkey_v).dot(m)
+		if vn >= 0.0:
+			continue
+		var j := -1.45 * vn / (1.0 + 1.0 / MONKEY_M)
+		b.v += j * m
+		monkey_v -= j / MONKEY_M * m
+		if -vn > 60.0 and _ready("monkey", 0.25):
+			_event("monkey", 0)
 
 
 ## The web (spec.web): every ball that crosses it slows down, a slow one sticks. The spider runs to it and
@@ -1865,6 +1932,18 @@ func _on(kind: String, id: int, value: float) -> void:
 				_count("meal")
 				say("BON APPÉTIT", _fmt(SCORES.meal), 2.0)
 				_event("meal", 0)
+		"monkey":
+			add_score(SCORES.monkey)
+			_count("monkey")
+		"banana":
+			add_score(SCORES.banana)
+			_count("banana")
+			if bananas[0] + bananas[1] == 0:
+				bananas = [BUNCH, BUNCH]
+				add_score(SCORES.feast)
+				_count("feast")
+				say("QUEL RÉGIME !", _fmt(SCORES.feast), 2.0)
+				_event("feast", 0)
 		"web":
 			add_score(SCORES.web)
 			_count("web")
