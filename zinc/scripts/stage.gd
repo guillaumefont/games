@@ -1017,6 +1017,9 @@ func _lock_tube() -> void:
 	if sim.table.spec.get("lock", {}).get("chimney", false):
 		_loco()
 		return
+	if sim.table.spec.get("lock", {}).get("cone", false):
+		_cone()
+		return
 	if sim.table.lock_vertical:
 		_lock_tube_upright()
 		return
@@ -1100,6 +1103,54 @@ func _lock_tube_upright() -> void:
 		ring.inner_radius = r - 0.02
 		ring.outer_radius = r + 0.12
 		add_mesh(ring, chrome, Vector3(0, 0.95 + (q + 1) * Table.BALL_R * 2.0, 0), foot)
+
+
+const SCOOPS := ["e58aa0", "a9c78a", "f6e3b0"]      # strawberry, pistachio, vanilla
+var _scoop_mats: Array[StandardMaterial3D] = []
+
+
+## LE GLACIER's ice-cream cone (spec.lock.cone): it lies back on the block behind the hole, its tip
+## toward the player. A stored ball comes up through it and sits on top as a scoop of ice cream
+## (_process gives it its colour and size); it is a steel ball again when it leaves.
+func _cone() -> void:
+	var t := deg_to_rad(sim.table.lock_tilt)
+	var ln := sim.table.lock_lean
+	var axis := Vector3(ln.x * sin(t), cos(t), -ln.y * sin(t)).normalized()
+	var n := Node3D.new()
+	add_child(n)
+	n.position = v3(sim._lock_centre(), sim.table.lock_z + Table.BALL_R)    # the first scoop's centre
+	n.basis = Basis(Quaternion(Vector3.UP, axis))
+	var wafer := mat(Color("d99a55"), 0.7)
+	var deep := mat(Color("b97a3c"), 0.7)
+	var l := 6.6
+	var r := 1.75
+	cyl(r, 0.25, l, Vector3(0, -l, 0), wafer, 28, n)
+	cyl(r + 0.28, r + 0.18, 1.0, Vector3(0, -0.9, 0), wafer, 28, n)
+	for q in [-0.95, 0.05]:
+		var ring := TorusMesh.new()
+		ring.inner_radius = r + 0.08
+		ring.outer_radius = r + 0.4
+		add_mesh(ring, deep, Vector3(0, q, 0), n)
+	# the waffle: thin ridges winding down both ways
+	for k in 8:
+		for way in [-1.0, 1.0]:
+			var line := []
+			for i in 9:
+				var u := i / 8.0
+				var a: float = TAU * k / 8.0 + way * u * 1.5
+				var rr := lerpf(r, 0.3, u) + 0.02
+				line.append(n.transform * Vector3(cos(a) * rr, -1.0 - u * (l - 1.4), sin(a) * rr))
+			tube(line, 0.07, deep, 4)
+	# the stand: a chocolate foot and a ring that holds the cone
+	var mid := n.transform * Vector3(0, -l * 0.55, 0)
+	cyl(0.45, 0.6, maxf(mid.y - 2.9, 0.1), Vector3(mid.x, 2.9, mid.z), mat(WOOD), 16)
+	cyl(1.9, 2.1, 0.45, Vector3(mid.x, 2.85, mid.z), mat(LIP), 28)
+	for c in SCOOPS:
+		var m := StandardMaterial3D.new()
+		m.albedo_color = Color(c)
+		m.roughness = 0.75
+		m.metallic_specular = 0.2
+		_scoop_mats.append(m)
 
 
 var _puffs: Array[MeshInstance3D] = []
@@ -3624,6 +3675,10 @@ func _process(delta: float) -> void:
 		var pos := v3(b.p, Table.BALL_R + b.z)
 		var moved := pos - n.position
 		n.position = pos
+		if not _scoop_mats.is_empty():     # LE GLACIER: a ball on the cone is a scoop of ice cream
+			var on: bool = b.in_tube and b.state == "locked"
+			n.material_override = _scoop_mats[b.id % _scoop_mats.size()] if on else _ball_mat
+			n.scale = Vector3.ONE * (1.28 if on else 1.0)
 		var sh: MeshInstance3D = _shadows.get(b.id)
 		if sh == null:
 			sh = add_mesh(_shadow_mesh, _shadow_mat, Vector3.ZERO)
