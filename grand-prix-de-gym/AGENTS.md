@@ -111,7 +111,8 @@ Per apparatus (`scripts/vault.gd`, `bars.gd`, `floor_event.gd`, `beam.gd`, all `
   (`Juice.is_beautiful`: the hardest of the routine and the last; in the vault only the last figure): slow
   motion at the top (`speed()`, only if `GymEvent.can_slow()`: on the floor, the last move only, the
   rest follows the music), camera closer, ribbons behind her feet. Clean moves in a row: "3 de suite !".
-  Landings: chalk, a small shake, applause; no fault at all: confetti and "Sans faute !". A fall: "oh".
+  Landings: chalk, a small shake, applause; no fault at all: confetti and "Sans faute !". A fall: "oh". Free training has
+  no cards: stars on every figure in the air, slow motion on the dismounts and the doubles.
   An apparatus says how far she is through a figure in the air with `air_k()`. The crowd moves in a
   shader (`Arena.CROWD_SHADER`). Hall sounds are synthesised once, into their own players, apart from
   the music's stream and clock. Tested in `tests/juice_test.gd`.
