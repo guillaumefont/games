@@ -64,6 +64,7 @@ extends RefCounted
 ##   shooter_top: y where the shooter lane's separator stops (a launch ramp takes the ball up; no lane gate)
 ##   pins:     [[x, y]...]       bowling pins standing on the floor: a hit lights one, all of them lit are a strike
 ##   small_loop: [[a, b], [a, b]]  a horseshoe lane's two ends: up through one and down through the other is a "loop"
+##   captive:  {a: [x, y], b: [x, y], pull}  a ball kept in a lane: it rests at a, a hit drives it up towards the bell at b
 ##   disc:     {c: [x, y], r, spin}  a record turning flush in the floor: it turns the path of a ball rolling
 ##             over it (spin: rad/s, positive anticlockwise); every standup hit reverses it
 ##   blocks:   [{name, pts: [[x, y]...], style}]  solid islands filling dead space (a closed outline;

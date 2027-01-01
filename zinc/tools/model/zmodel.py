@@ -441,6 +441,8 @@ def compile_board(desc, lenient=False):
     part("pops", _pops, desc.get("pops", []))
     if "pins" in desc:
         part("pins", _pins, desc["pins"])
+    if "captive" in desc:
+        part("captive", _captive, desc["captive"])
     if "lanes" in desc:
         part("lanes", _top_lanes, desc["lanes"])
     for name, rl in desc.get("rails", {}).items():
@@ -1134,6 +1136,15 @@ def _pins(b, pins):
     b.spec["pins"] = [list(cell(p)) for p in pins]
     for i, p in enumerate(pins):
         b.solid("pin", f"pin {i + 1}", [cell(p)], PIN_R)
+
+
+def _captive(b, c):
+    """LE COSTAUD (2027-01-01): a ball kept in a lane of its own. It rests at `at`, its front out of the lane's
+    mouth; a ball that hits it drives it up the lane towards `bell`, and it rolls back down. `pull`: how much
+    heavier than a ball in play it feels (its speed falls that much faster). The lane is part of a block."""
+    a, t = cell(c["at"]), cell(c["bell"])
+    b.must(t[1] - a[1] >= 8.0, "Captive ball", f"{t[1] - a[1]:.1f} cm of climb (needs >= 8, and up the table, so it comes back)")
+    b.spec["captive"] = {"a": list(a), "b": list(t), "pull": float(c.get("pull", 2.0))}
 
 
 def _pops(b, pops):

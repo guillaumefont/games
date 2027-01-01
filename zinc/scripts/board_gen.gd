@@ -660,6 +660,12 @@ static func _closed_off(t: Table, spec: Dictionary, p: Vector2) -> bool:
 			poly.append(Board.v2(q))
 		if Geometry2D.is_point_in_polygon(p, poly):
 			return true
+	if spec.has("captive"):
+		# the captive ball's lane: it closes the mouth, no ball in play gets behind it
+		var ca := Board.v2(spec.captive.a)
+		var cb := Board.v2(spec.captive.b)
+		if Geometry2D.get_closest_point_to_segment(p, ca, cb + (cb - ca).normalized() * 2.0).distance_to(p) < 2.4:
+			return true
 	var cv: Dictionary = spec.get("covers", {})
 	if not cv.is_empty():
 		var res: float = cv.res

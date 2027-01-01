@@ -30,6 +30,9 @@ var flipper_nodes: Array[Node3D] = []
 var bumper_mats: Array[StandardMaterial3D] = []
 var bumper_skirts: Array[Node3D] = []
 var pin_nodes: Array[Node3D] = []
+var cap_ball: MeshInstance3D       # the captive ball (spec.captive), the marks up its lane and the bell
+var cap_marks: Array = []          # [material, colour off, colour lit] of each
+var bell: Node3D
 var pin_mats: Array = []           # [body, bands] of each pin
 const PIN_WHITE := Color("fbf7ee")
 var sling_mats: Array[StandardMaterial3D] = []
@@ -212,6 +215,7 @@ func setup(s: Sim) -> void:
 	_shadow_mat.render_priority = -1
 	_baked_light()
 	_merge_fixed()
+	_captive_lane()
 
 
 # ---------------------------------------------------------------- building helpers
@@ -468,6 +472,8 @@ func moving_parts() -> Array:
 	out.append_array(flipper_nodes)
 	out.append_array(bumper_skirts)
 	out.append_array(pin_nodes)
+	if cap_ball != null:
+		out.append_array([cap_ball, bell])
 	out.append_array(drop_nodes)
 	out.append_array(standup_nodes)
 	out.append_array(bottle_nodes)
@@ -1175,6 +1181,37 @@ func _pins() -> void:
 			cyl(side[k + 1][1], side[k][1], side[k + 1][0] - side[k][0], Vector3(0, side[k][0], 0), body, 28, n)
 		cyl(0.5, 0.58, 0.2, Vector3(0, 2.66, 0), band, 28, n)
 		cyl(0.44, 0.47, 0.2, Vector3(0, 3.02, 0), band, 28, n)
+
+
+## The captive ball's lane (spec.captive): a red ball at its foot, marks up the floor that light to
+## the height of the last hit, and a brass bell over its end that swings when it is rung.
+func _captive_lane() -> void:
+	if not sim.cap:
+		return
+	var side := sim.cap_dir.orthogonal()
+	for k in Sim.CAP_MARKS:
+		var c := sim.cap_a + sim.cap_dir * sim.cap_len * (k + 1.0) / (Sim.CAP_MARKS + 1)
+		var half := side * (0.55 + 0.14 * k)
+		var up := sim.cap_dir * 0.3
+		var m := own_mat(GREEN)
+		m.emission_enabled = true
+		m.emission = AMBER
+		m.emission_energy_multiplier = 0.0
+		cap_marks.append([m, GREEN, WHITE])
+		prism(PackedVector2Array([c - half - up, c + half - up, c + half + up, c - half + up]), 0.02, 0.05, m)
+	var bm := own_mat(Color(look.get("captive", RED.to_html(false))))
+	bm.roughness = 0.2
+	cap_ball = add_mesh(_ball_mesh, bm, v3(sim.cap_a, 0.0) + Vector3(0, Table.BALL_R, 0))
+	bell = Node3D.new()
+	bell.position = v3(sim.cap_a + sim.cap_dir * (sim.cap_len + 0.9), 3.3)
+	add_child(bell)
+	var brass := own_mat(Color("d9a441"))
+	brass.metallic = 0.6
+	brass.roughness = 0.25
+	var prof := [[0.0, 2.0], [0.25, 1.9], [0.8, 1.55], [1.3, 0.95], [1.55, 0.3], [1.6, 0.05]]
+	for k in prof.size() - 1:
+		cyl(prof[k + 1][1], prof[k][1], prof[k + 1][0] - prof[k][0], Vector3(0, prof[k][0], 0), brass, 32, bell)
+	cyl(0.3, 0.3, 0.35, Vector3(0, 1.55, 0), bm, 20, bell)
 
 
 ## Pop bumpers as on a real table: a plastic skirt on the wood, a lit body, the steel ring
@@ -2292,6 +2329,14 @@ func _process(delta: float) -> void:
 		pin_nodes[i].rotation.z = 0.22 * f * sin(f * 14.0)
 		pin_mats[i][0].albedo_color = RED if sim.pins[i] else PIN_WHITE
 		pin_mats[i][1].albedo_color = PIN_WHITE if sim.pins[i] else RED
+	if cap_ball != null:
+		cap_ball.position = v3(sim.cap_a + sim.cap_dir * sim.cap_s, 0.0) + Vector3(0, Table.BALL_R, 0)
+		for k in cap_marks.size():
+			var on := sim.cap_show > 0.0 and k < sim.cap_mark
+			cap_marks[k][0].albedo_color = cap_marks[k][2 if on else 1]
+			cap_marks[k][0].emission_energy_multiplier = 0.9 if on else 0.0
+		var f := sim.bell_flash / 0.6
+		bell.rotation.z = 0.3 * f * sin(f * 30.0)
 	# bumpers flash, skirts dip
 	for i in mini(bumper_mats.size(), sim.bumper_flash.size()):
 		var f: float = sim.bumper_flash[i] / 0.15

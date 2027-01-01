@@ -66,7 +66,7 @@ const SCORES := {
 	"bumper": 1000, "sling": 110, "lane": 500, "lane_lit": 5000, "spin": 100, "standup": 1500,
 	"drop": 2500, "bank": 25000, "ramp": 10000, "orbit": 5000, "inlane": 500, "outlane": 5000,
 	"scoop": 5000, "skill": 50000, "jackpot": 100000, "burst": 100000, "blast": 50000, "cellar": 150000, "stage": 75000, "loop": 15000, "disc": 1000, "cuplane": 5000, "tournee": 500000,
-	"deck": 20000, "bottle": 3000, "pin": 1000, "strike": 50000, "champagne": 50000, "deckloop": 25000, "door": 250000,
+	"deck": 20000, "bottle": 3000, "pin": 1000, "strike": 50000, "captive": 1000, "bell": 50000, "champagne": 50000, "deckloop": 25000, "door": 250000,
 }
 ## La caisse bursts every few visits in a ball and opens the secret door for a while.
 const CAISSE_BURST_EVERY := 3
@@ -199,6 +199,18 @@ var wheel_a := 0.0             # board 3's switch wheel, its angle (it never sto
 var bumper_flash := [0.0, 0.0, 0.0]
 var pins: Array = []           # bowling pins hit so far (spec.pins), kept from ball to ball
 var pin_flash: Array = []
+var cap := false               # a captive ball (spec.captive): it rests at cap_a, its lane climbs to the bell at cap_b
+var cap_a := Vector2.ZERO
+var cap_dir := Vector2.UP
+var cap_len := 0.0
+var cap_pull := 2.0
+var cap_s := 0.0               # how far up its lane it is, and how fast it goes
+var cap_v := 0.0
+var cap_mark := 0              # the highest mark of the last hit, and how long it still shows
+var cap_show := 0.0
+var bell_flash := 0.0
+const CAP_MASS := 2.4          # it weighs more than a ball in play, so it climbs slowly and takes a hard hit
+const CAP_MARKS := 5           # the marks up the lane; the bell is above the last one
 var sling_flash := [0.0, 0.0]
 var kick_flash := 0.0           # the kickback plunger's stroke, for drawing
 var kick_flash_r := 0.0
@@ -237,6 +249,12 @@ func _init(seed_value: int = 1, board: Dictionary = {}) -> void:
 	pins.fill(false)
 	pin_flash.resize(pins.size())
 	pin_flash.fill(0.0)
+	cap = table.spec.has("captive")
+	if cap:
+		cap_a = Board.v2(table.spec.captive.a)
+		cap_len = cap_a.distance_to(Board.v2(table.spec.captive.b))
+		cap_dir = (Board.v2(table.spec.captive.b) - cap_a) / cap_len
+		cap_pull = float(table.spec.captive.pull)
 	kickback_r = has_kick_r
 	flippers = []
 	for right in [false, true]:
@@ -495,6 +513,8 @@ func step(input: Dictionary = {}) -> void:
 			if b.state == "play":
 				_move_ball(b, h)
 		_ball_ball()
+		if cap:
+			_captive(h)
 	for b in balls:
 		_special(b, dt)
 	for k in _cool.keys():
@@ -508,6 +528,8 @@ func step(input: Dictionary = {}) -> void:
 		bumper_flash[i] = maxf(0.0, bumper_flash[i] - dt)
 	for i in pin_flash.size():
 		pin_flash[i] = maxf(0.0, pin_flash[i] - dt)
+	cap_show = maxf(0.0, cap_show - dt)
+	bell_flash = maxf(0.0, bell_flash - dt)
 	for i in 2:
 		sling_flash[i] = maxf(0.0, sling_flash[i] - dt)
 	kick_flash = maxf(0.0, kick_flash - dt)
@@ -884,6 +906,53 @@ func _ball_ball() -> void:
 				b.v += n * imp
 				if -vn > 40.0:
 					_event("clack", 0, -vn)
+
+
+## The captive ball (spec.captive): it only moves along its lane. A ball in play gives it its push, as
+## between two balls; it slows on the way up, scores the mark it got to, or the bell, and rolls back.
+func _captive(h: float) -> void:
+	var was := cap_v
+	if cap_s > 0.0 or cap_v > 0.0:
+		cap_v -= G * cap_pull * cap_dir.y * h
+		cap_s += cap_v * h
+		if cap_s >= cap_len:
+			cap_s = cap_len
+			if cap_v > 0.0:
+				cap_v *= -0.3
+				bell_flash = 0.6
+				_event("bell", 0)
+		elif was > 0.0 and cap_v <= 0.0:
+			_captive_mark()
+		if cap_s <= 0.0:
+			cap_s = 0.0
+			cap_v = -cap_v * 0.2 if cap_v < -30.0 else 0.0
+	for b in balls:
+		if b.state != "play" or b.layer != 0:
+			continue
+		var d := b.p - (cap_a + cap_dir * cap_s)
+		var dist := d.length()
+		if dist >= Table.BALL_R * 2.0 or dist < 1e-6:
+			continue
+		var n := d / dist
+		b.p += n * (Table.BALL_R * 2.0 - dist)
+		var k := cap_dir.dot(n)
+		var vn := b.v.dot(n) - cap_v * k
+		if vn >= 0.0:
+			continue
+		# at rest it can only go up the lane: hit any other way it stands like a post
+		var free := cap_s > 0.0 or k < 0.0
+		var imp := -1.9 * vn / (1.0 + (k * k / CAP_MASS if free else 0.0))
+		b.v += n * imp
+		if free:
+			cap_v -= k * imp / CAP_MASS
+		if -vn > 40.0:
+			_event("clack", 0, -vn)
+
+
+func _captive_mark() -> void:
+	var m := int(cap_s / cap_len * (CAP_MARKS + 1))
+	if m > 0:
+		_event("captive", m)
 
 
 ## Sensor lines: fire when the ball's centre crosses one this substep.
@@ -1383,6 +1452,17 @@ func _on(kind: String, id: int, value: float) -> void:
 				_count("strike")
 				say("STRIKE", _fmt(SCORES.strike), 2.0)
 				_event("strike", 0)
+		"captive":
+			cap_mark = id
+			cap_show = 2.0
+			add_score(SCORES.captive * id * id)
+			_count("captive")
+		"bell":
+			cap_mark = CAP_MARKS
+			cap_show = 2.0
+			add_score(SCORES.bell)
+			_count("bell")
+			say("DING !", _fmt(SCORES.bell), 2.0)
 		"sling":
 			add_score(SCORES.sling)
 			_count("sling")

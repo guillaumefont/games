@@ -874,6 +874,29 @@ def bowling(spec):
     return a, tops("#24405a", ink, "#24405a", "#2f5070"), ((.86, .95, .95), (1.45, 1.45, 1.42), (.26, .38, .4), (.5, .66, .66))
 
 
+def costaud(spec):
+    """a fairground strongman showing his arms, with a big moustache"""
+    a, ink, cream, red, skin, gold = Art(), "#221b3a", "#fff3e0", "#e0362f", "#f6c9a4", "#f0b53c"
+    a.shape(rect(0, 0, W, H), "#c9507a")
+    for s in (1, -1):
+        m = lambda d, c, e="none", w=0: a.shape(d, c, e, w, tf="translate(24 0) scale(%d 1)" % s)
+        m("M4.2,60.6L9.6,62.6C12.2,63.4 13.6,61.4 13.2,59.2L12.3,53.2", "none", skin, 3.9)                 # the arm, bent up
+        m(disc(9.2, 60.0, 2.5), skin)                                                                          # its muscle
+        m(disc(12.0, 51.9, 2.2), skin)                                                                         # the fist
+        m(rect(10.7, 54.3, 3.6, 1.1), ink)                                                                     # a leather wrist band
+    a.shape("M17.6,60.2C19.8,58.4 28.2,58.4 30.4,60.2L30.0,70.2C28,71.4 20,71.4 18.0,70.2Z", cream)        # the striped shirt
+    for y in (61.4, 64.2, 67.0): a.shape(rect(18.0, y, 12.0, 1.35), red)
+    a.shape(rect(18.0, 69.3, 12.0, 2.3), ink); a.shape(rect(22.6, 69.1, 2.8, 2.7), gold)
+    a.shape(rect(21.9, 55.0, 4.2, 5.2), skin)
+    for x in (19.6, 28.4): a.shape(disc(x, 52.6, 1.15), skin)
+    a.shape(disc(24, 52.2, 4.5), skin)
+    for x in (22.2, 25.8): a.shape(disc(x, 51.6, .48), ink)
+    for s in (1, -1):                                                                                          # the moustache
+        a.shape("M0,53.6C1.5,52.7 2.9,53.4 3.6,54.6C4.5,55.7 6.2,55.0 5.9,53.4C7.4,55.6 5.2,57.9 2.9,57.0C1.5,56.5 .7,55.6 0,55.3Z", ink, tf="translate(24 0) scale(%d 1)" % s)
+    marks(a, spec, gold, gold, cream, cream, ink)
+    return a, tops("#2b2347", ink, "#2b2347", "#3d3362"), ((.96, .92, .93), (1.45, 1.42, 1.4), (.4, .25, .31), (.66, .5, .55))
+
+
 # ---------------------------------------------------------------- files
 
 def studio(path, top, box, horizon, floor, w=256, h=128):
@@ -911,7 +934,7 @@ const {chromium} = require('playwright'), fs = require('fs');
 })();
 """
 
-BOARDS = {f.__name__: f for f in (ensemble, carrefour, eventail, kiosque, relais, velodrome, swing, slalom, toucan, ballon, phare, voltige, aimant, vague, cobra, corsaire, chevalier, manoir, stade, escargot, volcan, papillon, tournesol, paquebot, renard, rapide, hippodrome, piano, bowling)}
+BOARDS = {f.__name__: f for f in (ensemble, carrefour, eventail, kiosque, relais, velodrome, swing, slalom, toucan, ballon, phare, voltige, aimant, vague, cobra, corsaire, chevalier, manoir, stade, escargot, volcan, papillon, tournesol, paquebot, renard, rapide, hippodrome, piano, bowling, costaud)}
 
 
 def main(ids):
