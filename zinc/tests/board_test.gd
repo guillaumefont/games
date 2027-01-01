@@ -93,6 +93,8 @@ func _init() -> void:
 			secs += sim.t
 		var per_ball := secs / (3.0 * played.size() * Sim.BALLS_PER_GAME)
 		check(per_ball > 15.0, "balls last %.0f s on average" % per_ball)
+		var what: String = Sim.new(1, spec).orders[3].what
+		check(events.get(what, 0) > 0, "the last order can be filled here (%s)" % what)
 		for kind in ["ramp", "orbit", "bumper", "lane"]:
 			if kind == "lane" and not spec.has("lanes"):
 				continue     # no top lanes on this board (La Mezzanine's mezzanine stands there)
