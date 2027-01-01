@@ -288,6 +288,7 @@ Notch (Guillaume, 2026-12-09: "the scoreboard interferes with the notch"): `game
 - Losing the ball up there only drops it back into the lagoon. Everything counts double up there (`add_score`, and `_worth` for what the display says).
 - The balls in play are always all on one table, so that the camera can show them (`Sim.on_top`): in multiball the first one up waits at its ramp's end for the others, the first one down waits in the gap. Keep it so for any other board with a `surface`.
 - The camera: `_pose_up` in `game.gd`, a fourth pose beside low, high and full, reached in `UP_TIME`.
+- The cut (Guillaume, 2027-01-01: "I don't like the way it's cut but it has to be cut"; only ramps and rails cut could work): from the big table the second one is hidden outside the arch's edge and only the rails run on up to the score. `Stage._up_veil` is a sheet of the background's colour above the walls and under the rails; it opens as the camera goes up. Up there the second table's whole rounded edge shows.
 - `palm: {c, r, nuts}`: a post with a palm tree on it (`Stage._palm_tree`). Every hit shakes a coconut off, the last one pays `SCORES.nuts`, and they grow back.
 - Length of a trip: the gap between its flippers sets it. Pivots 16.8 cm apart gave bots 20 s a trip and 120 s a ball, 17.5 gives 10 to 19 s and 80 to 115 s. It makes the board pay about twice the others.
 ### The rest

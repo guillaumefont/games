@@ -281,6 +281,7 @@ func setup(s: Sim) -> void:
 	_cat()
 	_mill()
 	_palm_tree()
+	_up_veil()
 
 
 # ---------------------------------------------------------------- building helpers
@@ -2891,6 +2892,60 @@ func _zipper() -> void:
 
 ## The captive ball's lane (spec.captive): a red ball at its foot, marks up the floor that light to
 ## the height of the last hit, and a brass bell over its end that swings when it is rung.
+## From the big table, only the ramps' rails go on over its arch (Guillaume, 2027-01-01, on the second table sliced off by
+## the score: "I don't like the way it's cut but it has to be cut", ramps and rails cut could work). A sheet of the
+## background's colour, above the walls and under the rails, hides the second table up to the arch's outer edge; game.gd
+## opens it as the camera goes up.
+var veil: ShaderMaterial
+const VEIL_H := 3.3
+
+
+func _up_veil() -> void:
+	if not sim.table.has_up:
+		return
+	var sh := Shader.new()
+	sh.code = """
+shader_type spatial;
+render_mode unshaded, shadows_disabled, cull_disabled, depth_draw_never;
+uniform vec3 tone : source_color;
+uniform vec3 rim : source_color;
+uniform vec3 arch;   // middle x, z and outer radius
+uniform float wall;  // from here to the outer radius the cabinet's edge runs on round, over the second table's foot
+uniform float shown = 1.0;
+varying vec3 w;
+void vertex() { w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+void fragment() {
+	// where this line of sight meets the walls' tops and the cabinet's top, so that both edges lie true from any camera
+	vec3 d = normalize(w - CAMERA_POSITION_WORLD);
+	float r_wall = distance((w + d * ((2.0 - w.y) / d.y)).xz, arch.xy);
+	float r_edge = distance((w - d * (w.y / d.y)).xz, arch.xy);
+	float soft = fwidth(r_edge);
+	ALBEDO = mix(rim, tone, smoothstep(arch.z - soft, arch.z + soft, r_edge));
+	ALPHA = shown * smoothstep(wall - soft, wall + soft, r_wall);
+}
+"""
+	veil = ShaderMaterial.new()
+	veil.shader = sh
+	veil.set_shader_parameter("tone", CREAM)
+	veil.set_shader_parameter("arch", Vector3(Table.ARC_C.x, -Table.ARC_C.y, Table.ARC_R + 2.2))
+	veil.set_shader_parameter("rim", (mat(GREEN).albedo_color * 1.4).clamp())     # as bright as the sunlit edge it goes on from
+	veil.set_shader_parameter("wall", Table.ARC_R + 0.35)
+	var pl := PlaneMesh.new()
+	pl.size = Vector2(Table.W + 60.0, Table.TOP - Table.ARC_C.y + 20.0)
+	var n := MeshInstance3D.new()
+	n.mesh = pl
+	n.material_override = veil
+	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	n.position = Vector3(Table.ARC_C.x, VEIL_H, -Table.ARC_C.y - pl.size.y * 0.5)
+	add_child(n)
+
+
+## How much of the second table the big one's view hides: 1 all of it, 0 nothing.
+func veil_up(k: float) -> void:
+	if veil != null:
+		veil.set_shader_parameter("shown", k)
+
+
 ## A palm tree on its islet (spec.palm): a hit bends it over and shakes a coconut off.
 var palm: Node3D
 var palm_nuts: Array = []          # [node, its place in the crown, seconds since it fell (-1: still up)]
