@@ -993,6 +993,29 @@ def taupe(spec):
     return a, tops("#3f6b35", ink, "#3f6b35", "#55864a"), ((.97, .96, .85), (1.42, 1.42, 1.3), (.45, .43, .28), (.72, .7, .5))
 
 
+def jean(spec):
+    """blue denim: the zip in the middle (its slider is real), a brass button, a pocket, orange thread"""
+    a, ink, cream, thread, dark, seam, brass = Art(), "#243f5c", "#fbf3e2", "#eda04a", "#426890", "#3c6088", "#dcab48"
+    a.shape(rect(0, 0, W, H), "#4d759f")
+    for k in range(-107, 52, 2): a.shape(f"M{k},107L{k + 107},0", "none", "#547ca6", .28)                       # twill
+    st = lambda d, w=.3: a.shape(d, "none", thread, w, more='stroke-dasharray="1.1 .75"')
+    (x, y0), (_, y1) = spec["zip"]["a"], spec["zip"]["b"]
+    top, bot = H - y0 - 1.4, H - y1 + 5.0
+    a.shape(rect(x - 1.5, top, 3.0, bot - top), seam, seam, .5)                                                # the zip: tape and teeth
+    for k in range(int((bot - top) / .62)):
+        a.shape(rect(x - (.62 if k % 2 else .1), top + .2 + k * .62, .72, .36), brass)
+    a.shape(rect(x - 1.0, bot - .5, 2.0, .7), brass, brass, .2)
+    for r in (4.1, 4.9): st(f"M{x + r},{top}L{x + r},{bot - 5}C{x + r},{bot - 1.5} {x + r - 2},{bot + .9 + (r - 4.1)} {x + .4},{bot + 1.3 + (r - 4.1)}")
+    bx, by = x, top - 3.4                                                                                      # the button
+    a.shape(disc(bx, by, 1.9), "#b98a30"); a.shape(disc(bx, by, 1.55), brass); a.shape(disc(bx, by, .7), "#b98a30")
+    g = "translate(12.6 61.5) rotate(5)"                                                                       # a pocket
+    a.shape("M-4.9,-5L4.9,-5L4.9,3.6L0,6.8L-4.9,3.6Z", dark, dark, .6, tf=g)
+    for d in ("M-4.5,-3.6L4.5,-3.6", "M-4.5,-4.6L-4.5,3.35L0,6.3L4.5,3.35L4.5,-4.6"): a.shape(d, "none", thread, .3, tf=g, more='stroke-dasharray="1.1 .75"')
+    for s in (-1, 1): a.shape(disc(4.6 * s, -4.7, .5), "#c9793a", tf=g)                                        # rivets
+    marks(a, spec, thread, "#d5641c", cream, cream, "#2f4f73")
+    return a, tops("#a9683a", ink, "#2f4f73", "#3c6088"), ((.9, .94, 1), (1.45, 1.45, 1.42), (.25, .32, .45), (.45, .54, .68))
+
+
 # ---------------------------------------------------------------- files
 
 def studio(path, top, box, horizon, floor, w=256, h=128):
@@ -1030,7 +1053,7 @@ const {chromium} = require('playwright'), fs = require('fs');
 })();
 """
 
-BOARDS = {f.__name__: f for f in (ensemble, carrefour, eventail, kiosque, relais, velodrome, swing, slalom, toucan, ballon, phare, voltige, aimant, vague, cobra, corsaire, chevalier, manoir, stade, escargot, volcan, papillon, tournesol, paquebot, renard, rapide, hippodrome, piano, bowling, costaud, gruyere, canard, moulin, taupe)}
+BOARDS = {f.__name__: f for f in (ensemble, carrefour, eventail, kiosque, relais, velodrome, swing, slalom, toucan, ballon, phare, voltige, aimant, vague, cobra, corsaire, chevalier, manoir, stade, escargot, volcan, papillon, tournesol, paquebot, renard, rapide, hippodrome, piano, bowling, costaud, gruyere, canard, moulin, taupe, jean)}
 
 
 def main(ids):

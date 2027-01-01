@@ -125,6 +125,10 @@ func _init() -> void:
 		if spec.has("moles"):
 			check(events.get("mole", 0) > 0, "moles are hit (%d), bonuses (%d)" % [events.get("mole", 0), events.get("moles", 0)])
 			_mole_rules(spec)
+		if spec.has("zip"):
+			check(events.get("zip", 0) > 0, "the flippers zip together (%d times)" % events.get("zip", 0))
+			_zip_rules(spec)
+			_sling_loop(spec)
 		if spec.has("duck"):
 			check(events.get("duck", 0) > 0, "the gliding target is hit (%d), bonuses (%d)" % [events.get("duck", 0), events.get("ducks", 0)])
 			_duck_rules(spec)
@@ -596,6 +600,63 @@ func _mole_rules(spec: Dictionary) -> void:
 	for i in 6:
 		two.step()
 	check(c.p.y > two.moles[0].y + 2.0 and absf(c.p.x - two.moles[0].x) < 0.5, "a ball rolls over a hole whose mole is down")
+
+
+## LE JEAN's first shape sent a ball from sling to wall to sling for ever: after a dozen kicks with nothing else
+## hit they vary, before that they are always the same.
+func _sling_loop(spec: Dictionary) -> void:
+	var ways := [{}, {}]
+	for k in 2:
+		for i in 6:
+			var sim := Sim.new(i + 1, spec)
+			sim.start_game()
+			sim.sling_run = Sim.SLING_LOOP * k
+			var b: Sim.Ball = sim.balls[0]
+			b.state = "play"
+			b.layer = 0
+			var s: Table.Seg = sim.table.segs.filter(func(q): return q.kind == "sling" and q.id == 0)[0]
+			var n := Vector2(-(s.b - s.a).y, (s.b - s.a).x).normalized()
+			b.p = (s.a + s.b) * 0.5 + n * (Table.BALL_R + 1.0)
+			b.v = -n * 150.0
+			for j in 8:
+				sim.step()
+			ways[k][snappedf(b.v.angle(), 0.01)] = true
+	check(ways[0].size() == 1 and ways[1].size() > 2, "a ball going round between the slings is sent another way (%d, %d ways)" % [ways[0].size(), ways[1].size()])
+
+
+## The zip (LE JEAN): a finished row of falling targets brings the flippers together, no ball gets through while
+## they are, even with nobody playing; then they open, the ball drains, and the next ball starts with them open.
+func _zip_rules(spec: Dictionary) -> void:
+	var sim := Sim.new(1, spec)
+	sim.start_game()
+	var home := sim.flippers[0].pivot
+	for s in sim.table.segs:
+		if s.kind == "drop":
+			sim._on("drop", s.id, 0.0)
+	check(sim.zip_t > 0.0, "the last target of the row zips the flippers together")
+	for i in 30:
+		sim.step()
+	var room := sim.flippers[1].tip().x - sim.flippers[0].tip().x - 2.0 * Table.FLIP_R2
+	check(room < Table.BALL_R * 2.0 - 0.5 and room > 0.2, "no ball fits between them (%.1f cm)" % room)
+	var b: Sim.Ball = sim.balls[0]
+	sim.ball_save = 0.0
+	b.state = "play"
+	b.layer = 0
+	b.p = Vector2(24.0, 40.0)
+	b.v = Vector2(0, -150.0)
+	var held := true
+	while sim.zip_t > 0.0:
+		sim.step()
+		held = held and b.p.y > 9.0
+	check(held, "a ball down the middle stays on them as long as they are shut")
+	var left := 0
+	while b in sim.balls and b.state == "play" and b.p.y > 5.0 and left < 600:
+		sim.step()
+		left += 1
+	check(left < 600 and sim.flippers[0].pivot.is_equal_approx(home), "then they open again and let it go (%.1f s)" % (left / 60.0))
+	sim.zip_t = 9.0
+	sim._new_ball(true)
+	check(sim.zip_t == 0.0, "the next ball starts with the flippers open")
 
 
 ## The gliding target (LE CANARD): it stays on its way and never stops for long, throws a ball back and counts
