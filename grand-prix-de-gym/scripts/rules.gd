@@ -14,7 +14,7 @@ const GOLD := Color("#ffd23f")
 const COLORS := ["#ff4f9a", "#3b82f6", "#8b5cf6", "#14b8a6", "#f4b400", "#e11d48"]
 
 ## Facile gives more time and wider windows; Très difficile is faster with tight windows.
-## slowmo: game speed while a gesture is due (slow motion right when you must act).
+## slowmo: game speed on the vault's springboard (the rest is in music, at a steady tempo).
 const DIFFS := [
 	{"name": "Facile", "spd": 0.8, "tol": 1.4, "slowmo": 0.4},
 	{"name": "Moyen", "spd": 1.0, "tol": 1.0, "slowmo": 0.5},
@@ -122,13 +122,13 @@ const BEAM_LEVELS := [
 
 const APPS := [
 	{"id": "vault", "name": "Saut de cheval",
-		"how": "Tape vite sur l'écran pour courir. Les pancartes des prochains gestes descendent à droite. Quand elle ralentit, la pancarte tombe dans le cadre : dessine son geste avec le doigt. Vers le haut pour l'appel sur le tremplin, encore vers le haut pour pousser sur le cheval, puis les saltos et vrilles en l'air (une boucle pour le double salto), et vers le bas pour la réception."},
+		"how": "Tape vite sur l'écran pour courir. Sur le tremplin elle ralentit : glisse vers le haut pour l'appel. Là, la musique démarre ! Dessine chaque geste en rythme, quand l'anneau doré touche le cadre : vers le haut pour pousser sur le cheval, puis les saltos et vrilles en l'air (une boucle pour le double salto), et vers le bas pour la réception."},
 	{"id": "bars", "name": "Barres asymétriques",
-		"how": "La gymnaste tourne autour de la barre. Quand son corps passe dans l'arc vert, elle ralentit et la pancarte tombe dans le cadre : dessine son geste. Le Lâcher la fait voler jusqu'à la barre du haut, la Sortie la fait atterrir sur le tapis."},
+		"how": "La gymnaste tourne autour de la barre. En musique ! Dessine le geste quand son corps passe dans l'arc vert et que l'anneau doré touche le cadre, en rythme. Le Lâcher la fait voler jusqu'à la barre du haut, la Sortie la fait atterrir sur le tapis."},
 	{"id": "floor", "name": "Sol",
-		"how": "En musique ! Les pancartes descendent à droite : dessine le geste quand la pancarte arrive dans le cadre, en rythme."},
+		"how": "En musique ! Les pancartes descendent à droite : dessine le geste quand la pancarte arrive dans le cadre et que l'anneau doré le touche, en rythme."},
 	{"id": "beam", "name": "Poutre",
-		"how": "La gymnaste avance sur la poutre. Sur chaque tapis vert elle ralentit et la pancarte tombe dans le cadre : dessine son geste. S'il y a beaucoup de figures, elle fait des allers-retours : dessine un U pour son demi-tour au bout de la poutre."},
+		"how": "La gymnaste avance sur la poutre. En musique ! Sur chaque tapis vert, dessine le geste quand l'anneau doré touche le cadre, en rythme. S'il y a beaucoup de figures, elle fait des allers-retours : dessine un U pour son demi-tour au bout de la poutre."},
 ]
 
 

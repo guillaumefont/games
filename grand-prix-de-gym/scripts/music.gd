@@ -12,6 +12,8 @@ const MOODS := {
 	"beam": {"spb": 0.62, "lead": "triangle", "drums": false, "vol": 1.0},
 	"bars": {"spb": 0.44, "lead": "square", "drums": true, "vol": 0.85},
 	"vault": {"spb": 0.42, "lead": "saw", "drums": true, "vol": 0.8},
+	# the vault's run-up: a drum roll on the dominant, which the take-off resolves (start_song("vault"))
+	"run": {"spb": 0.44, "lead": "saw", "drums": true, "vol": 0.8, "roll": true},
 }
 const CHORDS := [[48, false], [43, false], [45, true], [41, false]]
 const TUNE := [[72, -1, 76, 79, 76, -1, 74, 72], [74, -1, 71, 74, 79, -1, 76, 74],
@@ -28,6 +30,8 @@ var song := false
 var mood: Dictionary = {}
 var spb := 0.5
 var step := 0
+## 0 to 2: more instruments while the moves are perfectly on the beat (GymEvent.streak).
+var layer := 0
 var t0 := 0                         ## frame of the song's first beat
 
 
@@ -104,8 +108,14 @@ func note(kind: String, freq: float, dur: float, vol: float) -> PackedFloat32Arr
 
 
 ## The notes of one eighth-note step of the loop: [[kind, freq, dur, vol], ...]
-static func step_notes(m: Dictionary, st: int) -> Array:
+static func step_notes(m: Dictionary, st: int, lay := 0) -> Array:
 	var notes := []
+	if m.get("roll", false):
+		notes.append(["snare", 0.0, 0.0, 0.0])
+		notes.append(["triangle", mf(43 + (12 if st % 2 == 1 else 0)), 0.22, 0.2])
+		if st % 2 == 0:
+			notes.append(["kick", 0.0, 0.0, 0.0])
+		return notes
 	var bar := (st / 8) % 4
 	var e := st % 8
 	var root: int = CHORDS[bar][0]
@@ -126,7 +136,28 @@ static func step_notes(m: Dictionary, st: int) -> Array:
 		if e == 2 or e == 6:
 			notes.append(["snare", 0.0, 0.0, 0.0])
 		notes.append(["hat", 0.0, 0.0, 0.0])
+	if lay >= 1:
+		# playing in rhythm: a sparkling arpeggio, and a clap on beats 2 and 4
+		notes.append(["sine", mf(root + 24 + [0, 7, 12, 7][e % 4] + (12 if e >= 4 else 0)), 0.2, 0.07])
+		if e == 2 or e == 6:
+			notes.append(["snare", 0.0, 0.0, 0.0])
+	if lay >= 2:
+		# and then the whole band: the chord held high, and the tune an octave up
+		if e == 0:
+			for iv: int in [0, 3 if minor else 4, 7]:
+				notes.append(["triangle", mf(root + 24 + iv), 1.2, 0.05])
+		if n > 0:
+			notes.append(["triangle", mf(n + 12), 0.3, 0.07])
 	return notes
+
+
+## The chord being heard now, for effects in tune with the music: [root, third, fifth] (MIDI).
+func chord_now() -> Array:
+	var c: Array = CHORDS[0]
+	if song and not mood.get("roll", false):
+		var st := maxi(0, floori(float(written - t0) / RATE / (spb * 0.5)))
+		c = CHORDS[(st / 8) % 4]
+	return [c[0], c[0] + (3 if c[1] else 4), c[0] + 7]
 
 
 ## Starts the loop for an apparatus. beat (s) overrides the tempo (the floor's routine).
@@ -134,6 +165,7 @@ func start_song(kind: String, beat := 0.0) -> void:
 	mood = MOODS.get(kind, MOODS.floor)
 	spb = beat if beat > 0.0 else float(mood.spb)
 	step = 0
+	layer = 0
 	t0 = written + int(0.03 * RATE)
 	song = enabled
 
@@ -162,6 +194,11 @@ func sfx(name: String) -> void:
 		"good":
 			voices.append([note("sine", 880.0, 0.07, 0.3), written])
 			voices.append([note("sine", 1320.0, 0.09, 0.25), written + int(0.07 * RATE)])
+		"perfect":
+			# three quick notes of the chord being played
+			var ch := chord_now()
+			for i in 3:
+				voices.append([note("sine", mf(ch[i] + 36), 0.16, 0.22), written + int(i * 0.045 * RATE)])
 		"bad":
 			voices.append([note("saw", 170.0, 0.18, 0.2), written])
 		"tap":
@@ -191,7 +228,7 @@ func _process(_dt: float) -> void:
 	if song:
 		var vol: float = mood.vol
 		while step_frame(step) < written + n:
-			for nt: Array in step_notes(mood, step):
+			for nt: Array in step_notes(mood, step, layer):
 				voices.append([note(nt[0], nt[1], nt[2], nt[3]), step_frame(step), vol])
 			step += 1
 	var mix := PackedFloat32Array()
