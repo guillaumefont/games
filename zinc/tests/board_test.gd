@@ -119,6 +119,9 @@ func _init() -> void:
 		if spec.has("holes"):
 			check(events.get("hole", 0) > 0, "balls drop in the holes (%d), all of them (%d)" % [events.get("hole", 0), events.get("holes", 0)])
 			_hole_rules(spec)
+		if spec.has("duck"):
+			check(events.get("duck", 0) > 0, "the gliding target is hit (%d), bonuses (%d)" % [events.get("duck", 0), events.get("ducks", 0)])
+			_duck_rules(spec)
 		if spec.has("captive"):
 			check(events.get("captive", 0) + events.get("bell", 0) > 0, "the captive ball climbs (%d), rings the bell (%d)" % [events.get("captive", 0), events.get("bell", 0)])
 			_captive_rules(spec)
@@ -481,6 +484,54 @@ func _hole_rules(spec: Dictionary) -> void:
 				i += 1
 			stuck += int(i >= 60 * 30)
 	check(stuck == 0, "a ball out of a hole always comes back down (%d of %d did not)" % [stuck, 12 * spec.holes.size()])
+
+
+## The gliding target (LE CANARD): it stays on its way and never stops for long, throws a ball back and counts
+## it once, and so many hits pay one bonus; with nobody playing, a ball dropped on it anywhere comes down.
+func _duck_rules(spec: Dictionary) -> void:
+	var sim := Sim.new(1, spec)
+	sim.start_game()
+	var b: Sim.Ball = sim.balls[0]
+	var hits := 0
+	var pays := 0
+	var back := true
+	for k in Sim.DUCKS:
+		sim._cool.clear()
+		b.state = "play"
+		b.layer = 0
+		b.p = sim.duck_p - Vector2(0, Sim.DUCK_R + Table.BALL_R + 0.3)
+		b.v = Vector2(0, 200.0)
+		for i in 12:
+			sim.step()
+			hits += sim.events.filter(func(e): return e[0] == "duck").size()
+			pays += sim.events.filter(func(e): return e[0] == "ducks").size()
+		back = back and b.v.y < 0.0
+	check(hits == Sim.DUCKS and pays == 1 and back, "the gliding target counts each hit once and throws the ball back (%d hits, %d bonus)" % [hits, pays])
+	var still := 0.0
+	var worst := 0.0
+	var on_way := true
+	for i in int(60 * float(spec.duck.period)):
+		sim.step()
+		on_way = on_way and Geometry2D.get_closest_point_to_segment(sim.duck_p, Board.v2(spec.duck.a), Board.v2(spec.duck.b)).distance_to(sim.duck_p) < 0.01
+		still = still + 1.0 / 60.0 if sim.duck_v.length() < 2.0 else 0.0
+		worst = maxf(worst, still)
+	check(on_way and worst < 1.0, "the gliding target keeps to its way and never stops (%.1f s at most)" % worst)
+	var stuck := 0
+	for k in 16:
+		var one := Sim.new(k + 1, spec)
+		one.start_game()
+		one.ball_save = 0.0
+		for i in int(k * 60 * float(spec.duck.period) / 16.0):
+			one._glide(1.0 / 60.0)
+		var c: Sim.Ball = one.balls[0]
+		c.p = one.duck_p + Vector2(0, Sim.DUCK_R + Table.BALL_R + 0.1)
+		c.v = Vector2.ZERO
+		var i := 0
+		while i < 60 * 20 and c in one.balls and c.state == "play" and c.p.y > 20.0:
+			one.step()
+			i += 1
+		stuck += int(i >= 60 * 20)
+	check(stuck == 0, "a ball dropped on the gliding target always comes down (%d of 16 did not)" % stuck)
 
 
 ## The captive ball (LE COSTAUD): a soft hit climbs to a mark, a hard one rings the bell, harder is never
