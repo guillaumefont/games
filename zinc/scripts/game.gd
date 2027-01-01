@@ -459,7 +459,7 @@ func _music() -> void:
 	sfx.music("valse" if demo or sim.state == "over" else "swing", paused)
 
 
-const BUZZ := {"bumper": 18, "pin": 12, "strike": 90, "hole": 20, "holes": 90, "duck": 20, "ducks": 90, "mole": 20, "moles": 90, "gale": 90, "captive": 20, "bell": 90, "sling": 14, "drop": 16, "kickback": 30, "drained": 70, "tilt": 250, "warning": 60, "jackpot": 90, "multiball": 120, "flip_hit": 8}
+const BUZZ := {"bumper": 18, "pin": 12, "strike": 90, "hole": 20, "holes": 90, "duck": 20, "ducks": 90, "mole": 20, "moles": 90, "zip": 90, "gale": 90, "captive": 20, "bell": 90, "sling": 14, "drop": 16, "kickback": 30, "drained": 70, "tilt": 250, "warning": 60, "jackpot": 90, "multiball": 120, "flip_hit": 8}
 
 
 ## How hard the table jolts (camera, in cm) on heavy events: the ball has weight.
@@ -511,7 +511,7 @@ func _sounds() -> void:
 				sfx.play("chime_lo")
 			"pin":
 				sfx.play("drop")
-			"strike", "holes", "ducks", "moles", "gale":
+			"strike", "holes", "ducks", "moles", "gale", "zip":
 				sfx.play("jackpot")
 			"hole":
 				sfx.play("scoop")

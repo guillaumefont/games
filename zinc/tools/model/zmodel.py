@@ -447,6 +447,9 @@ def compile_board(desc, lenient=False):
         part("duck", _duck, desc["duck"])
     if "moles" in desc:
         part("moles", _moles, desc["moles"])
+    if "zip" in desc:
+        b.must(bool(desc.get("banks")), "Zip", "a row of falling targets to close it")
+        part("zip", _zip, desc["zip"])
     if "mill" in desc:
         part("mill", _mill, desc["mill"])
     if "captive" in desc:
@@ -1176,6 +1179,14 @@ def _moles(b, k):
     b.spec["moles"] = [list(p) for p in at]
     for i, p in enumerate(at):
         b.solid("target", f"mole {i + 1}", [p], MOLE_R)
+
+
+def _zip(b, k):
+    """LE JEAN (2027-01-01): knocking down a whole row of falling targets zips the two flippers together for `time`
+    seconds, so that no ball fits between them. `at`: the two ends of the zip's slider on the floor, which shows
+    the time left."""
+    a, e = (cell(p) for p in k["at"])
+    b.spec["zip"] = {"a": list(a), "b": list(e), "time": float(k.get("time", 15))}
 
 
 def _mill(b, m):

@@ -33,6 +33,8 @@ var pin_nodes: Array[Node3D] = []
 var hole_mats: Array[StandardMaterial3D] = []    # the lamp round each hole of the floor (spec.holes)
 var mill: Node3D                   # the turning sails (spec.mill)
 var moles: Array[Node3D] = []       # the ones that come up out of the floor (spec.moles)
+var zip_at := 0.0
+var zipper: Node3D                 # the slider of the zip on the floor (spec.zip)
 var duck: Node3D                   # the gliding rubber duck (spec.duck)
 var cap_ball: MeshInstance3D       # the captive ball (spec.captive), the marks up its lane and the bell
 var cap_marks: Array = []          # [material, colour off, colour lit] of each
@@ -223,6 +225,7 @@ func setup(s: Sim) -> void:
 	_captive_lane()
 	_duck()
 	_moles()
+	_zipper()
 	_mill()
 
 
@@ -484,6 +487,8 @@ func moving_parts() -> Array:
 		out.append(duck)
 	for m in moles:
 		out.append(m)
+	if zipper != null:
+		out.append(zipper)
 	if mill != null:
 		out.append(mill)
 	if cap_ball != null:
@@ -1302,6 +1307,28 @@ func _moles() -> void:
 			ball.call(Vector3(0.62 * x, 3.1, 0.95), Vector3(0.2, 0.24, 0.2), black)
 			ball.call(Vector3(1.25 * x, 0.75, 1.35), Vector3(0.55, 0.3, 0.5), pink)   # a paw
 			prism(PackedVector2Array([Vector2(0.2 * x - 0.16, -1.9), Vector2(0.2 * x + 0.16, -1.9), Vector2(0.2 * x + 0.16, -1.7), Vector2(0.2 * x - 0.16, -1.7)]), 1.25, 1.75, tooth, n)
+
+
+## The zip's slider (spec.zip): flat brass on the floor, balls roll over it. Its teeth are painted.
+func _zipper() -> void:
+	if sim.zip_time <= 0.0:
+		return
+	zipper = Node3D.new()
+	add_child(zipper)
+	var brass := own_mat(Color("e0b04a"))
+	brass.roughness = 0.25
+	brass.metallic = 0.6
+	var dark := own_mat(Color("a87a26"))
+	dark.roughness = 0.35
+	dark.metallic = 0.5
+	prism(PackedVector2Array([Vector2(-1.15, 1.2), Vector2(1.15, 1.2), Vector2(0.8, -1.1), Vector2(-0.8, -1.1)]), 0.02, 0.16, brass, zipper)
+	prism(PackedVector2Array([Vector2(-0.28, 0.6), Vector2(0.28, 0.6), Vector2(0.28, -1.5), Vector2(-0.28, -1.5)]), 0.16, 0.24, dark, zipper)
+	# the tab hangs down from it, with a hole at its end
+	var tab := PackedVector2Array([Vector2(-0.55, -1.2), Vector2(0.55, -1.2)])
+	for i in 9:
+		tab.append(Vector2(0, -4.0) + Vector2.from_angle(-PI * i / 8.0) * 0.85)
+	prism(tab, 0.17, 0.27, brass, zipper)
+	cyl(0.36, 0.36, 0.02, Vector3(0, 0.27, 4.0), dark, 20, zipper)
 
 
 ## The captive ball's lane (spec.captive): a red ball at its foot, marks up the floor that light to
@@ -2462,6 +2489,14 @@ func _process(delta: float) -> void:
 		moles[i].position.y = lerpf(-3.9, 0.0, up)
 		moles[i].scale.y = 0.75 if sim.mole < 0 and sim.mole_hit else 1.0
 		moles[i].rotation.y = 0.5 * sin(sim.mole_t * 2.6) if i == sim.mole else 0.0
+	if zipper != null:
+		# up at the top when the flippers zip together, then down as their time runs out
+		var to := sim.zip_t / sim.zip_time
+		zip_at = to if to < zip_at else move_toward(zip_at, to, delta * 4.0)
+		zipper.position = v3(Board.v2(sim.table.spec.zip.b).lerp(Board.v2(sim.table.spec.zip.a), zip_at))
+	for i in flipper_nodes.size():
+		if i < 2 and sim.zip_time > 0.0:
+			flipper_nodes[i].position = v3(sim.flippers[i].pivot)
 	if duck != null:
 		duck.position = v3(sim.duck_p)
 		# turns round at each end, towards the player's side

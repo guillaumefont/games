@@ -205,6 +205,11 @@ const HOLE_R := 1.5
 const HOLE_CATCH := 0.9        # how near its middle, and how slow, a ball must be to drop in
 const HOLE_SPEED := 120.0
 const HOLE_SPREAD := 0.12
+var sling_run := 0             # sling kicks in a row with nothing hit but walls and posts between them
+var zip_time := 0.0            # how long a finished row keeps the flippers zipped together (spec.zip), 0 for never
+var zip_t := 0.0               # seconds left of it
+var zip_shut := 0.0            # how far shut they are, 0 to 1
+var _zip_home := [Vector2.ZERO, Vector2.ZERO]
 var moles: Array[Vector2] = []  # targets that take turns to come up (spec.moles)
 var mole := -1                 # the one that is up, or -1 between two
 var mole_t := 1.5              # seconds until it goes down, or until the next comes up
@@ -235,6 +240,9 @@ const MILL_I := 55.0           # their inertia against a ball's (cm2)
 const MILL_DRAG := 0.55        # how fast they fall back to the wind's speed, 1/s
 const MILL_MAX := 16.0
 const SAIL_R := 0.35
+const SLING_LOOP := 12         # after so many a ball may be going round for ever (LE JEAN): the kicks start to vary
+const ZIP_SHIFT := 1.2         # cm each flipper moves towards the other: 0.8 cm is left between them
+const ZIP_MOVE := 0.25         # seconds to shut or open
 const MOLE_R := 1.9
 const MOLE_UP := Vector2(3.0, 5.0)    # seconds a mole stays up
 const MOLE_GAP := Vector2(0.5, 1.2)   # and until the next
@@ -373,6 +381,9 @@ func _init(seed_value: int = 1, board: Dictionary = {}) -> void:
 		f.up = deg_to_rad(xf.get("up", Table.FLIP_UP))
 		f.a = f.rest
 		flippers.append(f)
+	if table.spec.has("zip"):
+		zip_time = float(table.spec.zip.time)
+		_zip_home = [flippers[0].pivot, flippers[1].pivot]
 	_build_grid()
 	_reset_board()
 
@@ -463,6 +474,7 @@ func _new_ball(next: bool) -> void:
 	warnings = 0
 	combo = 0
 	lap_t = 0.0
+	zip_t = 0.0
 	stats = {}
 	ball_save = BALL_SAVE
 	ball_save_armed = true
@@ -575,6 +587,8 @@ func step(input: Dictionary = {}) -> void:
 			_captive(h)
 		if mill:
 			_mill(h)
+		if zip_time > 0.0:
+			_zip(dt / SUB)
 		if moles:
 			_moles(dt / SUB)
 		if duck:
@@ -861,6 +875,8 @@ func _hit_seg(b: Ball, s: Table.Seg) -> void:
 				if s.id == 1:
 					out = -out
 				if n.dot(out) > 0.5:
+					if sling_run >= SLING_LOOP:
+						out = out.rotated(rng.randf_range(-0.25, 0.25))
 					b.v += out * maxf(0.0, SLING_KICK - b.v.dot(out))
 					sling_flash[s.id] = 0.12
 					_event("sling", s.id)
@@ -1006,6 +1022,17 @@ func _mill(h: float) -> void:
 			mill_w = clampf(mill_w - imp * turn / MILL_I, -MILL_MAX, MILL_MAX)
 			if -vn > 50.0 and _ready("mill", 0.1):
 				_event("clack", 0, -vn)
+
+
+## The zip (spec.zip): while it is shut the two flippers stand closer together, and no ball fits between them.
+func _zip(h: float) -> void:
+	if zip_t > 0.0:
+		zip_t = maxf(0.0, zip_t - h)
+		if zip_t == 0.0:
+			_event("unzip", 0)
+	zip_shut = move_toward(zip_shut, 1.0 if zip_t > 0.0 else 0.0, h / ZIP_MOVE)
+	for i in 2:
+		flippers[i].pivot = _zip_home[i] + Vector2(ZIP_SHIFT * zip_shut * (1.0 if i == 0 else -1.0), 0.0)
 
 
 ## The moles (spec.moles): one comes up at a time, never the same twice running and never under a ball, looks
@@ -1624,6 +1651,10 @@ func _skill_check(kind: String, id: int) -> void:
 
 
 func _on(kind: String, id: int, value: float) -> void:
+	if kind == "sling":
+		sling_run += 1
+	elif kind not in ["clack", "rubber", "flip", "unflip"]:
+		sling_run = 0
 	if tilted:
 		if kind == "drain":
 			_drain(id)
@@ -1822,6 +1853,11 @@ func _on(kind: String, id: int, value: float) -> void:
 					say("CROISSANTS", "LOCK IS LIT", 2.0)
 				else:
 					say("CROISSANTS", _fmt(SCORES.bank), 1.6)
+				if zip_time > 0.0:
+					zip_t = zip_time
+					_count("zip")
+					say("ZIP !", "NOTHING GETS THROUGH", 2.0)
+					_event("zip", 0)
 				_event("bank", 0)
 				_crate_progress("bank")
 				_board_hooks("bank", 0)
