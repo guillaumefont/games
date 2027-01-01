@@ -138,6 +138,8 @@ func _init() -> void:
 		if spec.has("web"):
 			check(events.get("web", 0) > 0, "the web catches balls (%d), bonuses (%d)" % [events.get("web", 0), events.get("webs", 0)])
 			_web_rules(spec)
+		if spec.has("clock"):
+			_clock_rules(spec)
 		if spec.has("dive"):
 			_dive_rules(spec)
 		if spec.has("roo"):
@@ -800,6 +802,50 @@ func _scoop_lost(spec: Dictionary) -> int:
 				lost += int(b.state == "play" and b.p.x > 22.0 and b.p.x < 26.0 and absf(b.v.y) > 60.0)
 				break
 	return lost
+
+
+## The clock (LE COUCOU): hits move it on, the cuckoo comes out on the hour and not before, goes back in when it is hit
+## or after its time, pushes a ball out of its way; twelve o'clock pays its bonus once.
+func _clock_rules(spec: Dictionary) -> void:
+	var sim := Sim.new(1, spec)
+	sim.start_game()
+	var b: Sim.Ball = sim.balls[0]
+	var wait := func(sec: float) -> void:
+		for i in int(sec * Sim.HZ):
+			b.state = "play"
+			b.layer = 0
+			b.p = Vector2(24, 40)
+			b.v = Vector2.ZERO
+			sim.step()
+	wait.call(0.2)
+	check(sim.clock_min == 540 and sim.bird == 0.0, "a game starts at nine with the cuckoo in")
+	sim.clock_min = 590
+	sim._tick("bumper")
+	wait.call(0.5)
+	check(sim.clock_min == 593 and sim.bird == 0.0, "a bumper moves it on by three minutes")
+	sim._tick("standup")
+	wait.call(0.5)
+	check(sim.bird == 1.0, "the cuckoo comes out on the hour")
+	b.p = sim.bird_at + Vector2(0, -(Sim.BIRD_R + Table.BALL_R + 0.3))
+	b.v = Vector2(0, 150)
+	var hits := 0
+	for i in 20:
+		sim.step()
+		hits += sim.events.filter(func(e): return e[0] == "cuckoo").size()
+	check(hits == 1 and b.v.y < 0.0, "a ball hits it once and bounces off (%d)" % hits)
+	wait.call(0.6)
+	check(sim.bird == 0.0, "hit, it goes back in")
+	sim.clock_min = 715
+	sim._tick("orbit")
+	check(sim.events.any(func(e): return e[0] == "noon"), "twelve o'clock pays")
+	for i in 20:
+		if i == 0:
+			b.p = sim.bird_at
+			b.v = Vector2.ZERO
+		sim.step()
+	check(b.p.distance_to(sim.bird_at) >= Sim.BIRD_R + Table.BALL_R - 0.1, "it pushes a ball out of its way")
+	wait.call(Sim.BIRD_TIME + 1.0)
+	check(sim.bird == 0.0, "nobody hits it: it goes back in by itself")
 
 
 ## The diving board (LE PLONGEOIR): a slow ball rolls back to the flippers' side, a faster one dives farther and gets
