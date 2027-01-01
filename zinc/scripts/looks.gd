@@ -372,6 +372,18 @@ const ALL := {
 			"wire": {"color": "f2f4f0", "rough": 0.25, "metal": 0.8},
 		},
 	},
+	"moulin": {
+		"word": "VENT",
+		"target": "ffffff",
+		"palette": {"cream": "dfe6ec", "paper": "ffffff", "green": "2f58a6", "green_dark": "27498c", "red": "e8562e", "amber": "ffd98a", "navy": "1f3a74", "sand": "c3cfda"},
+		"label": "1f3a74", "lane_letters": "1f3a74", "sign": "2f58a6",
+		"caps": ["e8562e", "2f58a6"], "rings": ["ffffff", "ffffff", "ffffff"],
+		"floor": {"rough": 0.45, "spec": 0.4}, "tops": {"rough": 0.45, "spec": 0.35},
+		"mats": {
+			"wall": {"color": "5f83c4", "rough": 0.4, "spec": 0.4}, "cabinet": {"color": "2f58a6"}, "wood": {"color": "5f83c4"}, "lip": {"color": "6b8ecb", "rough": 0.45}, "drain": {"color": "1f3a74"},
+			"wire": {"color": "7d93b5", "rough": 0.25, "metal": 0.8},
+		},
+	},
 }
 
 ## Parts drawn the same on every board that has a look.
