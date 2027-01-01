@@ -1488,7 +1488,7 @@ class ClipGuide:
 		if nz != target:
 			if target >= 0 and _closest < Drift.CLIP_FAR:
 				var full := _closest <= Drift.CLIP_NEAR
-				_bursts.append([_zones[target].clip, 0.0, Color.WHITE if full else Ui.accent])
+				_bursts.append([_zones[target].clip, 0.0, Color.WHITE if full else (Ui.accent if Ui.accent != Color.WHITE else Garage.STRIPE_LIGHT)])
 			target = nz
 			_closest = INF
 		for b in _bursts:

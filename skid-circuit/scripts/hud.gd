@@ -10,8 +10,7 @@ const GOLD := Color("#ffc542")
 const COOL := Color("#6ad1ff")
 const CARD := Color(0.086, 0.094, 0.114, 0.78)
 ## The race HUD's look: "Festival", lighter variant (Guillaume picked both, 2026-12-06): white italic
-## numbers and thin white lines floating on the track with a soft shadow, one orange accent, no panels.
-const ACCENT := Color("#ff7a1a")  # orange (Guillaume, 2026-12-06: "change the HUD to orange"); was hot pink
+## numbers and thin white lines floating on the track with a soft shadow, one accent (the car's paint, `Ui.accent`), no panels.
 const SHADE := Color(0, 0, 0, 0.42)
 const BATTLE_LINE := 26  # a drift race's gap line under the score (px)
 
@@ -164,7 +163,7 @@ func _build_race_ui() -> void:
 	font_italic = FontVariation.new()
 	font_italic.base_font = font_bold
 	font_italic.variation_transform = Transform2D(Vector2(1, 0.22), Vector2(0, 1), Vector2.ZERO)  # FreeType reads x_axis.y as the slant
-	# top left: the position, underlined in orange; lap and lap time centred at the top
+	# top left: the position, underlined in the accent; lap and lap time centred at the top
 	var tl := HBoxContainer.new()
 	tl.add_theme_constant_override("separation", 18)
 	tl.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -208,7 +207,7 @@ func _build_race_ui() -> void:
 	bc.add_child(board)
 	race_ui.add_child(bc)
 	board_card = bc
-	# speed: a thin ring, the drift shown in orange under the number
+	# speed: a thin ring, the drift shown in the accent under the number
 	speed_ring = SpeedRing.new()
 	speed_ring.size = Vector2(150, 150)
 	race_ui.add_child(speed_ring)
@@ -482,7 +481,7 @@ func _update_drift(p: Sim.Car, dt: float) -> void:
 	# the angle now: the bar grows with the slide, in the accent once it is a real drift
 	grace_bar.visible = d.sliding
 	grace_bar.custom_minimum_size.x = 220.0 * clampf(d.angle / 50.0, 0.0, 1.0)
-	grace_bar.color = Ui.accent if d.angle >= rad_to_deg(Drift.BIG_ANGLE) else Color(1, 1, 1, 0.8)
+	grace_bar.color = Ui.accent if d.angle >= rad_to_deg(Drift.BIG_ANGLE) else Color(1, 1, 1, 0.5 if Ui.accent == Color.WHITE else 0.8)
 	_bank_t = maxf(0.0, _bank_t - dt)
 	var ba := clampf(_bank_t / 0.3, 0.0, 1.0)
 	bank_l.modulate.a = ba
@@ -928,7 +927,12 @@ class Minimap:
 		draw_polyline(shp, Color(0, 0, 0, 0.4), 8.0, true)
 		draw_polyline(pts, Color(1, 1, 1, 0.95), 4.5, true)
 		var st := Vector2(t.x[0], t.y[0]) * s + o
-		draw_line(st + Vector2(-5, 0), st + Vector2(5, 0), Ui.accent, 3.0)
+		var plain := Ui.accent == Color.WHITE  # a white or black car: a dark edge tells its white from the track's
+		if plain:
+			draw_line(st + Vector2(-8, 0), st + Vector2(8, 0), Home.INK, 7.0)
+			draw_line(st + Vector2(-6, 0), st + Vector2(6, 0), Ui.accent, 3.0)
+		else:
+			draw_line(st + Vector2(-5, 0), st + Vector2(5, 0), Ui.accent, 3.0)
 		var me := Vector2.ZERO
 		for c in race.cars:
 			var p := Vector2(c.x, c.y) * s + o
@@ -936,14 +940,14 @@ class Minimap:
 				me = p
 			else:
 				draw_circle(p, 3.5, c.color)
-		draw_circle(me, 7.5, Color.WHITE)
+		draw_circle(me, 7.5, Home.INK if plain else Color.WHITE)
 		draw_circle(me, 5.0, Ui.accent)
 
 
 class TouchWheel:
 	extends Control
 	## The steering wheel on touch: it points where the finger is round its centre (straight
-	## up = straight ahead); let go and it springs back. Thrown past the orange marks the car drifts.
+	## up = straight ahead); let go and it springs back. Thrown past the marks on the outer ring the car drifts.
 	const LOCK := deg_to_rad(90.0)  # full lock: the finger level with the hub, left or right
 	var slide_from := 0.6  # share of the lock where the tail breaks loose (the car's, on its ground)
 	var angle := 0.0
@@ -970,7 +974,7 @@ class TouchWheel:
 		var lw := maxf(5.0, r * 0.06)
 		var rr := r - lw
 		var hub := r * 0.25
-		# an outline wheel: white lines with a soft shadow, a orange band at the top
+		# an outline wheel: white lines with a soft shadow, an accent band at the top
 		var sh := Vector2(0, 3)
 		draw_arc(c + sh, rr, 0, TAU, 72, Color(0, 0, 0, 0.3 * a), lw + 3.0, true)
 		for sa: float in spokes:
@@ -985,13 +989,15 @@ class TouchWheel:
 		var hot := absf(angle) > LOCK * slide_from
 		if hot:
 			draw_circle(c, hub * 0.4, Color(Ui.accent, a))
-		# the top marker: a orange band on the rim
+		# the top marker: an accent band on the rim
 		var span := 0.25
+		if Ui.accent == Color.WHITE:  # a dark edge, so it stands out on the white rim
+			draw_arc(c, rr, -PI / 2.0 + angle - span - 0.04, -PI / 2.0 + angle + span + 0.04, 16, Color(Home.INK, a), lw * 2.2 + 4.0, true)
 		draw_arc(c, rr, -PI / 2.0 + angle - span, -PI / 2.0 + angle + span, 16, Color(Ui.accent, a), lw * 2.2, true)
 
 
 
-## A slanted orange underline under the position number.
+## A slanted accent underline under the position number.
 class Wedge:
 	extends Control
 	var color := Color.WHITE
@@ -1012,7 +1018,7 @@ class Wedge:
 		draw_colored_polygon(pts, color)
 
 
-## The speed: a thin ring that fills with speed, the number inside, "DRIFT" in orange while sliding.
+## The speed: a thin ring that fills with speed, the number inside, "DRIFT" in the accent while sliding.
 class SpeedRing:
 	extends Control
 	const TOP_KMH := 160.0
@@ -1027,7 +1033,7 @@ class SpeedRing:
 	func _draw() -> void:
 		var c := size / 2.0
 		var r := minf(size.x, size.y) / 2.0 - 8.0
-		# a thin open ring: a faint track, a white arc filling with speed, orange near the top
+		# a thin open ring: a faint track, a white arc filling with speed, the accent near the top
 		var a0 := PI * 0.75
 		var sweep := PI * 1.5
 		var fill := clampf(kmh / TOP_KMH, 0.0, 1.0)
@@ -1039,7 +1045,7 @@ class SpeedRing:
 			draw_arc(c + Vector2(0, 2), rr, a0, a0 + sweep * fill, 64, Color(0, 0, 0, 0.3), 8.0, true)
 			draw_arc(c, rr, a0, a0 + sweep * minf(fill, hot), 64, Color.WHITE, 6.0, true)
 		if fill > hot:
-			draw_arc(c, rr, a0 + sweep * hot, a0 + sweep * fill, 16, Ui.accent, 6.0, true)
+			draw_arc(c, rr, a0 + sweep * hot, a0 + sweep * fill, 16, Ui.accent, 9.0 if Ui.accent == Color.WHITE else 6.0, true)
 		if font == null:
 			return
 		var txt := "%d" % roundi(kmh)
