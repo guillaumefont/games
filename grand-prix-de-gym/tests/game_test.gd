@@ -285,6 +285,31 @@ func _init() -> void:
 	check(not Game.make_event("floor", 0, 1).in_window(), "floor: no slow motion (it follows the music)")
 	check(Rules.DIFFS[0].slowmo < Rules.DIFFS[3].slowmo, "more slow motion in Facile than in Très difficile")
 
+	print("stars and the wardrobe")
+	var w := Rules.fresh()
+	check(Wardrobe.stars(w) == 0, "a fresh start has no star")
+	for kind: String in ["outfit", "hair"]:
+		check(Wardrobe.is_open(w, Wardrobe.item(kind, w[kind])), "what she wears at first is free (%s)" % kind)
+	check(Wardrobe.item("outfit", "inconnu").id == "uni", "an unknown outfit falls back to the plain one")
+	w.best.vault = [0.94 * (Rules.max_d("vault", 0) + 10.0), null, 0.75 * (Rules.max_d("vault", 2) + 10.0)]
+	check(Wardrobe.stars(w) == 4, "gold is 3 stars, bronze 1, an unplayed level 0")
+	# the game played once, each level just good enough to open the next
+	for a: Dictionary in Rules.APPS:
+		w.best[a.id] = []
+		for lv in Rules.levels_of(a.id).size() - 1:
+			w.best[a.id].append(Rules.target(a.id, lv))
+	var all_open := true
+	for it: Dictionary in Wardrobe.ITEMS:
+		all_open = all_open and Wardrobe.is_open(w, it)
+	check(all_open, "opening every level is enough for the whole wardrobe (%d stars)" % Wardrobe.stars(w))
+	var got := Wardrobe.opened(4, 9)
+	check(got.size() == 2 and got[0].id == "noeud" and got[1].id == "pois", "going from 4 to 9 stars opens two items")
+	check(Wardrobe.next_item(1000).is_empty() and Wardrobe.next_item(0).id == "rayures", "the next item to win")
+	check(Rules.new_figures("vault", 5) == PackedStringArray(["Double salto"]), "level 6 of the vault brings the double salto")
+	check(Rules.new_figures("vault", 4).is_empty(), "a twist to the left is not a new figure")
+	for it2: Dictionary in Wardrobe.items("outfit"):
+		check((Wardrobe.texture(it2.id, Color(w.color)) == null) == (it2.id == "uni"), "cloth of " + it2.name)
+
 	print("saves")
 	for p: String in [SAVE, SAVE + ".tmp", SAVE + ".bak"]:
 		DirAccess.remove_absolute(p)
@@ -293,10 +318,11 @@ func _init() -> void:
 	s.unlocked.beam = 4
 	s.best.beam = [19.5, 18.0]
 	s.diff = 3
+	s.outfit = "pois"
 	check(Rules.save_game(s, SAVE), "save works")
 	check(Rules.save_game(s, SAVE), "saving again keeps the previous one as a backup")
 	var back := Rules.load_game(SAVE)
-	check(back.unlocked.beam == 4 and back.diff == 3 and back.best.beam.size() == 2, "and loads back")
+	check(back.unlocked.beam == 4 and back.diff == 3 and back.best.beam.size() == 2 and back.outfit == "pois", "and loads back")
 	var fw := FileAccess.open(SAVE, FileAccess.WRITE)
 	fw.store_string("{\"diff\": 2, \"unl")
 	fw.close()
