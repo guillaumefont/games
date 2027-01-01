@@ -47,16 +47,12 @@ def table(specs):
         for b in ids[i+1:]:
             for m in(0,1):out.append((round((share(I[a],G[b],m)+share(I[b],G[a],m))/2,2),a,b,'mirrored' if m else ''))
     return sorted(out,reverse=True)
-# boards drawn before the rule that still share more than half their plan with another: redraw them and take them off; never add one
-OLD = 'baleine castor coucou hippodrome kangourou papillon paquebot piquenique plongeoir rapide singe stade swing taupe toucan tournesol volcan'.split()
 if __name__=='__main__':
     sp=[json.load(open(f)) for f in sorted(glob.glob(os.path.join(os.path.dirname(os.path.abspath(__file__)),'../../boards/*.json')))]
     t=table([s for s in sp if isinstance(s,dict) and 'blocks' in s])
     if '--check' in sys.argv:                                                              # run by .github/workflows/zinc-test.yml
-        bad=[x for x in t if x[0]>=.5 and x[1] not in OLD and x[2] not in OLD]
-        done=[k for k in OLD if not any(x[0]>=.5 and k in x for x in t)]
+        bad=[x for x in t if x[0]>=.5]
         for x in bad:print('FAIL too much alike:',*x)
-        for k in done:print('FAIL take off OLD:',k)
-        print('%d boards, %d still to redraw'%(len(sp),len(OLD)));sys.exit(bool(bad or done))
+        print('%d boards'%len(sp));sys.exit(bool(bad))
     if len(sys.argv)>1:t=[x for x in t if sys.argv[1] in x]
     for x in t[:25]:print(*x)
