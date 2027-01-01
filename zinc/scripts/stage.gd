@@ -31,6 +31,7 @@ var bumper_mats: Array[StandardMaterial3D] = []
 var bumper_skirts: Array[Node3D] = []
 var pin_nodes: Array[Node3D] = []
 var hole_mats: Array[StandardMaterial3D] = []    # the lamp round each hole of the floor (spec.holes)
+var duck: Node3D                   # the gliding rubber duck (spec.duck)
 var cap_ball: MeshInstance3D       # the captive ball (spec.captive), the marks up its lane and the bell
 var cap_marks: Array = []          # [material, colour off, colour lit] of each
 var bell: Node3D
@@ -218,6 +219,7 @@ func setup(s: Sim) -> void:
 	_baked_light()
 	_merge_fixed()
 	_captive_lane()
+	_duck()
 
 
 # ---------------------------------------------------------------- building helpers
@@ -474,6 +476,8 @@ func moving_parts() -> Array:
 	out.append_array(flipper_nodes)
 	out.append_array(bumper_skirts)
 	out.append_array(pin_nodes)
+	if duck != null:
+		out.append(duck)
 	if cap_ball != null:
 		out.append_array([cap_ball, bell])
 	out.append_array(drop_nodes)
@@ -1195,6 +1199,35 @@ func _holes() -> void:
 		hole_mats.append(m)
 		cyl(Sim.HOLE_R + 0.5, Sim.HOLE_R + 0.5, 0.08, v3(Board.v2(h.p), 0.0), m, 32)
 		cyl(Sim.HOLE_R, Sim.HOLE_R, 0.1, v3(Board.v2(h.p), 0.02), mat(Color("2a2522")), 32)
+
+
+## The gliding target (spec.duck): a yellow rubber duck that looks where it swims and rocks when hit.
+func _duck() -> void:
+	if not sim.duck:
+		return
+	duck = Node3D.new()
+	add_child(duck)
+	var yellow := own_mat(Color("ffcf33"))
+	yellow.roughness = 0.3
+	var beak := own_mat(Color("f07a1f"))
+	beak.roughness = 0.35
+	var eye := own_mat(Color("1b2233"))
+	eye.roughness = 0.2
+	var ball := func(pos: Vector3, size: Vector3, m: Material) -> void:
+		var sp := SphereMesh.new()
+		sp.radius = 1.0
+		sp.height = 2.0
+		sp.radial_segments = 28
+		sp.rings = 14
+		add_mesh(sp, m, pos, duck).scale = size
+	# it swims along its own +x
+	ball.call(Vector3(-0.1, 1.15, 0), Vector3(2.15, 1.25, 1.6), yellow)
+	ball.call(Vector3(-1.9, 1.95, 0), Vector3(0.75, 0.5, 0.6), yellow)        # the tail, turned up
+	ball.call(Vector3(0.95, 3.0, 0), Vector3(1.22, 1.2, 1.15), yellow)        # the head
+	ball.call(Vector3(2.15, 2.8, 0), Vector3(0.65, 0.26, 0.55), beak)
+	for z in [-1.0, 1.0]:
+		ball.call(Vector3(1.5, 3.35, 0.82 * z), Vector3(0.22, 0.26, 0.2), eye)
+		ball.call(Vector3(-0.35, 1.55, 1.3 * z), Vector3(1.1, 0.6, 0.42), yellow)   # a wing
 
 
 ## The captive ball's lane (spec.captive): a red ball at its foot, marks up the floor that light to
@@ -2346,6 +2379,13 @@ func _process(delta: float) -> void:
 	for i in hole_mats.size():
 		hole_mats[i].albedo_color = RED if sim.holes[i] else PIN_WHITE
 		hole_mats[i].emission_energy_multiplier = 0.25 if sim.holes[i] else 0.0
+	if duck != null:
+		duck.position = v3(sim.duck_p)
+		# turns round at each end, towards the player's side
+		var way := clampf(sim.duck_v.x / 14.0, -1.0, 1.0)
+		duck.rotation.y = lerp_angle(duck.rotation.y, -PI * 0.5 + way * PI * 0.42, 0.12)
+		var hit := sim.duck_flash / 0.5
+		duck.rotation.x = 0.3 * hit * sin(hit * 20.0)
 	if cap_ball != null:
 		cap_ball.position = v3(sim.cap_a + sim.cap_dir * sim.cap_s, 0.0) + Vector3(0, Table.BALL_R, 0)
 		for k in cap_marks.size():

@@ -926,6 +926,28 @@ def gruyere(spec):
     return a, tops("#2c3566", ink, "#2c3566", "#3c4780"), ((.92, .94, .98), (1.42, 1.42, 1.45), (.32, .35, .48), (.56, .6, .72))
 
 
+def canard(spec):
+    """a foaming bath on faint tiles; the duck that swims on it is a real one"""
+    a, ink, cream, orange = Art(), "#1d3b36", "#fff8e6", "#e8682a"
+    a.shape(rect(0, 0, W, H), "#b4d088")
+    for k in range(0, 52, 6): a.shape(rect(k - .07, 0, .14, H), "#bfd896")
+    for k in range(5, 107, 6): a.shape(rect(0, k - .07, W, .14), "#bfd896")
+    (x0, y0), (x1, _) = spec["duck"]["a"], spec["duck"]["b"]
+    cx, top = (x0 + x1) / 2, H - y0 + 2.6                                                                     # the tub's rim, just below the duck
+    g = f"translate({cx} {top})"
+    for s in (1, -1): a.shape("M7.6,11.6C10.4,11.8 10.2,15.2 7.8,15.0C6.4,14.8 6.6,13.0 6.4,11.0Z", "#e9b23c", tf=g + f" scale({s} 1)")       # its feet
+    a.shape("M-11.0,0C-10.8,8.6 -7.4,13.0 -3,13.0L3,13.0C7.4,13.0 10.8,8.6 11.0,0Z", "#86c5c6", tf=g)
+    a.shape("M4.2,13.0C8.0,12.2 10.8,8.0 11.0,0L9.2,0C8.8,7.4 7.2,11.4 4.2,13.0Z", "#70b2b5", tf=g)
+    for x, y, r in ((-9.2, -1.0, 1.7), (-6.6, -1.6, 2.1), (-3.5, -1.1, 1.8), (-.6, -1.7, 2.2), (2.6, -1.1, 1.9), (5.6, -1.7, 2.1), (8.6, -1.0, 1.8)): a.shape(disc(x, y, r), "#ffffff", tf=g)
+    a.shape(rect(-12.4, -.7, 24.8, 1.7), "#9bd3d2", "#9bd3d2", .7, tf=g)
+    a.shape(rect(-12.4, 1.2, 24.8, .35), "#70b2b5", tf=g)
+    a.shape("M-8.2,3.4C-7.8,6.4 -6.8,8.6 -5.4,10.0", "none", "#b5e0de", .8, tf=g)
+    for x, y, r in ((13.6, 62.5, 1.5), (16.0, 58.9, 1.0), (12.2, 57.8, .8), (14.4, 55.0, 1.2), (15.9, 65.8, .8)):        # bubbles that got away
+        a.shape(disc(x, y, r), "#d3e6b2", "#f4fae6", .28); a.shape(disc(x - r * .35, y - r * .35, r * .22), "#ffffff")
+    marks(a, spec, orange, orange, cream, ink, "#2f5a52")
+    return a, tops("#2f5a52", ink, "#2f5a52", "#3d7067"), ((.95, .97, .9), (1.42, 1.44, 1.38), (.38, .44, .33), (.62, .7, .54))
+
+
 # ---------------------------------------------------------------- files
 
 def studio(path, top, box, horizon, floor, w=256, h=128):
@@ -963,7 +985,7 @@ const {chromium} = require('playwright'), fs = require('fs');
 })();
 """
 
-BOARDS = {f.__name__: f for f in (ensemble, carrefour, eventail, kiosque, relais, velodrome, swing, slalom, toucan, ballon, phare, voltige, aimant, vague, cobra, corsaire, chevalier, manoir, stade, escargot, volcan, papillon, tournesol, paquebot, renard, rapide, hippodrome, piano, bowling, costaud, gruyere)}
+BOARDS = {f.__name__: f for f in (ensemble, carrefour, eventail, kiosque, relais, velodrome, swing, slalom, toucan, ballon, phare, voltige, aimant, vague, cobra, corsaire, chevalier, manoir, stade, escargot, volcan, papillon, tournesol, paquebot, renard, rapide, hippodrome, piano, bowling, costaud, gruyere, canard)}
 
 
 def main(ids):

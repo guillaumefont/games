@@ -66,7 +66,7 @@ const SCORES := {
 	"bumper": 1000, "sling": 110, "lane": 500, "lane_lit": 5000, "spin": 100, "standup": 1500,
 	"drop": 2500, "bank": 25000, "ramp": 10000, "orbit": 5000, "inlane": 500, "outlane": 5000,
 	"scoop": 5000, "skill": 50000, "jackpot": 100000, "burst": 100000, "blast": 50000, "cellar": 150000, "stage": 75000, "loop": 15000, "disc": 1000, "cuplane": 5000, "tournee": 500000,
-	"deck": 20000, "bottle": 3000, "pin": 1000, "strike": 50000, "hole": 3000, "holes": 50000, "captive": 1000, "bell": 50000, "champagne": 50000, "deckloop": 25000, "door": 250000,
+	"deck": 20000, "bottle": 3000, "pin": 1000, "strike": 50000, "duck": 5000, "ducks": 50000, "hole": 3000, "holes": 50000, "captive": 1000, "bell": 50000, "champagne": 50000, "deckloop": 25000, "door": 250000,
 }
 ## La caisse bursts every few visits in a ball and opens the secret door for a while.
 const CAISSE_BURST_EVERY := 3
@@ -205,6 +205,17 @@ const HOLE_R := 1.5
 const HOLE_CATCH := 0.9        # how near its middle, and how slow, a ball must be to drop in
 const HOLE_SPEED := 120.0
 const HOLE_SPREAD := 0.12
+var duck := false              # a target gliding to and fro (spec.duck), and its hits towards the next bonus
+var duck_p := Vector2.ZERO
+var duck_v := Vector2.ZERO
+var duck_n := 0
+var duck_flash := 0.0
+var _duck_a := Vector2.ZERO
+var _duck_b := Vector2.ZERO
+var _duck_w := 1.0
+var _duck_t := 0.0
+const DUCK_R := 1.7
+const DUCKS := 10              # so many hits pay the bonus
 var cap := false               # a captive ball (spec.captive): it rests at cap_a, its lane climbs to the bell at cap_b
 var cap_a := Vector2.ZERO
 var cap_dir := Vector2.UP
@@ -257,6 +268,12 @@ func _init(seed_value: int = 1, board: Dictionary = {}) -> void:
 	pin_flash.fill(0.0)
 	holes.resize(table.spec.get("holes", []).size())
 	holes.fill(false)
+	duck = table.spec.has("duck")
+	if duck:
+		_duck_a = Board.v2(table.spec.duck.a)
+		_duck_b = Board.v2(table.spec.duck.b)
+		_duck_w = TAU / float(table.spec.duck.period)
+		_glide(0.0)
 	cap = table.spec.has("captive")
 	if cap:
 		cap_a = Board.v2(table.spec.captive.a)
@@ -523,6 +540,9 @@ func step(input: Dictionary = {}) -> void:
 		_ball_ball()
 		if cap:
 			_captive(h)
+		if duck:
+			_glide(dt / SUB)
+			_hit_duck()
 	for b in balls:
 		_special(b, dt)
 	for k in _cool.keys():
@@ -536,6 +556,7 @@ func step(input: Dictionary = {}) -> void:
 		bumper_flash[i] = maxf(0.0, bumper_flash[i] - dt)
 	for i in pin_flash.size():
 		pin_flash[i] = maxf(0.0, pin_flash[i] - dt)
+	duck_flash = maxf(0.0, duck_flash - dt)
 	cap_show = maxf(0.0, cap_show - dt)
 	bell_flash = maxf(0.0, bell_flash - dt)
 	for i in 2:
@@ -914,6 +935,33 @@ func _ball_ball() -> void:
 				b.v += n * imp
 				if -vn > 40.0:
 					_event("clack", 0, -vn)
+
+
+## The gliding target (spec.duck): slowest at both ends of its way, never still for long.
+func _glide(h: float) -> void:
+	_duck_t += h
+	duck_p = _duck_a.lerp(_duck_b, 0.5 - 0.5 * cos(_duck_w * _duck_t))
+	duck_v = (_duck_b - _duck_a) * 0.5 * _duck_w * sin(_duck_w * _duck_t) / SPEED   # as the ball feels it
+
+
+func _hit_duck() -> void:
+	for b in balls:
+		if b.state != "play" or b.layer != 0:
+			continue
+		var d := b.p - duck_p
+		var dist := d.length()
+		var reach := Table.BALL_R + DUCK_R
+		if dist >= reach or dist < 1e-6:
+			continue
+		var n := d / dist
+		b.p = duck_p + n * reach
+		var vn := (b.v - duck_v).dot(n)
+		if vn >= 0.0:
+			continue
+		b.v -= 1.5 * vn * n
+		if -vn > 50.0 and _ready("duck", 0.3):
+			duck_flash = 0.5
+			_event("duck", 0)
 
 
 ## The captive ball (spec.captive): it only moves along its lane. A ball in play gives it its push, as
@@ -1489,6 +1537,16 @@ func _on(kind: String, id: int, value: float) -> void:
 				_count("holes")
 				say("ALL HOLES", _fmt(SCORES.holes), 2.0)
 				_event("holes", 0)
+		"duck":
+			add_score(SCORES.duck)
+			_count("duck")
+			duck_n += 1
+			if duck_n >= DUCKS:
+				duck_n = 0
+				add_score(SCORES.ducks)
+				_count("ducks")
+				say("COIN COIN !", _fmt(SCORES.ducks), 2.0)
+				_event("ducks", 0)
 		"captive":
 			cap_mark = id
 			cap_show = 2.0

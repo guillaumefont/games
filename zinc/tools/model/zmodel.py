@@ -443,6 +443,8 @@ def compile_board(desc, lenient=False):
         part("pins", _pins, desc["pins"])
     if "holes" in desc:
         part("holes", _holes, desc["holes"])
+    if "duck" in desc:
+        part("duck", _duck, desc["duck"])
     if "captive" in desc:
         part("captive", _captive, desc["captive"])
     if "lanes" in desc:
@@ -1148,6 +1150,17 @@ def _holes(b, holes):
     for i, p in enumerate(ps):
         near = min([dist(p, q) for j, q in enumerate(ps) if j != i] or [99.0])
         b.must(near >= 2 * BALL, "Holes apart", f"hole {i + 1}: {near:.1f} cm from the next one (>= {2 * BALL:.1f})")
+
+
+DUCK_R = 1.7                   # the gliding target (Sim.DUCK_R)
+
+
+def _duck(b, k):
+    """LE CANARD (2027-01-01): a target that glides to and fro between `from` and `to`, once in `period` seconds.
+    It never stops, so nothing can rest on it; all along its way a ball fits between it and the rest."""
+    p, q = cell(k["from"]), cell(k["to"])
+    b.spec["duck"] = {"a": list(p), "b": list(q), "period": float(k.get("period", 5.0))}
+    b.solid("target", "gliding target", [p, q], DUCK_R)
 
 
 def _captive(b, c):
