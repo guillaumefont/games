@@ -733,7 +733,7 @@ func _restyle(scr: Control) -> void:
 		if btn and not carbon:
 			ink = Home.INK if (btn.get_meta("primary", false) or dark) else Color.WHITE
 		if btn and carbon and btn.get_meta("primary", false) and (n is Button or (n is Label and n.get_theme_font_size("font_size") >= 20)):
-			ink = Ui.accent_on_page()
+			ink = Ui.button_on_page()
 		if n is Label:
 			var l := n as Label
 			var c := l.get_theme_color("font_color")
@@ -804,7 +804,7 @@ func go_button(parent: Control, text: String, act: String, arg: Variant = null, 
 		e.content_margin_bottom = 20
 	b.add_theme_font_override("font", Ui.italic())
 	b.add_theme_font_size_override("font_size", 28)
-	var on := Ui.on_accent()
+	var on := Ui.on_button()
 	for c in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
 		b.add_theme_color_override(c, on)
 	b.add_theme_color_override("font_disabled_color", Color(Ui.ink(), 0.4))
