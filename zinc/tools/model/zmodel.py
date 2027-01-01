@@ -447,6 +447,8 @@ def compile_board(desc, lenient=False):
         part("duck", _duck, desc["duck"])
     if "moles" in desc:
         part("moles", _moles, desc["moles"])
+    if "dam" in desc:
+        part("dam", _dam, desc["dam"])
     if "vine" in desc:
         part("vine", _vine, desc["vine"])
     if "web" in desc:
@@ -1167,6 +1169,7 @@ def _holes(b, holes):
 
 DUCK_R = 1.7                   # the gliding target (Sim.DUCK_R)
 MONKEY_R, VINE_MAX = 1.9, 62.0      # Sim.MONKEY_R, Sim.VINE_MAX
+LOG_R, LODGE_R = 0.7, 2.1      # Sim.LOG_R, Sim.LODGE_R
 MOLE_R = 1.9      # Sim.MOLE_R
 
 
@@ -1186,6 +1189,22 @@ def _moles(b, k):
     b.spec["moles"] = [list(p) for p in at]
     for i, p in enumerate(at):
         b.solid("target", f"mole {i + 1}", [p], MOLE_R)
+
+
+def _dam(b, k):
+    """LE CASTOR (2027-01-01): a dam of logs from `at[0]` to `at[1]`, where the beaver's round lodge ends it. Three
+    hits break it, then water runs down `stream` (points, `w` cm wide to each side) for a while and carries slow
+    balls along; the dam slopes so that nothing rests on it, and a ball fits through once it is open."""
+    p, q = (cell(c) for c in k["at"])
+    u = norm(sub(q, p))
+    lodge = (q[0] + u[0] * LODGE_R, q[1] + u[1] * LODGE_R)
+    b.must(dist(p, q) >= 2 * LOG_R + BALL + 0.3, "Dam", f"{dist(p, q):.1f} cm of logs: a ball fits through when they are gone")
+    b.must(abs(u[1]) >= 0.25, "Dam", f"slope {abs(u[1]):.2f} (at least .25, or a ball rests on it)")
+    path, w = [cell(c) for c in k["stream"]], float(k.get("w", 3.0))
+    b.must(all(s[1] > t[1] for s, t in zip(path, path[1:])), "Stream", "runs down the table all the way")
+    b.spec["dam"] = {"a": list(p), "b": list(q), "lodge": list(lodge), "stream": [list(c) for c in path], "w": w}
+    b.solid("target", "dam", [p, lodge], LOG_R)
+    b.solid("target", "lodge", [lodge], LODGE_R)
 
 
 def _vine(b, k):
