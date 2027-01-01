@@ -40,6 +40,7 @@ var _side := INF             # from which side the winner is shown, INF before i
 var _eye := Vector3.ZERO     # follows the robot, smoothly when it is thrown or vanishes
 var _things := {}            # beacons and springboards on the ground, cables
 var _near := 1.0             # the camera comes closer when a wall stands behind the robot
+var _zones := []             # of the zones mode: {"ring", "wall", "disc"} materials
 var _puffs := []
 var _next_puff := 0
 
@@ -204,14 +205,54 @@ func start(s: Sim) -> void:
 	watch = 0
 	_wreck.clear()
 	for r in s.robots:
-		var v := RobotView.new()
-		add_child(v)
-		v.setup(r.build)
-		# the opponents' plates are red, the team mates' blue
-		v.armour = Color.WHITE if r.id == 0 else Color(0.5, 0.72, 1.0) if r.team == 0 else Color(0.95, 0.34, 0.27)
-		v.ring(Color("22e6ff") if r.id == 0 else Color("3f8cff") if r.team == 0 else Color("ff4a2a"))
-		views.append(v)
-		v.follow(r, s, 0.001)
+		views.append(_view(r))
+	_zones.clear()
+	for z in s.zones:
+		var at := Vector3(z.pos.x, 0, z.pos.y)
+		var ring := TorusMesh.new()
+		ring.inner_radius = Sim.ZONE_R - 0.28
+		ring.outer_radius = Sim.ZONE_R
+		ring.rings = 48
+		ring.ring_segments = 4
+		var wall := CylinderMesh.new()
+		wall.top_radius = Sim.ZONE_R - 0.14
+		wall.bottom_radius = Sim.ZONE_R - 0.14
+		wall.height = 1.1
+		wall.radial_segments = 48
+		wall.rings = 0
+		wall.cap_top = false
+		wall.cap_bottom = false
+		var disc := CylinderMesh.new()
+		disc.top_radius = Sim.ZONE_R - 0.2
+		disc.bottom_radius = disc.top_radius
+		disc.height = 0.02
+		disc.radial_segments = 48
+		disc.rings = 0
+		var paints := {"ring": _flat(Color.WHITE), "wall": _flat(Color.WHITE), "disc": _flat(Color.WHITE)}
+		paints.wall.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		paints.disc.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		paints.wall.cull_mode = BaseMaterial3D.CULL_DISABLED
+		for k in paints:
+			var n := MeshInstance3D.new()
+			n.mesh = {"ring": ring, "wall": wall, "disc": disc}[k]
+			n.material_override = paints[k]
+			n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			n.position = at + Vector3(0, {"ring": 0.1, "wall": 0.6, "disc": 0.06}[k], 0)
+			n.scale.y = 0.5 if k == "ring" else 1.0
+			_fx.add_child(n)
+		_zones.append(paints)
+
+
+## The robot of a fight, at its place in the scene.
+func _view(r: Sim.Robot) -> RobotView:
+	var v := RobotView.new()
+	add_child(v)
+	v.setup(r.build)
+	# the opponents' plates are red, the team mates' blue
+	v.armour = Color.WHITE if r.id == 0 else Color(0.5, 0.72, 1.0) if r.team == 0 else Color(0.95, 0.34, 0.27)
+	v.ring(Color("22e6ff") if r.id == 0 else Color("3f8cff") if r.team == 0 else Color("ff4a2a"))
+	v.follow(r, sim, 0.001)
+	return v
 
 
 ## Shows the events of the last steps; Game plays the sounds from the same list.
@@ -266,6 +307,13 @@ func play(events: Array) -> void:
 				_quake(e.pos, 0.18)
 			"mort":
 				_blow_up(e.robot)
+			"retour":
+				_bring_back(e.robot)
+			"zone":
+				if e.team >= 0:
+					var c := Hud.MATE if e.team == 0 else Hud.FOE
+					var at := Vector3(sim.zones[e.zone].pos.x, 0, sim.zones[e.zone].pos.y)
+					_streak(at, at + Vector3(0, 14, 0), 1.2, Color(c, 0.55), 0.7)
 
 
 func _break(who: int, i: int) -> void:
@@ -286,6 +334,20 @@ func _blow_up(who: int) -> void:
 			left.append(i)
 	_wreck.append({"who": who, "left": left, "t": 0.25})
 	views[who].out()
+
+
+## Zones mode: a new view for a robot that returns.
+func _bring_back(who: int) -> void:
+	_wreck = _wreck.filter(func(w): return w.who != who)
+	var v := views[who]
+	_old_paint.append([v.skin, v.parts.map(func(p): return p.paint)])
+	v.queue_free()
+	var r := sim.robots[who]
+	views[who] = _view(r)
+	var at := Vector3(r.pos.x, 0, r.pos.y)
+	_streak(at, at + Vector3(0, 9, 0), 1.0, Color(LASER, 0.5), 0.5)
+	if who == 0:
+		_cut = true
 
 
 ## Puffs come from a fixed pool: making and freeing a mesh for each one, dozens a second, is a load phone
@@ -490,6 +552,11 @@ func _fight(dt: float) -> void:
 			d.rot *= 0.4
 			if d.vel.length() < 1.2:
 				d.up = false
+	for k in _zones.size():
+		var c := Hud.zone_color(sim.zones[k])
+		_zones[k].ring.albedo_color = c
+		_zones[k].disc.albedo_color = Color(c * Color(0.6, 0.6, 0.6), 0.62)
+		_zones[k].wall.albedo_color = Color(c, 0.3 if sim.zones[k].fought() and fmod(sim.time, 0.5) < 0.25 else 0.16)
 	_hold_beams(smoke)
 	_modules(smoke)
 	# smoke from robots in a bad way, but none in front of the last close view
@@ -606,8 +673,11 @@ func _camera(dt: float) -> void:
 			look = Vector3(r.pos.x, r.y + 2.0, r.pos.y)
 			from = _clear_view(r)
 			speed = 3.0
-			for v in views:
-				v.visible = true
+			# nobody between the camera and the winner
+			for i in views.size():
+				var p := sim.robots[i].pos
+				var near := Geometry2D.get_closest_point_to_segment(p, Vector2(from.x, from.z), r.pos)
+				views[i].visible = i == r.id or sim.robots[i].out or near.distance_to(p) > 2.4
 		else:
 			if r.id != 0:
 				yaw = lerp_angle(yaw, r.torso, 1.0 - exp(-dt * 3.0))

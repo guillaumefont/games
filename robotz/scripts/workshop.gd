@@ -41,6 +41,8 @@ var _foe_info: Label
 var _prev: Button
 var _next: Button
 var _go: Button
+var zones := false               # the next fight is for the zones A, B and C
+var _modes: Array[Button] = []
 var _bars := {}
 var _banner: PanelContainer
 var _banner_title: Label
@@ -219,6 +221,13 @@ func _make_foe() -> void:
 		if Parts.error(build) == "":
 			fight.emit())
 	add_child(_go)
+	for i in 2:
+		var b := Ui.button(["Destruction", "Zones A B C"][i], 17)
+		b.name = ["mode_destruction", "mode_zones"][i]
+		Ui.place(b, PRESET_BOTTOM_LEFT, 412 + i * 117, -192, 525 + i * 117, -138)
+		b.pressed.connect(func(): zones = i == 1; said.emit("clic"); refresh(); changed.emit([]))
+		add_child(b)
+		_modes.append(b)
 
 
 ## Shows the back of the robot for the modules, its front again for the rest.
@@ -260,6 +269,8 @@ func refresh(note := "") -> void:
 	get_node("son").text = "Son\ncoupé" if Sfx.muted else "Son\nactivé"
 	for i in _tabs.size():
 		Ui.paint(_tabs[i], Ui.CYAN if i == tab else Ui.CARD, Ui.NAVY if i == tab else Ui.WHITE)
+	for i in 2:
+		Ui.paint(_modes[i], Ui.CYAN if zones == (i == 1) else Ui.CARD, Ui.NAVY if zones == (i == 1) else Ui.WHITE)
 	for c in _body.get_children():
 		_body.remove_child(c)
 		c.queue_free()

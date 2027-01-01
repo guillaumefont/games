@@ -297,18 +297,21 @@ func _draw() -> void:
 	if sim.over and _big_t < 2.6:
 		_result()
 		return
+	_marks()
 	_tags()
 	for i in _news.size():
 		var a := minf(1.0, _news[i][2] * 3.0)
-		var at := Vector2(0, 122 + i * 34)
+		var at := Vector2(0, (122 if sim.zones.is_empty() else 164) + i * 34)
 		draw_string_outline(Ui.bold(), at, _news[i][0], HORIZONTAL_ALIGNMENT_CENTER, size.x, 27, 10, Color(Ui.NAVY, a))
 		_text(at, _news[i][0], 27, Color(Ui.GREEN if _news[i][1] else Ui.ORANGE, a), HORIZONTAL_ALIGNMENT_CENTER, size.x)
 	_teams()
+	_score()
 	if sim.over:
 		_result()
 		return
 	if sim.robots[0].out:
-		_text(Vector2(0, size.y - 70), "Ton robot est détruit, ton équipe continue", 28, Ui.WHITE, HORIZONTAL_ALIGNMENT_CENTER, size.x)
+		draw_style_box(Ui.box(Color(Ui.NAVY, 0.75), Color.TRANSPARENT, 12), Rect2(size.x / 2 - 310, size.y - 106, 620, 84))
+		_text(Vector2(0, size.y - 70), "Ton robot est détruit, ton équipe continue" if sim.zones.is_empty() else "Retour au combat dans %d s" % ceili(sim.robots[0].back), 28, Ui.WHITE, HORIZONTAL_ALIGNMENT_CENTER, size.x)
 		if sim.robots.filter(func(r): return r.team == 0 and not r.out).size() > 1:
 			_text(Vector2(0, size.y - 36), "Touche pour suivre l’autre robot", 20, Ui.SOFT, HORIZONTAL_ALIGNMENT_CENTER, size.x)
 		return
@@ -429,6 +432,61 @@ func _teams() -> void:
 				draw_rect(Rect2(bar.position, Vector2(38 * r.life(), 6)), Ui.GREEN if r.id == 0 else Color.WHITE)
 
 
+static func zone_color(z: Sim.Zone) -> Color:
+	return [MATE, FOE, Color("e8eef6")][z.team]
+
+
+## The letter of a zone in the colour of who holds it. The ring shows how much of it is taken.
+func _badge(on: CanvasItem, at: Vector2, k: int, r: float) -> void:
+	var z := sim.zones[k]
+	var c := zone_color(z)
+	on.draw_circle(at, r + 2, Color(Ui.NAVY, 0.9), true, -1, true)
+	on.draw_circle(at, r - 1, c if z.team >= 0 else Color("5b6a80"), true, -1, true)
+	if absf(z.own) > 0.01 and absf(z.own) < 1.0:
+		on.draw_arc(at, r, -PI / 2, -PI / 2 + TAU * absf(z.own), 32, Ui.WHITE if z.team >= 0 else MATE if z.own > 0.0 else FOE, maxf(2.5, r * 0.2), true)
+	var s := roundi(r * 1.3)
+	on.draw_string(Ui.bold(), at + Vector2(-r, s * 0.36), "ABC"[k], HORIZONTAL_ALIGNMENT_CENTER, r * 2, s, Ui.WHITE)
+
+
+## Zones mode: the points of both teams, and the three zones between them.
+func _score() -> void:
+	if sim.zones.is_empty():
+		return
+	const LONG := 186.0
+	for t in 2:
+		var side := 1.0 if t else -1.0
+		var full := Rect2(size.x / 2 + (68.0 if t else -68.0 - LONG), 90, LONG, 20)
+		draw_rect(full.grow(3), Color(Ui.NAVY, 0.85))
+		var w: float = LONG * sim.score[t] / Sim.GOAL
+		draw_rect(Rect2(full.position.x if t else full.end.x - w, full.position.y, w, full.size.y), FOE if t else MATE)
+		var n := str(int(sim.score[t]))
+		var at := Vector2(size.x / 2 + side * (68.0 + LONG / 2) - 40, 108)
+		draw_string_outline(Ui.bold(), at, n, HORIZONTAL_ALIGNMENT_CENTER, 80, 21, 6, Color(Ui.NAVY, 0.9))
+		_text(at, n, 21, Ui.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 80)
+	for k in 3:
+		_badge(self, Vector2(size.x / 2 + (k - 1) * 41, 100), k, 17.0)
+
+
+## Zones mode: the letter of each zone over it in the arena, with its distance.
+func _marks() -> void:
+	if arena == null or sim.over:
+		return
+	var from := sim.robots[arena.watched()].pos
+	for k in sim.zones.size():
+		var z := sim.zones[k]
+		var top := Vector3(z.pos.x, 5.5, z.pos.y)
+		if arena.cam.is_position_behind(top) or from.distance_to(z.pos) < Sim.ZONE_R:
+			continue
+		var at := arena.cam.unproject_position(top)
+		if at.x < 20 or at.x > size.x - 20 or at.x < 260 and at.y < 220:
+			continue
+		at.y = maxf(at.y, 150.0)
+		_badge(self, at, k, 20.0)
+		var d := "%d m" % from.distance_to(z.pos)
+		draw_string_outline(Ui.bold(), at + Vector2(-40, 42), d, HORIZONTAL_ALIGNMENT_CENTER, 80, 17, 6, Color(Ui.NAVY, 0.85))
+		_text(at + Vector2(-40, 42), d, 17, Ui.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 80)
+
+
 ## The map turns with the view: up is straight ahead. The robot the camera follows stays at the same place on it.
 func _draw_map() -> void:
 	if sim == null or arena == null:
@@ -443,10 +501,13 @@ func _draw_map() -> void:
 	_map.draw_colored_polygon(edge, Color("8fa2b8", 0.55))
 	edge.append(edge[0])
 	_map.draw_polyline(edge, Color(Ui.WHITE, 0.9), 2.5, true)
-	for z in Sim.ZONES:
-		_map.draw_circle(on.call(z), Sim.ZONE_R * MAP_SCALE, Color(Ui.WHITE, 0.45), false, 1.5, true)
+	for z in sim.zones:
+		_map.draw_circle(on.call(z.pos), Sim.ZONE_R * MAP_SCALE, Color(zone_color(z), 0.55), true, -1, true)
 	for q in Sim.walls:
 		_map.draw_colored_polygon(shape.call([q.position, Vector2(q.end.x, q.position.y), q.end, Vector2(q.position.x, q.end.y)]), Color("26364d", 0.95))
+	for k in sim.zones.size():
+		var at: Vector2 = on.call(sim.zones[k].pos)
+		_badge(_map, at.clamp(Vector2(13, 13), MAP - Vector2(13, 13)), k, 11.0)
 	for r in sim.robots:
 		if r.out:
 			continue
@@ -467,6 +528,7 @@ func _tags() -> void:
 	if arena == null or sim.over:
 		return
 	var eye := Vector2(arena.cam.position.x, arena.cam.position.z)
+	var told := []      # distances already written, so that two do not overlap
 	for r in sim.robots:
 		if r.out or r.id == arena.watched():
 			continue
@@ -477,7 +539,7 @@ func _tags() -> void:
 			if Sim.blocked(eye, r.pos) and Sim.hidden(sim.robots[arena.watched()], r):
 				continue
 			var k := clampf(20.0 / eye.distance_to(r.pos), 0.5, 1.1)
-			at.y = maxf(at.y, 110.0)
+			at.y = maxf(at.y, 110.0 if sim.zones.is_empty() else 150.0)
 			var w := 92.0 * k
 			var h := 10.0 * k
 			var box := Rect2(at.x - w / 2, at.y - h, w, h)
@@ -500,6 +562,9 @@ func _tags() -> void:
 		p.y = clampf(p.y, 230.0, size.y - 300.0) if p.x < 300 or p.x > size.x - 300 else clampf(p.y, 120.0, size.y - 110.0)
 		var side := way.orthogonal()
 		draw_colored_polygon(PackedVector2Array([p + way * 24, p - way * 14 + side * 19, p - way * 14 - side * 19]), c)
+		if told.any(func(q): return absf(q.x - p.x) < 56 and absf(q.y - p.y) < 20):
+			continue
+		told.append(p)
 		draw_string_outline(Ui.bold(), p - way * 34 + Vector2(-30, 7), "%d m" % from.distance_to(r.pos), HORIZONTAL_ALIGNMENT_CENTER, 60, 18, 6, Ui.NAVY)
 		_text(p - way * 34 + Vector2(-30, 7), "%d m" % from.distance_to(r.pos), 18, Ui.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 60)
 

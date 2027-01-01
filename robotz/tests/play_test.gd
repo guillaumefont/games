@@ -307,6 +307,22 @@ func _initialize() -> void:
 	check(g.workshop._banner.visible and g.workshop._banner_title.text == "Perdu" and g.unlocked == 1, "a defeat unlocks nothing")
 
 	check(g.sim == null, "a touch skips the end of the fight")
+	await tap(find("mode_zones"))
+	await tap(g.workshop._go)
+	while g._count > 0.0:
+		await process_frame
+	check(g.sim.zones.size() == 3 and g.arena._zones.size() == 3, "the other mode has the zones A, B and C")
+	var old_view := g.arena.views[0]
+	g.sim._hurt(0, 99999, "test")
+	for i in int((Sim.BACK + 1.0) * 60):
+		await process_frame
+	check(not g.sim.robots[0].out and g.arena.views[0] != old_view and g.arena.views[0].visible and g.arena.watched() == 0, "there, the destroyed robot comes back and the camera with it")
+	g.sim.score[1] = Sim.GOAL
+	for i in 400:
+		await process_frame
+		if g.sim == null:
+			break
+	check(g.workshop._banner_title.text == "Perdu" and g.workshop._banner_text.text.contains("points") and g.unlocked == 1, "the points decide who wins")
 	await tap(g.workshop.get_node("son"))
 	check(Sfx.muted and AudioServer.is_bus_mute(0), "the sound can be turned off")
 	await tap(g.workshop.get_node("son"))
@@ -319,6 +335,7 @@ func _initialize() -> void:
 	await frames(3)
 	check(g.stock.owned("bas_jambes") == 1 and g.stock.fer == before[0] + 6, "parts and materials are kept")
 	check(g.build == saved and g.unlocked == 1, "the robot and the opponents are kept")
+	check(g.workshop.zones, "the mode too")
 	g.free()
 	var d2: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(Game.SAVE))
 	d2.build.erase("deco")
