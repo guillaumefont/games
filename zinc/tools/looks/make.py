@@ -1156,6 +1156,25 @@ def mouton(spec):
     return a, tops("#3f6b5a", ink, "#3d3a7c", "#4c7c69"), ((.86, .88, 1), (1.5, 1.49, 1.48), (.25, .25, .48), (.46, .46, .7))
 
 
+def kangourou(spec):
+    """dusk in the outback: the sun goes down behind a red rock with one acacia, grass tufts a shade apart"""
+    a, ink, cream, rock, sun, tuft = Art(), "#4a2636", "#fff3e2", "#b4472f", "#ffd06a", "#b97e90"
+    a.shape(rect(0, 0, W, H), "#c98f9f")
+    for x, y, s in ((13.5, 29.5, 1.0), (33.5, 27.5, .9), (24.5, 40.5, 1.0), (8.5, 52.5, .9), (39.5, 53.5, 1.0), (13.0, 71.5, .9), (36.0, 72.5, 1.0), (40.5, 42.5, .8)):   # tufts
+        t = f"translate({x} {y}) scale({s})"
+        for r in (-52, -26, 0, 26, 52): a.shape("M-.35,0Q-.2,-2.2 0,-3.2Q.2,-2.2 .35,0Z", tuft, tf=t + f" rotate({r})")
+    g = "translate(24 58.5)"                                                                                      # sun, rock, acacia
+    a.shape(disc(0, 0, 9.2), sun, tf=g)
+    a.shape(disc(0, 0, 6.6), "#ffdf93", tf=g)
+    a.shape("M-8.1,4.3C-7.4,2.2 -6.4,1.5 -5.2,1.1C-3.0,.3 2.4,.1 4.6,1.0C6.2,1.6 7.4,2.6 8.1,4.3A9.2,9.2 0 0 1 -8.1,4.3Z", rock, tf=g)
+    for x, h_ in ((-4.0, 5.0), (-1.2, 5.6), (1.6, 5.5), (4.5, 4.9)): a.shape(f"M{x},2.2Q{x + .5},{h_ * .7} {x - .1},{h_}", "none", "#9a3a27", .42, tf=g)
+    a.shape("M-3.9,1.2C-3.5,-.6 -3.9,-1.6 -4.9,-2.8L-4.4,-3.1C-3.7,-2.3 -3.4,-1.9 -3.2,-1.4C-3.0,-2.0 -2.5,-2.6 -1.8,-3.1L-1.4,-2.8C-2.5,-1.7 -2.8,-.5 -2.9,1.0Z", ink, tf=g)
+    a.shape("M-7.4,-2.7C-7.0,-3.9 -5.6,-4.5 -4.4,-4.4C-3.4,-5.1 -1.6,-4.9 -.9,-4.1C.2,-4.0 1.0,-3.4 1.1,-2.7C-.6,-2.3 -5.4,-2.3 -7.4,-2.7Z", ink, tf=g)
+    for x, y, s in ((3.6, -4.2, 1.0), (5.6, -2.3, .75)): a.shape("M-1.5,-.5Q-.7,-1.0 0,0Q.7,-1.0 1.5,-.5", "none", ink, .34, tf=f"translate({24 + x} {58.5 + y}) scale({s})")   # two birds
+    marks(a, spec, "#a52f26", "#a52f26", cream, ink, "#8f3527")
+    return a, tops("#a8432e", ink, "#8f3527", "#bb5238"), ((1, .95, .92), (1.45, 1.4, 1.38), (.44, .3, .36), (.68, .54, .58))
+
+
 # ---------------------------------------------------------------- files
 
 def studio(path, top, box, horizon, floor, w=256, h=128):
@@ -1193,7 +1212,7 @@ const {chromium} = require('playwright'), fs = require('fs');
 })();
 """
 
-BOARDS = {f.__name__: f for f in (ensemble, carrefour, eventail, kiosque, relais, velodrome, swing, slalom, toucan, ballon, phare, voltige, aimant, vague, cobra, corsaire, chevalier, manoir, stade, escargot, volcan, papillon, tournesol, paquebot, renard, rapide, hippodrome, piano, bowling, costaud, gruyere, canard, moulin, taupe, jean, sushi, araignee, singe, castor, baleine, mouton)}
+BOARDS = {f.__name__: f for f in (ensemble, carrefour, eventail, kiosque, relais, velodrome, swing, slalom, toucan, ballon, phare, voltige, aimant, vague, cobra, corsaire, chevalier, manoir, stade, escargot, volcan, papillon, tournesol, paquebot, renard, rapide, hippodrome, piano, bowling, costaud, gruyere, canard, moulin, taupe, jean, sushi, araignee, singe, castor, baleine, mouton, kangourou)}
 
 
 def main(ids):

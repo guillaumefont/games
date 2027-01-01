@@ -449,6 +449,8 @@ def compile_board(desc, lenient=False):
         part("moles", _moles, desc["moles"])
     if "sheep" in desc:
         part("sheep", _sheep, desc["sheep"])
+    if "roo" in desc:
+        part("roo", _roo, desc["roo"])
     if "whale" in desc:
         part("whale", _whale, desc["whale"])
     if "dam" in desc:
@@ -1174,6 +1176,7 @@ def _holes(b, holes):
 DUCK_R = 1.7                   # the gliding target (Sim.DUCK_R)
 MONKEY_R, VINE_MAX = 1.9, 62.0      # Sim.MONKEY_R, Sim.VINE_MAX
 LOG_R, LODGE_R = 0.7, 2.1      # Sim.LOG_R, Sim.LODGE_R
+ROO_R = 2.2        # Sim.ROO_R
 SHEEP_R = 2.0      # Sim.SHEEP_R
 MOLE_R = 1.9      # Sim.MOLE_R
 
@@ -1206,6 +1209,17 @@ def _sheep(b, k):
         b.must(dist(p, q) >= 2 * SHEEP_R + POP_GAP_MIN, "Sheep spots", f"{i + 1} and {(i + 1) % len(at) + 1}: {dist(p, q) - 2 * SHEEP_R:.1f} cm between two sheep (>= {POP_GAP_MIN:.1f})")
     b.spec["sheep"] = {"spots": [list(p) for p in at], "count": n}
     b.solid("target", "sheep", at + [at[0]], SHEEP_R)
+
+
+def _roo(b, k):
+    """LE KANGOUROU (2027-01-01): a kangaroo that stands `at`, takes a ball shot into its pouch from below and leaps
+    along `hops` (x, y, height of the ground there) up the table, where it tosses the ball to one of the top lanes."""
+    at, hops = cell(k["at"]), [(float(x), float(y), float(z)) for x, y, z in k["hops"]]
+    way = [at] + [h[:2] for h in hops]
+    b.must(1 <= len(hops) <= 4, "Kangaroo", f"{len(hops)} leaps")
+    b.must(all(q[1] > p[1] and dist(p, q) <= 18.0 for p, q in zip(way, way[1:])), "Kangaroo leaps", "up the table, 18 cm at most: " + ", ".join(f"{dist(p, q):.0f}" for p, q in zip(way, way[1:])))
+    b.spec["roo"] = {"at": list(at), "hops": [list(h) for h in hops]}
+    b.solid("target", "roo", [at], ROO_R)
 
 
 def _whale(b, k):

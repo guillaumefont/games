@@ -73,6 +73,7 @@ extends RefCounted
 ##   dam:      {a, b, lodge, stream: [[x, y], ...], w}   logs from a to the round lodge: three hits break them, then water runs down the stream and carries slow balls
 ##   vine:     {at, length}       a monkey on a vine that a ball can swing out to the bananas on each side
 ##   moles:    [[x, y], ...]     targets that take turns to come up out of the floor
+##   roo:      {at, hops}         a kangaroo that takes the ball in its pouch and leaps up the table (hops: x, y, height)
 ##   duck:     {a, b, period}     a target that glides to and fro between a and b
 ##   mill:     {c, r, wind}      four sails turning freely round c: a ball spins them, the wind never lets them stop
 ##   captive:  {a: [x, y], b: [x, y], pull}  a ball kept in a lane: it rests at a, a hit drives it up towards the bell at b

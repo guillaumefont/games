@@ -37,6 +37,7 @@ var zip_at := 0.0
 var zipper: Node3D                 # the slider of the zip on the floor (spec.zip)
 var spider: Node3D                 # it hangs over its web, higher than a ball (spec.web)
 var spider_p := Vector2.ZERO
+var kangaroo: Node3D               # carries the ball up the table (spec.roo)
 var sheep_nodes := []               # the walking bumpers (spec.sheep)
 var whale: Node3D                 # over its block, higher than a ball (spec.whale)
 var whale_spout: Node3D
@@ -250,6 +251,7 @@ func setup(s: Sim) -> void:
 	_beaver()
 	_whale()
 	_sheep()
+	_kangaroo()
 	_mill()
 
 
@@ -517,6 +519,8 @@ func moving_parts() -> Array:
 	if spider != null:
 		out.append(spider)
 	out.append_array(sheep_nodes)
+	if kangaroo != null:
+		out.append(kangaroo)
 	if whale != null:
 		out.append_array([whale, whale_spout])
 	if beaver != null:
@@ -1346,6 +1350,88 @@ func _moles() -> void:
 			ball.call(Vector3(0.62 * x, 3.1, 0.95), Vector3(0.2, 0.24, 0.2), black)
 			ball.call(Vector3(1.25 * x, 0.75, 1.35), Vector3(0.55, 0.3, 0.5), pink)   # a paw
 			prism(PackedVector2Array([Vector2(0.2 * x - 0.16, -1.9), Vector2(0.2 * x + 0.16, -1.9), Vector2(0.2 * x + 0.16, -1.7), Vector2(0.2 * x - 0.16, -1.7)]), 1.25, 1.75, tooth, n)
+
+
+## The kangaroo (spec.roo): upright on two big feet, with its tail on the ground behind it, a red scarf and a pouch
+## the ball looks out of. One mesh, as the sheep.
+func _kangaroo() -> void:
+	if not sim.roo:
+		return
+	var fur := own_mat(Color("d98545"))
+	var light := own_mat(Color("fbe6c8"))
+	var dark := own_mat(Color("3a2a2e"))
+	var red := own_mat(Color("d8403a"))
+	var inner := own_mat(Color("8a4a34"))
+	var sp := SphereMesh.new()
+	sp.radius = 1.0
+	sp.height = 2.0
+	sp.radial_segments = 18
+	sp.rings = 9
+	var parts := {}
+	var ball := func(pos: Vector3, size: Vector3, m: Material, turn := Vector3.ZERO) -> void:
+		if not parts.has(m):
+			parts[m] = SurfaceTool.new()
+		parts[m].append_from(sp, 0, Transform3D(Basis.from_euler(turn) * Basis.from_scale(size), pos))
+	ball.call(Vector3(0, 2.0, -0.35), Vector3(1.6, 1.75, 1.45), fur)                       # haunches, chest, neck
+	ball.call(Vector3(0, 3.7, -0.15), Vector3(1.08, 1.5, 0.95), fur)
+	ball.call(Vector3(0, 3.75, 0.25), Vector3(0.75, 1.1, 0.72), light)
+	ball.call(Vector3(0, 4.75, 0.1), Vector3(1.35, 0.42, 1.25), red)                        # the scarf
+	ball.call(Vector3(0, 5.85, 0.25), Vector3(0.95, 0.92, 1.0), fur)                        # the head, its long nose
+	ball.call(Vector3(0, 5.6, 1.15), Vector3(0.6, 0.5, 0.72), light)
+	ball.call(Vector3(0, 5.8, 1.78), Vector3(0.27, 0.2, 0.18), dark)
+	ball.call(Vector3(0, 2.0, 0.85), Vector3(1.28, 1.15, 0.75), light)                      # the pouch and its dark mouth
+	ball.call(Vector3(0, 2.75, 0.95), Vector3(1.05, 0.34, 0.66), inner)
+	for x in [-1.0, 1.0]:
+		ball.call(Vector3(0.55 * x, 7.1, -0.1), Vector3(0.34, 0.98, 0.24), fur, Vector3(0, 0, -0.28 * x))
+		ball.call(Vector3(0.56 * x, 7.1, 0.08), Vector3(0.18, 0.7, 0.14), light, Vector3(0, 0, -0.28 * x))
+		ball.call(Vector3(0.62 * x, 6.2, 0.86), Vector3(0.2, 0.25, 0.17), dark)
+		ball.call(Vector3(1.1 * x, 3.9, 0.65), Vector3(0.28, 0.28, 0.85), fur, Vector3(0.5, 0.15 * x, 0))   # arms
+		ball.call(Vector3(1.0 * x, 3.5, 1.4), Vector3(0.27, 0.27, 0.3), dark)
+		ball.call(Vector3(1.35 * x, 1.45, 0.0), Vector3(0.68, 1.15, 1.1), fur)                 # thighs and long feet
+		ball.call(Vector3(1.3 * x, 0.32, 1.0), Vector3(0.45, 0.32, 1.4), fur)
+		ball.call(Vector3(1.3 * x, 0.3, 2.15), Vector3(0.36, 0.26, 0.34), dark)
+	for k in 18:                                                                             # the tail
+		var t := k / 17.0
+		var r := lerpf(0.8, 0.24, t)
+		ball.call(Vector3(0.9 * t * t, lerpf(1.35, r, sqrt(t)), -1.3 - 3.0 * t), Vector3(r, r, maxf(r, 0.45)), fur)
+	var mesh := ArrayMesh.new()
+	for m in parts:
+		parts[m].commit(mesh)
+		mesh.surface_set_material(mesh.get_surface_count() - 1, m)
+	var one := MeshInstance3D.new()
+	one.mesh = mesh
+	add_child(one)
+	kangaroo = one
+
+
+## Every frame: a leap is an arc, high enough to clear the ramp, with a crouch at both ends; the ball rides in the
+## pouch, then flies to its lane.
+func _leap(delta: float) -> void:
+	var i := mini(int(sim.roo_t), sim.roo_way.size() - 2)
+	var a: Vector3 = sim.roo_way[i]
+	var b: Vector3 = sim.roo_way[i + 1]
+	var t := sim.roo_t - i
+	var arc := 4.0 * t * (1.0 - t)
+	var high := 11.0 if Vector2(a.x, a.y).distance_to(Vector2(b.x, b.y)) > 13.0 else 5.5
+	var h := lerpf(a.z, b.z, t) + high * arc
+	var at := sim.roo_p()
+	kangaroo.position = v3(at, h)
+	# at home it faces the player; on its way it turns three quarters, so that the ball can still be seen
+	var look := Vector2(0.15 * sin(Time.get_ticks_msec() * 0.0011), -1.0)
+	if sim.roo_go in [1, 3]:
+		look = Vector2((b.x - a.x) * (1.0 if sim.roo_go == 1 else -1.0), -5.0 if sim.roo_go == 1 else -9.0)
+	kangaroo.rotation.y = lerp_angle(kangaroo.rotation.y, Vector2(0, -1).angle_to(look), 1.0 - exp(-9.0 * delta))
+	var squat := maxf(0.0, 1.0 - arc * 4.0) * (1.0 if sim.roo_go in [1, 3] else 0.0)
+	var breath := 0.012 * sin(Time.get_ticks_msec() * 0.003)
+	kangaroo.scale = Vector3(1.0 + 0.1 * squat, 1.0 - 0.2 * squat + breath, 1.0 + 0.1 * squat)
+	if sim.roo_ball != null and balls.has(sim.roo_ball.id):
+		var n: Node3D = balls[sim.roo_ball.id]
+		var pouch: Vector3 = kangaroo.transform * Vector3(0, 3.0, 1.0)
+		if sim.roo_go == 2:
+			var u := clampf(sim.roo_toss, 0.0, 1.0)
+			n.position = pouch.lerp(v3(sim.roo_lane, Table.BALL_R), u) + Vector3(0, 16.0 * u * (1.0 - u), 0)
+		else:
+			n.position = pouch
 
 
 ## The sheep (spec.sheep): a ball of wool on four short legs, a dark face with sleepy eyes; the last one is black.
@@ -2919,6 +3005,8 @@ func _process(delta: float) -> void:
 		plate_nodes[i].visible = left > 0.0
 		plate_nodes[i].position = v3(sim.belt_point(sim.belt_s + i * sim.belt_len / sim.plates.size(), 1.2), 2.42 + (0.0 if on else 5.0 * (1.0 - left)))
 		plate_nodes[i].scale = Vector3.ONE * maxf(left, 0.01)
+	if kangaroo != null:
+		_leap(delta)
 	for i in sheep_nodes.size():
 		var s: Dictionary = sim.sheep[i]
 		var n: Node3D = sheep_nodes[i]
