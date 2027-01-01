@@ -31,6 +31,12 @@ French text, big shapes, short words.
   de tomber sur des morceaux difficiles"): that is what the difficulty setting is for. Don't make the game
   easier across the board.
 
+- **Free training** ("Entraînement", pink button at the foot of the badge; Guillaume, 2027-01-01: "a
+  training mode when you chose what move you do and when"): tabs for the four apparatus, one button per
+  move (every move, whatever level is open), or draw its gesture. She does it at once, or as soon as
+  she can (bars: next swing forward; beam dismounts: at the end over the mat; vault: in the air after
+  « Cours ! »); up to 4 moves wait in line. No score, no fall, no end, nothing saved.
+
 Per apparatus (`scripts/vault.gd`, `bars.gd`, `floor_event.gd`, `beam.gd`, all `GymEvent`):
 - **Vault**: tap fast to run (speed bar), swipe up on the springboard (it lights up), swipe up to push off
   the table, then the figures in the air (salto up, twists left/right), swipe down to land. A faster run
@@ -63,6 +69,9 @@ Per apparatus (`scripts/vault.gd`, `bars.gd`, `floor_event.gd`, `beam.gd`, all `
 - `gym_event.gd` + one file per apparatus: pure logic, no nodes. `pose()` tells the gymnast where to be.
   Positions use the prototype's 800 x 400 side view (`Rules.GROUND` is the floor); `Gymnast.x3/y3` map
   them to metres.
+- `training.gd`: the free training, one subclass per apparatus (`FreeFloor`...) with its own `_step()`
+  and no cards (`GymEvent.free`, `queue`, `request()`); poses, `_start_move()` and the move tables are
+  the routine's, so a move added to `Rules` gets its button by itself. `training_panel.gd`: its buttons.
 - `gymnast.gd`: the body (simple shapes, long-sleeved leotard, face, ponytail), springy joints
   (`sp()`), landing kicks, pointed toes, real shapes (split leap, straddle, arch, arms crossed in
   twists, crown, salute), and a Verlet ragdoll for falls. The feet never go into what is under them
@@ -106,6 +115,8 @@ Per apparatus (`scripts/vault.gd`, `bars.gd`, `floor_event.gd`, `beam.gd`, all `
   full D, no deduction, gold), played badly, timing, difficulty, saves.
 - `tests/body_test.gd`: the gymnast through every routine (no NaN, no jumps, ends standing on the floor),
   a ragdoll fall that rests on the mat, beam spots, music.
+- `tests/training_test.gd`: every move of the free training, then its screen.
+  `tools/shots_training.gd`: its screenshots.
 - `tools/shots.gd`: screenshots of the real game. Needs a display:
   `xvfb-run -s "-screen 0 1280x640x24" godot --rendering-driver opengl3 --fixed-fps 60 --path . --script tools/shots.gd -- out_dir`
 - `tools/icon.py` draws the icons (Pillow): a gold medal on a pink ribbon with a white gymnast in a split

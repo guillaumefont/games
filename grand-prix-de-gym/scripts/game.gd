@@ -55,6 +55,10 @@ func _ready() -> void:
 	add_child(hud)
 	hud.start_pressed.connect(begin)
 	hud.again_pressed.connect(begin)
+	hud.training_pressed.connect(begin_training)
+	hud.train.move_pressed.connect(func(key: String) -> void:
+		if ev != null and ev.free:
+			ev.request(key))
 	hud.next_pressed.connect(func() -> void:
 		level = mini(level + 1, Rules.levels_of(app).size() - 1)
 		begin())
@@ -114,8 +118,21 @@ func _on_choice(what: String, value: Variant) -> void:
 
 
 func begin() -> void:
+	_start(make_event(app, level, int(save.diff)))
+
+
+## Free training on an apparatus ("" = the last one played): no cards, no score, every move on
+## buttons. Guillaume, 2027-01-01: "a training mode when you chose what move you do and when".
+func begin_training(kind := "") -> void:
+	if kind != "":
+		app = kind
+		level = MenuScreen.level_of(save, app)
+	_start(Training.make(app))
+
+
+func _start(e: GymEvent) -> void:
 	t = 0.0
-	ev = make_event(app, level, int(save.diff))
+	ev = e
 	time_scale = 1.0
 	drawing = false
 	stroke = PackedVector2Array()
@@ -294,6 +311,8 @@ func _update_camera(dt: float, kind: String) -> void:
 	cam_pos = cam_pos.lerp(pos, k)
 	cam_look = cam_look.lerp(look, k)
 	camera.look_at_from_position(cam_pos, cam_look, Vector3.UP)
+	# free training on a phone: she stands higher on the screen, clear of the move buttons
+	camera.v_offset = -0.3 if ev != null and ev.free and aspect < 1.0 else 0.0
 
 
 # ------------------------------------------------------------------ updates
@@ -457,6 +476,11 @@ func _logical_stroke() -> PackedVector2Array:
 ## unless a shape is expected: then the shape is sent as soon as it is recognised, and when the
 ## finger lifts whatever the line looks like (a wrong gesture costs points as usual).
 func _read_stroke(final: bool) -> void:
+	if ev.free:
+		# any gesture may come: wait for the finger to lift to know which one it is
+		if final:
+			_send(Gestures.classify(_logical_stroke()))
+		return
 	var want: String = str(ev.current().get("dir", ""))
 	var pts := _logical_stroke()
 	if Gestures.is_shape(want):
@@ -488,6 +512,10 @@ func _finish_stroke() -> void:
 ## Sends a gesture to the routine and colours the line: green when it counted, red when not.
 func _send(dir: String) -> void:
 	stroke_used = true
+	if ev.free:
+		var key := Training.key_for(ev, dir)
+		stroke_col = Rules.GOOD if key != "" and ev.request(key) else Rules.BAD
+		return
 	var before := ev.idx
 	var e := ev.e_score
 	var was_armed := ev.armed
