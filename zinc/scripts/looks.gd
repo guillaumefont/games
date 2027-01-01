@@ -311,6 +311,18 @@ const ALL := {
 			"wire": {"color": "f6f0ea", "rough": 0.25, "metal": 0.8},
 		},
 	},
+	"piano": {
+		"word": "NOTE",
+		"target": "fbf6ee",
+		"palette": {"cream": "8a7cc6", "paper": "fbf6ee", "green": "2a2342", "green_dark": "211b33", "red": "ef8b1f", "amber": "ffe7b0", "navy": "1b162b", "sand": "6c5fa8"},
+		"label": "211b33", "lane_letters": "211b33", "sign": "f2ecf6",
+		"caps": ["ffc04d", "2a2342"], "rings": ["fbf6ee", "fbf6ee", "fbf6ee"],
+		"floor": {"rough": 0.8, "spec": 0.12}, "tops": {"rough": 0.6, "spec": 0.2},
+		"mats": {
+			"wall": {"color": "efe9e4", "rough": 0.45, "spec": 0.35}, "cabinet": {"color": "2a2342"}, "wood": {"color": "efe9e4"}, "lip": {"color": "f2ecec", "rough": 0.45}, "drain": {"color": "1b162b"},
+			"wire": {"color": "f2f0f6", "rough": 0.25, "metal": 0.8},
+		},
+	},
 }
 
 ## Parts drawn the same on every board that has a look.
