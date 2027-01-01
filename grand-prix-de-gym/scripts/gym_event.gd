@@ -168,6 +168,17 @@ func timing_ok() -> bool:
 	return in_window()
 
 
+## How far she is through a figure in the air, 0..1; -1 when she is not in one (used by Juice).
+func air_k() -> float:
+	return -1.0
+
+
+## May the game slow down for the beauty of a move now? An apparatus that follows the music says no
+## while there are moves left to do on the beat.
+func can_slow() -> bool:
+	return true
+
+
 ## The finger touches the screen: a shape started now counts as on time.
 func stroke_begin() -> void:
 	stroke_in = Gestures.is_shape(str(current().get("dir", ""))) and timing_ok()
