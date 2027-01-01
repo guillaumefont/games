@@ -1,12 +1,24 @@
 class_name FloorEvent
 extends GymEvent
 ## Sol: a routine in music. Cards come in on a track; swipe when a card reaches the frame, on the beat.
-## The gymnast travels corner -> centre -> corner on the 12 m square (seen from above).
+## The gymnast tumbles across the 12 m square like in a real routine: she dances, takes a short run-up
+## that ends right on the beat, and after a round-off or a back handspring she carries on backward along
+## the same line (see _plan).
 
-## Path on the square, in the floor's own top-down units (centre FC).
-const FC := Vector2(410.0, 168.0)
+## Half the side of the square, in the floor's own units (Gymnast.SF metres each).
 const HALF := 140.0
-const PATH: Array[Vector2] = [Vector2(300, 278), Vector2(410, 168), Vector2(520, 58), Vector2(300, 58), Vector2(410, 168), Vector2(520, 278)]
+const CORNER := 1.55         ## where she starts, and how far out she goes (metres from the centre)
+const RUN_UP := 0.85         ## metres
+const RUN_SPEED := 2.2
+## Per figure of Rules.FLOOR_EL: [forward, backward figure of Moves, seconds at 0.6 s a beat, metres].
+const FIGURES := {
+	"rondade": ["roundoff", "", 1.0, 1.25],
+	"flicflac": ["", "flicflac", 1.0, 1.1],
+	"sautmains": ["handspring", "", 1.0, 1.3],
+	"salto": ["salto", "salto_b", 0.95, 1.0],
+	"vrille": ["twist", "twist_b", 1.0, 1.1],
+	"double": ["double", "double_b", 1.12, 1.15],
+}
 const WINDOW := 0.22        ## seconds either side of the beat, times the difficulty tolerance
 const PERFECT := 0.09
 
@@ -15,7 +27,9 @@ var clock := 0.0
 ## When the music plays, the game sets this to the music's own clock so the cards follow the music.
 var music_clock := -1.0
 var last_beat := -1
-var wp := 0
+var pos := Vector2(-CORNER, CORNER)     ## where she is (metres, x and z)
+var facing := 0.0
+var free_at := 0.0                       ## when she finished her last figure
 var anim: Dictionary = {}
 var end_time := 0.0
 var stroke_clock := 0.0     ## when the finger started drawing the current shape
@@ -35,7 +49,47 @@ func _init(level: int, difficulty: int) -> void:
 		c.key = keys[i]
 		c.time = (4 + i * 2) * beat
 		cards.append(c)
+	_plan()
 	end_time = cards[-1].time + 2.0 * beat
+
+
+## Does this card go backward? After a round-off or a back handspring she carries on backward.
+func _backward(i: int) -> bool:
+	var f: Array = FIGURES[cards[i].key]
+	return f[0] == "" or (f[1] != "" and i > 0 and cards[i - 1].key in ["rondade", "flicflac"])
+
+
+## Where each figure starts (`at`), ends (`to`) and goes (`yaw`): figures that follow each other
+## stay on one line, a new line goes toward the farthest corner.
+func _plan() -> void:
+	var p := pos
+	var dir := Vector2.ZERO
+	for i in cards.size():
+		var c := cards[i]
+		c.back = _backward(i)
+		c.figure = FIGURES[c.key][1 if c.back else 0]
+		var need: float = FIGURES[c.key][3] + (0.0 if c.back else RUN_UP)
+		if not c.back:
+			for n in range(i + 1, cards.size()):
+				if not _backward(n):
+					break
+				need += FIGURES[cards[n].key][3]
+		if dir == Vector2.ZERO or not _inside(p + dir * need):
+			var far := 0.0
+			for corner: Vector2 in [Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1), Vector2(-1, -1)]:
+				var d := corner * CORNER - p
+				if d.length() > far + 0.01:
+					far = d.length()
+					dir = d / far
+		c.at = p if c.back else p + dir * RUN_UP
+		c.to = c.at + dir * float(FIGURES[c.key][3])
+		c.yaw = -atan2(dir.y, dir.x)
+		p = c.to
+	facing = cards[0].yaw
+
+
+static func _inside(p: Vector2) -> bool:
+	return maxf(absf(p.x), absf(p.y)) <= CORNER + 0.15
 
 
 func timing_ok() -> bool:
@@ -73,9 +127,29 @@ func gesture(dir: String) -> void:
 	d_score += float(cd.val)
 	good(cd.name + (" parfaite !" if perfect else " !"))
 	if not anim.is_empty():
-		wp = anim.to
-	anim = {"type": cd.anim, "sense": cd.sense, "t": 0.0, "dur": 0.6 if cd.anim in ["low", "front"] else (1.0 if cd.anim == "double" else 0.8),
-		"from": wp, "to": (wp + 1) % PATH.size()}
+		_end_figure()
+	var from := _idle_spot(cd)
+	anim = {"type": cd.anim, "figure": cd.figure, "t": 0.0, "dur": float(FIGURES[cd.key][2]) * beat / 0.6,
+		"from": from, "to": from + (cd.to - cd.at), "yaw": cd.yaw}
+
+
+func _end_figure() -> void:
+	pos = anim.to
+	# a figure that ends backward leaves her with her back to where she was going
+	facing = float(anim.yaw) + deg_to_rad(float(Moves.MOVES[anim.figure][-1][3]))
+	free_at = clock
+	anim = {}
+
+
+## When she starts running for the next card, so that she gets there on the beat.
+func _run_start(cd: Dictionary) -> float:
+	return maxf(free_at, cd.time - maxf(0.12, pos.distance_to(cd.at) / RUN_SPEED))
+
+
+## Where she is while she waits or runs for that card.
+func _idle_spot(cd: Dictionary) -> Vector2:
+	var t0 := _run_start(cd)
+	return pos.lerp(cd.at, clampf((clock - t0) / maxf(0.05, cd.time - t0), 0.0, 1.0))
 
 
 func can_arm() -> bool:
@@ -109,10 +183,13 @@ func _step(dt: float) -> void:
 	if not anim.is_empty():
 		anim.t += dt
 		if anim.t >= anim.dur:
-			wp = anim.to
-			anim = {}
+			_end_figure()
 	var cd := current()
 	if not cd.is_empty() and clock > cd.time + WINDOW * tm() and not stroke_in:
+		if anim.is_empty():
+			pos = _idle_spot(cd)
+			facing = cd.yaw
+			free_at = clock
 		cd.done = true
 		cd.missed = true
 		idx += 1
@@ -126,31 +203,27 @@ func _step(dt: float) -> void:
 
 func pose() -> Dictionary:
 	if not anim.is_empty():
-		var k := clampf(anim.t / anim.dur, 0.0, 1.0)
-		var p0: Vector2 = PATH[anim.from]
-		var p1: Vector2 = PATH[anim.to]
-		var arc := 4.0 * k * (1.0 - k)
-		var p := {"type": "floor", "pos": p0.lerp(p1, k), "yaw": atan2(p1.y - p0.y, p1.x - p0.x),
-			"flip": 0.0, "roll": 0.0, "twist": 0.0, "h": 0.0, "arms": "up"}
-		match anim.type:
-			"low":
-				if anim.sense > 0:
-					p.merge({"roll": k * TAU, "h": 0.25 * arc, "straddle": true}, true)
-				else:
-					p.merge({"flip": -k * TAU, "h": 0.25 * arc, "arch": true}, true)
-			"front":
-				# saut de mains: forward onto the hands and over, body arched (the flic-flac goes backward)
-				p.merge({"flip": k * TAU, "h": 0.35 * arc, "arch": true}, true)
-			"high":
-				p.merge({"flip": k * TAU, "h": 1.1 * arc, "tuck": true}, true)
-			"double":
-				p.merge({"flip": k * 2.0 * TAU, "h": 1.5 * arc, "tuck": true}, true)
-			_:
-				p.merge({"flip": k * TAU, "twist": 2.0 * k, "h": 1.0 * arc, "cross": true}, true)
-		return p
-	var a: Vector2 = PATH[wp]
-	var n: Vector2 = PATH[(wp + 1) % PATH.size()]
-	var playing := phase == "play"
-	return {"type": "floor", "pos": a, "yaw": atan2(n.y - a.y, n.x - a.x), "flip": 0.0, "roll": 0.0,
-		"twist": 0.0, "h": 0.0, "arms": "dance" if playing else "up", "salute": not playing,
-		"wave": sin(clock * PI / beat) if playing else 0.0}
+		return Moves.ground(anim.figure, anim.t / anim.dur, anim.from, anim.to, anim.yaw)
+	if phase != "play":
+		# the final salute, turned toward the public
+		var since := 1.3 - maxf(0.0, result_in)
+		return Moves.still(Moves.blend("up", "salute", since * 2.0), pos.x, pos.y, lerp_angle(facing, -PI / 2.0, smoothstep(0.0, 0.5, since)))
+	# dancing on the music
+	var w := 0.5 + 0.5 * sin(clock * PI / beat)
+	var j := Moves.mix(Moves.blend("up", "danceL", (clock - free_at) * 4.0), Moves.shape("danceR"), smoothstep(0.0, 1.0, w) * clampf((clock - free_at) * 4.0, 0.0, 1.0))
+	var cd := current()
+	if cd.is_empty():
+		return Moves.still(j, pos.x, pos.y, facing)
+	var t0 := _run_start(cd)
+	var at := _idle_spot(cd)
+	var run: float = pos.distance_to(cd.at)
+	var heading := facing
+	if run > 0.1:
+		heading = -atan2(cd.at.y - pos.y, cd.at.x - pos.x)
+		heading = lerp_angle(facing, heading, smoothstep(t0 - 0.25, t0 + 0.08, clock))
+		j = Moves.mix(j, Moves.gait(pos.distance_to(at), true, Moves.shape("stand")), smoothstep(t0 - 0.05, t0 + 0.08, clock))
+	# the last moment before the beat: into the figure's first shape, turned the right way
+	var ready := smoothstep(cd.time - 0.14, cd.time, clock)
+	var start: Array = Moves.MOVES[cd.figure][0]
+	heading = lerp_angle(heading, float(cd.yaw) + deg_to_rad(float(start[3])), ready if run > 0.1 else smoothstep(cd.time - 0.5, cd.time - 0.1, clock))
+	return Moves.still(Moves.mix(j, Moves.shape(start[1]), ready), at.x, at.y, heading)

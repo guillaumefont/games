@@ -212,12 +212,14 @@ func _tick_strokes(dt: float) -> void:
 func _menu_pose() -> Dictionary:
 	match app:
 		"floor":
-			return {"type": "floor", "pos": FloorEvent.PATH[0], "yaw": -0.8, "flip": 0.0, "roll": 0.0, "twist": 0.0, "h": 0.0, "arms": "dance", "wave": sin(t * 3.0)}
+			return Moves.still(Moves.mix(Moves.shape("danceL"), Moves.shape("danceR"), 0.5 + 0.5 * sin(t * 3.0)),
+				-FloorEvent.CORNER, FloorEvent.CORNER, 0.8)
 		"bars":
-			return {"type": "hands", "x": BarsEvent.LOW.x, "y": BarsEvent.LOW.y, "a": -sin(t * 1.5) * 0.5}
+			return {"type": "bar", "x": Gymnast.x3(BarsEvent.LOW.x), "y": Gymnast.y3(BarsEvent.LOW.y),
+				"pitch": rad_to_deg(sin(t * 1.5) * 0.5), "twist": 0.0, "j": Moves.shape("giant")}
 		"beam":
-			return {"type": "feet", "x": 200.0, "y": BeamEvent.BEAM_Y, "arms": "side"}
-	return {"type": "feet", "x": 120.0, "y": Rules.GROUND, "arms": "side"}
+			return Moves.still(Moves.shape("side"), Gymnast.x3(200.0), 0.0, 0.0)
+	return Moves.still(Moves.shape("side"), Gymnast.x3(120.0), 0.0, 0.0)
 
 
 func _update_camera(dt: float, kind: String) -> void:
@@ -252,9 +254,7 @@ func _update_camera(dt: float, kind: String) -> void:
 	# in the air the camera follows her a little: it looks toward her, rises and comes closer
 	var flying := 0.0
 	if ev != null and state == "play":
-		var pz: Dictionary = ev.pose()
-		var ptype: String = pz.get("type", "")
-		if ptype == "center" or (ptype == "floor" and float(pz.get("h", 0.0)) > 0.05) or (ev is BarsEvent and (ev as BarsEvent).phase in ["fly", "dismount"]):
+		if gymnast.airborne or (ev is BarsEvent and (ev as BarsEvent).phase in ["fly", "dismount"]):
 			flying = 1.0
 	air = lerpf(air, flying, 1.0 - exp(-dt * 3.0))
 	if air > 0.01:

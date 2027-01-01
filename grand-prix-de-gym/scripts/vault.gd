@@ -134,7 +134,8 @@ func gesture(dir: String) -> void:
 			idx += 1
 			d_score += float(cd.val)
 			var turns := 2.0 if cd.key == "double" else 1.0
-			anim = {"type": "vrille" if cd.key.begins_with("vrille") else "salto", "t": 0.0, "dur": 0.38 * turns, "turns": turns}
+			anim = {"type": "vrille" if cd.key.begins_with("vrille") else "salto", "t": 0.0, "dur": 0.38 * turns, "turns": turns,
+				"left": cd.key == "vrilleG"}
 			good(cd.name + " !")
 		"land":
 			if phase != "flight":
@@ -221,25 +222,70 @@ func _step(dt: float) -> void:
 				finish(1.4)
 
 
+## Her feet are on the board from here (logical px before BOARD_X), after the hurdle jump.
+const HURDLE := 75.0
+
+
 func pose() -> Dictionary:
+	var px := Gymnast.x3(x)
 	if phase in ["ready", "run"] or (fail != "" and phase == "done"):
-		return {"type": "feet", "x": x, "y": Rules.GROUND, "run": phase == "run", "speed": v,
-			"arms": "swing" if phase == "run" else "down"}
+		if phase != "run":
+			return Moves.still(Moves.shape("stand"), px, 0.0, 0.0)
+		var left := BOARD_X - x
+		if left > HURDLE:
+			return Moves.run_pose(px - Gymnast.x3(START_X), px, 0.0, 0.0, 14.0)
+		# the hurdle: one long low jump onto the springboard, both feet together
+		var h := clampf(1.0 - (left - 12.0) / (HURDLE - 12.0), 0.0, 1.0)
+		var r := Moves.run_pose(HURDLE, px, 0.0, 0.0)
+		var p := Moves.still(Moves.mix(r.j, Moves.shape("hurdle"), smoothstep(0.0, 0.35, h)), px, 0.0, 0.0)
+		p.j = Moves.mix(p.j, Moves.shape("punch"), smoothstep(0.45, 1.0, h))
+		p.pitch = lerpf(14.0, -10.0, h)
+		p.hop = 0.16 * 4.0 * h * (1.0 - h)
+		return p
 	if phase == "pre":
+		# off the board: stretched, feet over head, hands reaching for the table
 		var k := clampf(phase_t / 0.3, 0.0, 1.0)
-		return {"type": "center", "x": lerpf(BOARD_X, TABLE_X, k),
-			"y": lerpf(Rules.GROUND - 39.0, TABLE_TOP - 39.0, k) - sin(k * PI) * 30.0, "a": PI * k}
+		return _fly(lerpf(BOARD_X, TABLE_X, k), lerpf(Rules.GROUND - 52.0, TABLE_TOP - 44.0, k) - sin(k * PI) * 22.0,
+			lerpf(-4.0, 165.0, k * (0.6 + 0.4 * k)), 0.0,
+			Moves.mix(Moves.blend("punch", "push", k * 5.0), Moves.shape("preflight"), smoothstep(0.15, 0.5, k)))
 	if phase == "push":
-		return {"type": "hands", "x": TABLE_X, "y": TABLE_TOP, "a": PI}
+		return {"type": "bar", "x": Gymnast.x3(TABLE_X), "y": Gymnast.y3(TABLE_TOP) + 0.03, "pitch": _block(),
+			"twist": 0.0, "j": Moves.blend("preflight", "block", phase_t * 5.0)}
 	if phase == "flight":
-		var tw := 0.0
-		if not anim.is_empty() and anim.type == "vrille":
-			tw = anim.t / anim.dur
-		return {"type": "center", "x": lerpf(TABLE_X, LAND_X, u),
-			"y": lerpf(TABLE_TOP - 39.0, Rules.GROUND - MAT - 39.0, u) - 4.0 * arc_h * u * (1.0 - u),
-			"a": PI + PI * u + rot, "twist": tw,
-			"tuck": not anim.is_empty() and anim.type == "salto",
-			"cross": not anim.is_empty() and anim.type == "vrille"}
+		return _flight_pose()
 	if fell:
 		return {"type": "ragdoll", "push": Vector3(1.4, 0.3, 0.0)}
-	return {"type": "center", "x": LAND_X, "y": Rules.GROUND - MAT - 39.0, "a": 0.0, "salute": true}
+	return Moves.ground("stick", (1.4 - maxf(0.0, result_in)) / 1.3, Vector2(Gymnast.x3(LAND_X), 0.0), Vector2(Gymnast.x3(LAND_X), 0.0), 0.0)
+
+
+## She keeps turning a little over her hands while they push.
+func _block() -> float:
+	return 165.0 + 22.0 * (1.0 - exp(-phase_t * 5.0))
+
+
+func _fly(px: float, py: float, pitch: float, twist: float, j: PackedFloat32Array) -> Dictionary:
+	return {"type": "air", "x": Gymnast.x3(px), "y": Gymnast.y3(py), "yaw": 0.0, "pitch": pitch, "twist": twist, "j": j}
+
+
+func _flight_pose() -> Dictionary:
+	var left := (1.0 - u) * flight_dur
+	var since := u * flight_dur
+	# between the figures: stretched; near the end she opens and reaches for the mat with her feet
+	var j := Moves.blend("block", "flight", since * 6.0)
+	j = Moves.mix(j, Moves.shape("open"), smoothstep(0.34, 0.14, left))
+	var tw := 0.0
+	var spin := rad_to_deg(rot)
+	if not anim.is_empty():
+		var k := clampf(float(anim.t) / float(anim.dur), 0.0, 1.0)
+		var in_out := smoothstep(0.0, 0.11, float(anim.t)) * smoothstep(0.0, 0.1, float(anim.dur) - float(anim.t))
+		# a figure starts and ends gently, and goes faster when she is curled up
+		var e := lerpf(k, smoothstep(0.0, 1.0, k), 0.6)
+		if anim.type == "vrille":
+			tw = 360.0 * e * (-1.0 if anim.get("left", false) else 1.0)
+			j = Moves.mix(j, Moves.shape("wrap"), in_out)
+		else:
+			spin += 360.0 * float(anim.turns) * (e - k)
+			j = Moves.mix(j, Moves.shape("tuck"), in_out)
+	return _fly(lerpf(TABLE_X, LAND_X, u),
+		lerpf(TABLE_TOP - 44.0, Rules.GROUND - MAT - 36.0, u) - 4.0 * arc_h * u * (1.0 - u),
+		lerpf(_block(), 360.0, u) + spin, tw, j)

@@ -155,24 +155,51 @@ func _step(dt: float) -> void:
 				finish(1.3)
 
 
+func _hang(at: Vector2, j: PackedFloat32Array, twist := 0.0) -> Dictionary:
+	return {"type": "bar", "x": Gymnast.x3(at.x), "y": Gymnast.y3(at.y), "pitch": -rad_to_deg(theta), "twist": twist, "j": j}
+
+
 func pose() -> Dictionary:
 	if phase == "swing":
-		var h := bar_pos()
-		var tw := 0.0
+		var j := Moves.giant(theta)
 		if not anim.is_empty() and anim.type == "vrille":
-			tw = anim.t / anim.dur
-		return {"type": "hands", "x": h.x, "y": h.y, "a": -theta, "twist": tw}
+			# pirouette: straight body, one hand leaves the bar, then the other
+			var k: float = anim.t / anim.dur
+			j = Moves.mix(j, Moves.shape("giant"), sin(k * PI))
+			var free := 0 if k < 0.5 else 1
+			var w := pow(sin(fposmod(k * 2.0, 1.0) * PI), 2.0)
+			j[Moves.AO + free] = 38.0 * w
+			j[Moves.EL + free] = 30.0 * w
+			return _hang(bar_pos(), j, 360.0 * smoothstep(0.0, 1.0, k))
+		return _hang(bar_pos(), j)
 	if phase == "fly":
+		# lets go of the low bar, legs apart, and catches the high one
 		var k: float = fly.t / fly.dur
-		return {"type": "hands", "x": lerpf(LOW.x, HIGH.x, k), "y": lerpf(LOW.y, HIGH.y, k) - sin(k * PI) * 45.0, "a": -theta}
+		var at := LOW.lerp(HIGH, k) - Vector2(0, sin(k * PI) * 45.0)
+		var open := smoothstep(0.0, 0.35, k) * smoothstep(1.0, 0.6, k)
+		var j := Moves.mix(Moves.mix(Moves.giant(theta), Moves.shape("catch"), smoothstep(0.5, 0.9, k) * smoothstep(1.0, 0.9, k)),
+			Moves.shape("release"), open)
+		return _hang(at, j)
 	if not fell and not fly.is_empty():
 		var k := clampf(fly.t / fly.dur, 0.0, 1.0)
-		return {"type": "center", "x": lerpf(fly.cx, LAND_X, k),
-			"y": lerpf(fly.cy, Rules.GROUND - 12.0 - 39.0, k) - sin(k * PI) * 90.0,
-			"a": -lerpf(fly.a0, fly.a1, k), "tuck": k > 0.15 and k < 0.85 and not fly.twist,
-			"twist": clampf((k - 0.15) / 0.7, 0.0, 1.0) * 2.0 if fly.twist else 0.0, "cross": fly.twist and k > 0.15 and k < 0.85,
-			"salute": k >= 1.0}
+		if k < 1.0:
+			return _dismount_pose(k)
+		var at := Vector2(Gymnast.x3(LAND_X), 0.0)
+		return Moves.ground("stick", (1.3 - maxf(0.0, result_in)) / 1.2, at, at, 0.0)
 	if fell:
 		return {"type": "ragdoll"}
-	var h2 := bar_pos()
-	return {"type": "hands", "x": h2.x, "y": h2.y, "a": -theta}
+	return _hang(bar_pos(), Moves.giant(theta))
+
+
+## The dismount: she lets go in front, legs going up, and turns backward over to the mat.
+func _dismount_pose(k: float) -> Dictionary:
+	var a0 := rad_to_deg(fposmod(float(fly.a0), TAU))
+	# twisted: one stretched salto with two twists; else a double salto, tucked
+	var a1 := 360.0 if fly.twist else 720.0
+	var j := Moves.mix(Moves.shape("gianthollow"), Moves.shape("wrap" if fly.twist else "tuck"), smoothstep(0.06, 0.22, k))
+	j = Moves.mix(j, Moves.shape("open"), smoothstep(0.74, 0.88, k))
+	j = Moves.mix(j, Moves.shape("land"), smoothstep(0.92, 1.0, k))
+	return {"type": "air", "x": Gymnast.x3(lerpf(fly.cx, LAND_X, k)),
+		"y": Gymnast.y3(lerpf(fly.cy, Rules.GROUND - 12.0 - 36.0, k) - sin(k * PI) * 90.0),
+		"pitch": -lerpf(a0, a1, lerpf(k, smoothstep(0.0, 1.0, k), 0.55)),
+		"twist": 720.0 * smoothstep(0.12, 0.84, k) if fly.twist else 0.0, "j": j}

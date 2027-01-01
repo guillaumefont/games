@@ -1,9 +1,11 @@
 class_name Gymnast
 extends Node3D
 ## The 3D gymnast. Built from simple shapes (no imported model).
-## `body` is placed exactly where the routine says (from GymEvent.pose()); every joint then chases
-## its target angle through a damped spring, so limbs lag, overshoot and settle; a hard landing
-## kicks the knees, hips and spine; a fall hands the body to a small Verlet ragdoll.
+## The routine (GymEvent.pose()) gives the joint angles (see Moves), how far the body is turned and
+## where she is; here the joints chase those angles through springs, then the body is placed so that
+## what holds her really holds her: the hands stay on the bar, the lowest foot or hand stays planted
+## on the floor, and in the air her centre of mass flies along an arc and everything turns around it.
+## A fall hands the body to a small Verlet ragdoll.
 ## Body frame: origin = the hands when the arms are raised, body along -y, face toward +x.
 
 const S3 := 0.01            ## logical px -> metres for the side-view apparatus
@@ -15,7 +17,8 @@ const RAG_STIFF := [["shL", "pelvis"], ["shR", "pelvis"], ["shL", "hipL"], ["shR
 var body := Node3D.new()
 var spin := Node3D.new()
 var hips := Node3D.new()
-var chest := Node3D.new()
+var chest := Node3D.new()          ## lower back
+var ribs := Node3D.new()           ## upper back: arms and head ride on it
 var neck := Node3D.new()
 var pony := Node3D.new()
 var arms: Array[Node3D] = []
@@ -34,15 +37,26 @@ var rag_hair: MeshInstance3D
 ## ground(x, z, previous_y) -> floor height in metres under that point (mats, beam top...)
 var ground: Callable = func(_x: float, _z: float, _py: float) -> float: return 0.0
 
-var joints := {}                    ## spring state per joint: {x, v}
+var jx := PackedFloat32Array()      ## joint angles now (degrees, see Moves) and their speeds
+var jv := PackedFloat32Array()
 var mark_pos: Array[Vector3] = []
 var mark_prev: Array[Vector3] = []
-var prev_feet_y := NAN
-var prev_vy := 0.0
 var ragdoll := {}                   ## {p: Array[Vector3], q: Array[Vector3], cons: Array}
 var t := 0.0
-var lift := 0.0                     ## how far the body was raised so the feet stay on top of the floor
-var pike := 0.0                     ## extra hip bend on the bars so the feet clear the mat
+var pike := 0.0                     ## extra hip bend on the bars so the feet clear the mat (radians)
+var airborne := false               ## flying right now (the camera follows her)
+var slip := Vector3.ZERO            ## how far she is from the routine's exact spot (melts away)
+var placed := Vector3.ZERO          ## the body's position last frame
+var _mode := ""                     ## what held her last frame: "F" (walking), "Fplant", "A", "bar"
+var _low_y := 9.0                   ## lowest foot or hand last frame: tells the beam from the mat under it
+var _plant := -1                    ## which foot or hand holds her (0, 1 feet; 2, 3 hands)
+var _plant_at := Vector3.ZERO
+var _off_h := 0.4                   ## height of her middle when she left the ground
+var _flat := [1.0, 1.0]             ## 1: that foot is flat on the ground, 0: free
+var _head_p := Vector3.INF
+var _head_v := Vector3.ZERO
+var _pony := 0.0
+var _pony_v := 0.0
 
 const FOOT_C := Vector3(0.024, -0.012, 0.0)       ## the foot's centre in the ankle's space
 const FOOT_R := Vector3(0.042, 0.0128, 0.0192)    ## the foot's radii (sphere 0.04 scaled)
@@ -154,11 +168,14 @@ func _build() -> void:
 
 	# upper body bends at the waist; head and arms ride on it
 	chest = joint(spin, Vector3(0, -0.44, 0))
-	put(cyl(0.074, 0.055, 0.2), suit_mat, chest, Vector3(0, 0.1, 0)).scale = Vector3(0.72, 1, 1)
-	put(sphere(0.07), suit_mat, chest, Vector3(0, 0.19, 0)).scale = Vector3(0.72, 0.55, 1.05)
+	put(cyl(0.062, 0.056, 0.1), suit_mat, chest, Vector3(0, 0.05, 0)).scale = Vector3(0.74, 1, 1)
+	ribs = joint(chest, Vector3(0, 0.1, 0))
+	put(sphere(0.0625), suit_mat, ribs).scale = Vector3(0.74, 0.9, 1)
+	put(cyl(0.074, 0.062, 0.1), suit_mat, ribs, Vector3(0, 0.05, 0)).scale = Vector3(0.73, 1, 1)
+	put(sphere(0.07), suit_mat, ribs, Vector3(0, 0.09, 0)).scale = Vector3(0.72, 0.55, 1.05)
 	for z: float in [0.07, -0.07]:
-		put(sphere(0.04, 12), suit_mat, chest, Vector3(0, 0.212, z))
-	neck = joint(chest, Vector3(0, 0.235, 0))
+		put(sphere(0.04, 12), suit_mat, ribs, Vector3(0, 0.112, z))
+	neck = joint(ribs, Vector3(0, 0.135, 0))
 	marks.neck = neck
 	put(cyl(0.019, 0.022, 0.06, 10), skin, neck, Vector3(0, 0.025, 0))
 	put(sphere(0.06, 22), skin, neck, Vector3(0.004, 0.105, 0)).scale = Vector3(1.0, 1.13, 0.88)
@@ -190,7 +207,7 @@ func _build() -> void:
 	for i in 2:
 		var z := 0.085 if i == 0 else -0.085
 		var s := "L" if i == 0 else "R"
-		var sh := joint(chest, Vector3(0, 0.212, z))
+		var sh := joint(ribs, Vector3(0, 0.112, z))
 		limb(0.11, 0.026, 0.02, suit_mat, sh)
 		var el := joint(sh, Vector3(0, -0.11, 0))
 		limb(0.10, 0.02, 0.015, suit_mat, el)
@@ -219,21 +236,50 @@ func _build() -> void:
 	rag_hair = put(hcap, hair, rag)
 
 
-# ------------------------------------------------------------------ springs
+# ------------------------------------------------------------------ joints
 
-func sp(key: String, target: float, k: float, dt: float, damp := 0.6) -> float:
-	if not joints.has(key):
-		joints[key] = {"x": target, "v": 0.0}
-	var j: Dictionary = joints[key]
+const SIDE := [1.0, -1.0]
+
+
+## Moves the joints toward j (degrees). Stiff for the figures, softer when she just stands.
+func _chase(j: PackedFloat32Array, k: float, damp: float, dt: float) -> void:
+	if jx.size() != Moves.N:
+		jx = j.duplicate()
+		jv = PackedFloat32Array()
+		jv.resize(Moves.N)
+		return
 	var c := 2.0 * sqrt(k) * damp
-	j.v += (k * (target - j.x) - c * j.v) * dt
-	j.x += j.v * dt
-	return j.x
+	var h := dt / 4.0
+	for _s in 4:
+		for i in Moves.N:
+			jv[i] += (k * (j[i] - jx[i]) - c * jv[i]) * h
+			jx[i] += jv[i] * h
 
 
-func kick(key: String, dv: float) -> void:
-	if joints.has(key):
-		joints[key].v += dv
+func _set_joints() -> void:
+	for i in 2:
+		var sd: float = SIDE[i]
+		arms[i].quaternion = Quaternion(Vector3.BACK, deg_to_rad(jx[Moves.AF + i])) \
+			* Quaternion(Vector3.RIGHT, -sd * deg_to_rad(jx[Moves.AO + i])) \
+			* Quaternion(Vector3.UP, sd * deg_to_rad(jx[Moves.AT + i]))
+		elbows[i].rotation.z = deg_to_rad(maxf(0.0, jx[Moves.EL + i]))
+		legs[i].quaternion = Quaternion(Vector3.BACK, deg_to_rad(jx[Moves.LF + i])) \
+			* Quaternion(Vector3.RIGHT, -sd * deg_to_rad(jx[Moves.LO + i])) \
+			* Quaternion(Vector3.UP, -sd * deg_to_rad(jx[Moves.LT + i]))
+		knees[i].rotation.z = -deg_to_rad(maxf(0.0, jx[Moves.KN + i]))
+	chest.rotation.z = deg_to_rad(jx[Moves.SP])
+	ribs.rotation.z = deg_to_rad(jx[Moves.RI])
+	neck.rotation.z = deg_to_rad(jx[Moves.HD])
+
+
+## The feet: pointed in the air, flat on the ground (or on tiptoe) when they hold her.
+func _set_feet() -> void:
+	for i in 2:
+		var toe := deg_to_rad(jx[Moves.TOE + i])
+		var b := knees[i].global_basis
+		var level := atan2(-b.x.y, b.y.y) if b.y.y > 0.1 else 0.0
+		level = clampf(level, -0.9, 0.9)
+		ankles[i].rotation.z = lerpf(0.0, level, _flat[i]) - toe
 
 
 func record_marks() -> void:
@@ -249,13 +295,28 @@ func pelvis_pos() -> Vector3:
 	return hips.global_position
 
 
+## Her centre of mass: what flies along an arc, and what she turns around.
+const MASS := {"head": 0.09, "neck": 0.24, "pelvis": 0.27, "knL": 0.1, "knR": 0.1, "ftL": 0.045, "ftR": 0.045,
+	"elL": 0.035, "elR": 0.035, "hdL": 0.02, "hdR": 0.02}
+
+
+func mass_centre() -> Vector3:
+	var c := Vector3.ZERO
+	for n: String in MASS:
+		c += (marks[n] as Node3D).global_position * float(MASS[n])
+	return c
+
+
 # ------------------------------------------------------------------ pose
 
-## Places the body for this frame. p comes from GymEvent.pose() (or a menu pose).
+## Places the body for this frame. p comes from GymEvent.pose() (or a menu pose). Metres, degrees:
+##   ground: x, z, yaw, pitch, twist, j, ph ("F" feet, "H" hands, "A" air + fu, apex, lh, land_y)
+##   air: her centre of mass at x, y. bar: her hands at x, y. ragdoll: a fall.
 func apply(p: Dictionary, dt: float) -> void:
 	t += dt
 	dt = clampf(dt, 1.0 / 240.0, 1.0 / 30.0)
 	if p.type == "ragdoll":
+		airborne = false
 		if ragdoll.is_empty():
 			_start_ragdoll(p.get("push", Vector3.ZERO))
 		_step_ragdoll(dt)
@@ -263,261 +324,159 @@ func apply(p: Dictionary, dt: float) -> void:
 	if not ragdoll.is_empty():
 		ragdoll = {}
 		rag.visible = false
-		joints.clear()
-		prev_feet_y = NAN
+		jx.clear()
+		slip = Vector3.ZERO
+		_mode = ""
+		_low_y = 9.0
+		_head_p = Vector3.INF
 	body.visible = true
 
-	# 1) where the body is: exact, straight from the routine
-	var q := Quaternion.IDENTITY
-	var c := Vector3.ZERO
-	var off_y := 0.0
-	var grounded := false
-	match p.type:
-		"hands":
-			q = Quaternion(Vector3.BACK, -p.a)
-			c = Vector3(x3(p.x), y3(p.y), 0)
-		"center":
-			q = Quaternion(Vector3.UP, p.get("yaw", 0.0)) * Quaternion(Vector3.BACK, -p.a)
-			c = Vector3(x3(p.x), y3(p.y), 0)
-			off_y = -0.40
-			grounded = cos(p.a) > 0.995 and c.y - 0.40 <= ground.call(c.x, 0.0, 9.0) + 0.03
-		"feet":
-			q = Quaternion(Vector3.UP, p.get("yaw", 0.0)) * Quaternion(Vector3.BACK, -p.get("lean", 0.0))
-			c = Vector3(x3(p.x), y3(p.y), 0)
-			off_y = -0.81
-			grounded = true
-		"floor":
-			var pos: Vector2 = p.pos
-			q = Quaternion(Vector3.UP, -p.yaw) * Quaternion(Vector3.BACK, -p.flip) * Quaternion(Vector3.RIGHT, p.roll)
-			c = Vector3((pos.x - FloorEvent.FC.x) * SF, 0.41 + p.h, (pos.y - FloorEvent.FC.y) * SF)
-			off_y = -0.40
-			grounded = p.h <= 0.005 and p.flip == 0.0 and p.roll == 0.0
+	# 1) joints: close behind the routine, with a breath when she just stands
+	var moving: bool = p.type != "ground" or p.get("plant", false)
+	_chase(p.j, 1500.0 if moving else 420.0, 1.0 if moving else 0.8, dt)
+	_set_joints()
+	if not moving:
+		ribs.rotation.z += 0.02 * sin(t * 2.2)
 
-	# 2) hard landing: the feet were falling fast and just stopped
-	var feet_y := c.y + off_y
-	if not is_nan(prev_feet_y):
-		var vy := (feet_y - prev_feet_y) / dt
-		if grounded and prev_vy < -1.0 and vy > -0.3:
-			var imp := clampf(-prev_vy / 4.0, 0.35, 1.2)
-			for i in 2:
-				kick("k%d" % i, -22.0 * imp)
-				kick("l%d" % i, 13.0 * imp)
-				kick("aZ%d" % i, -6.0 * imp)
-			kick("sp", -9.0 * imp)
-			kick("nk", -7.0 * imp)
-		prev_vy = vy
-	prev_feet_y = feet_y
+	# 2) how the whole body is turned
+	body.quaternion = Quaternion(Vector3.UP, p.get("yaw", 0.0)) * Quaternion(Vector3.BACK, -deg_to_rad(p.pitch))
+	spin.rotation = Vector3(0, deg_to_rad(p.twist), 0)
+	_set_feet()
 
-	# 3) target angles: real gym shapes (pointed toes, split leap, straddle, arch, crossed arms, salute)
-	var air: bool = not grounded and p.type != "hands"
-	var toe := -1.15 if (air or p.type == "hands") else 0.0
-	var a_z := [PI, PI]
-	var a_x := [0.0, 0.0]
-	var el := [0.08, 0.08]
-	var lg := [0.0, 0.0]
-	var lx := [0.0, 0.0]
-	var kn := [0.0, 0.0]
-	var an := [toe, toe]
-	var spine := 0.035 * sin(t * 2.2)
-	var k_arm := 170.0
-	if p.type == "hands":
-		var th: float = -p.a
-		k_arm = 700.0
-		el = [0.0, 0.0]
-		lg = [0.3 * sin(th), 0.3 * sin(th)]
-		kn = [-0.1 * maxf(0.0, cos(th)), -0.1 * maxf(0.0, cos(th))]
-	if (p.type == "center" or p.type == "floor") and not grounded:
-		spine = 0.1
-		lg = [-0.06, -0.06]
-	if p.get("salute", false):
-		a_x = [-0.45, 0.45]
-		a_z = [PI - 0.15, PI - 0.15]
-		spine = 0.12
-	if p.get("tuck", false):
-		lg = [1.95, 1.95]
-		kn = [-2.35, -2.35]
-		a_z = [0.9, 0.9]
-		el = [0.6, 0.6]
-		spine = -0.45
-		an = [-1.1, -1.1]
-	if p.has("split"):
-		var s: float = p.split
-		lg = [1.4 * s, -1.05 * s]
-		kn = [0.0, 0.0]
-		a_x = [-0.55, 0.55]
-		a_z = [PI - 0.35, PI - 0.35]
-		spine = 0.1
-	if p.get("straddle", false):
-		lx = [0.75, -0.75]
-		a_x = [-0.3, 0.3]
-	if p.get("arch", false):
-		spine = 0.55
-		lg = [-0.3, -0.3]
-		a_z = [PI + 0.2, PI + 0.2]
-	if p.get("cross", false):
-		a_z = [0.9, 0.9]
-		a_x = [0.65, -0.65]
-		el = [1.9, 1.9]
-		spine = 0.04
-		lg = [0.0, 0.0]
-	if p.get("crown", false):
-		a_z = [PI - 0.1, PI - 0.1]
-		a_x = [-0.25, 0.25]
-		el = [0.6, 0.6]
-		lg = [0.18, -0.1]
-		an = [-1.0, -1.0]
-	# the beam's jumps, each with its own shape (Guillaume, 2026-12-01: "entre saut de chat et
-	# saut de biche, le mouvement semble très similaire")
-	if p.has("group"):
-		# saut groupé: both knees pulled up to the chest, arms reaching up and forward
-		var g: float = p.group
-		lg = [1.9 * g, 1.9 * g]
-		kn = [-2.3 * g, -2.3 * g]
-		a_z = [PI - 0.5 * g, PI - 0.5 * g]
-		a_x = [-0.15, 0.15]
-		el = [0.1, 0.1]
-		spine = -0.25 * g
-		an = [-1.1, -1.1]
-	if p.has("stag"):
-		# saut de biche: front knee bent with the foot tucked under it, back leg long behind,
-		# one arm up, the other out to the side
-		var s: float = p.stag
-		lg = [1.35 * s, -1.1 * s]
-		kn = [-1.95 * s, 0.0]
-		a_z = [PI - 0.25, PI / 2.0 * (1.0 - s)]
-		a_x = [-0.15, (PI / 2.0 - 0.1) * s]
-		el = [0.15, 0.15]
-		spine = 0.18 * s
-		an = [-1.1, -1.1]
-	if p.has("cat"):
-		# saut de chat: one knee comes up in front, then the other, arms raised in front
-		var c2: Array = p.cat
-		lg = [1.7 * float(c2[0]), 1.7 * float(c2[1])]
-		kn = [-2.2 * float(c2[0]), -2.2 * float(c2[1])]
-		a_z = [PI - 0.65, PI - 0.65]
-		a_x = [-0.2, 0.2]
-		el = [0.35, 0.35]
-		spine = 0.05
-		an = [-1.1, -1.1]
-	if p.get("passe", false):
-		# pirouette: the free foot up at the other knee
-		lg[1] = 0.75
-		lx[1] = -0.55
-		kn[1] = -2.2
-		an[1] = -1.1
-	if p.get("pike", false):
-		# salto carpé: legs straight, folded at the hips, hands reaching for the shins
-		lg = [2.3, 2.3]
-		kn = [0.0, 0.0]
-		a_z = [1.5, 1.5]
-		a_x = [0.0, 0.0]
-		el = [0.1, 0.1]
-		spine = -0.5
-		an = [-1.1, -1.1]
-	if p.type == "feet":
-		var ph: float = t * (9.0 + float(p.get("speed", 0.0)) / 40.0 if p.get("run", false) else 6.0)
-		var s1 := sin(ph)
-		if p.get("run", false):
-			lg = [0.85 * s1, -0.85 * s1]
-			kn = [-maxf(0.0, -s1) * 1.3 - 0.15, -maxf(0.0, s1) * 1.3 - 0.15]
-			an = [-0.5 - 0.3 * maxf(0.0, -s1), -0.5 - 0.3 * maxf(0.0, s1)]
-			spine = -0.22
-		elif p.get("walk", false):
-			lg = [0.35 * s1, -0.35 * s1]
-			kn = [-maxf(0.0, -s1) * 0.35, -maxf(0.0, s1) * 0.35]
-			an = [-0.5, -0.5]
-			spine = 0.06
-		match p.get("arms", ""):
-			"swing":
-				a_z = [-0.95 * s1, 0.95 * s1]
-				el = [1.4, 1.4]
-				a_x = [0.0, 0.0]
-			"down":
-				a_z = [0.15, 0.15]
-				el = [0.25, 0.25]
-			"side":
-				a_z = [0.0, 0.0]
-				a_x = [-PI / 2.0 + 0.1, PI / 2.0 - 0.1]
-				el = [0.15, 0.15]
-	if p.type == "floor" and p.get("arms", "") == "dance":
-		var w: float = p.get("wave", 0.0)
-		a_z = [0.4 + 0.3 * w, 0.4 - 0.3 * w]
-		a_x = [-0.9 - 0.4 * w, 0.9 - 0.4 * w]
-		spine = 0.12 * w
-		el = [0.5, 0.5]
-		an = [-0.4, -0.4]
-
-	# 4) springs
-	var d_arm := 1.0 if k_arm > 300.0 else 0.55
+	# 3) what holds her
+	var ph: String = p.ph if p.type == "ground" else ("bar" if p.type == "bar" else "A")
+	airborne = ph == "A"
+	match ph:
+		"bar":
+			_on_bar(Vector3(p.x, p.y, 0), dt)
+		"A":
+			_in_air(p, dt)
+		_:
+			_on_ground(p, dt)
+	_mode = ph if ph in ["bar", "A"] else ("Fplant" if p.get("plant", false) else "F")
+	placed = body.position
+	var pts := contacts()
+	_low_y = minf(minf(pts[0].y, pts[1].y), minf(pts[2].y, pts[3].y))
 	for i in 2:
-		arms[i].rotation = Vector3(sp("aX%d" % i, a_x[i], k_arm, dt, d_arm), 0, sp("aZ%d" % i, a_z[i], k_arm, dt, d_arm))
-		elbows[i].rotation.z = sp("e%d" % i, el[i], 150.0, dt, 0.5)
-		legs[i].rotation = Vector3(sp("lx%d" % i, lx[i], 230.0, dt, 0.6), 0, sp("l%d" % i, lg[i], 230.0, dt, 0.55))
-		knees[i].rotation.z = sp("k%d" % i, kn[i], 250.0, dt, 0.55)
-		ankles[i].rotation.z = sp("an%d" % i, an[i], 260.0, dt, 0.7)
-	chest.rotation.z = sp("sp", spine, 130.0, dt, 0.5)
-	neck.rotation.z = sp("nk", 0.0, 70.0, dt, 0.32)
-	spin.rotation = Vector3(0, p.get("twist", 0.0) * TAU, 0)
-
-	# 5) keep the feet on the floor when the knees bend
-	if grounded:
-		var l := (legs[0].rotation.z + legs[1].rotation.z) / 2.0
-		var k := (knees[0].rotation.z + knees[1].rotation.z) / 2.0
-		c.y -= maxf(0.0, 0.31 - (0.16 * cos(l) + 0.15 * cos(l + k)))
-	var off := q * Vector3(0, off_y, 0)
-	body.quaternion = q
-	body.position = c - off
-
-	# 5b) never through the floor: feet on top of the mats, the beam, the floor (Guillaume, 2026-11-30:
-	# "les pieds qui s'enfoncent dans le sol, notamment les tapis")
-	var ref_y := sole_y() + 0.15     # where the routine puts the feet: tells the beam from the mat under it
-	if p.type == "hands":
-		# hanging from a bar, the body can't move: she lifts her legs (hips bend) instead
-		var want := 0.0
-		var d := foot_depth(ref_y)
-		if d > 0.0:
-			var dir := 1.0
-			var best := INF
-			for sgn: float in [1.0, -1.0]:
-				_turn_legs(sgn * 0.1)
-				var dd := foot_depth(ref_y)
-				_turn_legs(-sgn * 0.1)
-				if dd < best:
-					best = dd
-					dir = sgn
-			while d > 0.0 and absf(want) < 1.6:
-				want += dir * 0.08
-				_turn_legs(dir * 0.08)
-				d = foot_depth(ref_y)
-			_turn_legs(-want)
-		pike = want if (absf(want) > absf(pike) or want * pike < 0.0) else lerpf(pike, want, 1.0 - exp(-dt * 8.0))
-		_turn_legs(pike)
-		lift = 0.0
-	else:
-		var d := foot_depth(ref_y)
-		var want := d if grounded else maxf(0.0, d)
-		# up at once (never sink), down gently (stepping off a mat)
-		lift = want if want > lift else lerpf(lift, want, 1.0 - exp(-dt * 10.0))
-		lift = clampf(lift, -0.1, 0.3)
-		body.position.y = c.y - off.y + lift
-
-	# 6) ponytail swings toward the real "down"
-	var dn: Vector3 = neck.global_basis.inverse() * Vector3.DOWN
-	var target := atan2(dn.x, -dn.y)
-	if joints.has("pz"):
-		var jx: float = joints.pz.x
-		target = jx + wrapf(target - jx, -PI, PI)
-	pony.rotation.z = clampf(sp("pz", target, 45.0, dt, 0.18), -2.8, 2.8)
-	if absf(joints.pz.x) > 2.8:
-		joints.pz.x = clampf(joints.pz.x, -2.8, 2.8)
-		joints.pz.v *= -0.3
-
+		var s := soles()[i]
+		var high: float = s.y - float(ground.call(s.x, s.z, s.y + 0.1))
+		var want := 1.0 if ph == "F" and high < 0.05 else 0.0
+		_flat[i] = lerpf(_flat[i], want, 1.0 - exp(-dt * 30.0))
+	_swing_pony(dt)
 	record_marks()
+
+
+## Hands on the bar (or the vault table): the body hangs from them or stands on them.
+func _on_bar(at: Vector3, dt: float) -> void:
+	var hold := func() -> void:
+		body.position += at - ((marks.hdL as Node3D).global_position + (marks.hdR as Node3D).global_position) / 2.0
+	hold.call()
+	# her feet must clear the mat (Guillaume, 2026-11-30): the body can't move, so the hips bend
+	var want := 0.0
+	var ref_y := sole_y() + 0.15
+	var d := foot_depth(ref_y)
+	if d > 0.0:
+		var dir := 1.0
+		var best := INF
+		for sgn: float in [1.0, -1.0]:
+			_turn_legs(sgn * 0.1)
+			var dd := foot_depth(ref_y)
+			_turn_legs(-sgn * 0.1)
+			if dd < best:
+				best = dd
+				dir = sgn
+		while d > 0.0 and absf(want) < 1.6:
+			want += dir * 0.08
+			_turn_legs(dir * 0.08)
+			d = foot_depth(ref_y)
+		_turn_legs(-want)
+	pike = want if (absf(want) > absf(pike) or want * pike < 0.0) else lerpf(pike, want, 1.0 - exp(-dt * 8.0))
+	_turn_legs(pike)
+	_melt("bar", dt, 14.0)
+
+
+## Flying: her centre of mass follows an arc, nothing else holds her.
+func _in_air(p: Dictionary, dt: float) -> void:
+	var c := mass_centre()
+	var at: Vector3
+	if p.type == "air":
+		at = Vector3(p.x, p.y, 0)
+	else:
+		if _mode != "A":
+			_off_h = (c - body.position + placed).y
+		var land: float = p.get("land_y", ground.call(p.x, p.z, _off_h + 0.3)) + float(p.lh)
+		var u: float = p.fu
+		at = Vector3(p.x, lerpf(_off_h, land, u) + 4.0 * float(p.apex) * u * (1.0 - u), p.z)
+	body.position += at - c
+	_melt("A", dt, 9.0)
+	var d := maxf(foot_depth(sole_y() + 0.15), 0.0)
+	body.position.y += d
+
+
+## On her feet or her hands: the lowest one rests on the floor and doesn't slide.
+func _on_ground(p: Dictionary, dt: float) -> void:
+	var planted: bool = p.get("plant", false)
+	# in a figure her weight is over the routine's spot; standing or walking, her trunk is
+	var o := mass_centre() if planted else body.to_global(Vector3(0, -0.44, 0))
+	body.position += Vector3(p.x - o.x, 0.0, p.z - o.z)
+	var pts := contacts()
+	var up := -INF
+	var low := 0
+	for i in 4:
+		var d: float = float(ground.call(pts[i].x, pts[i].z, _low_y + 0.15)) - pts[i].y
+		if d > up:
+			up = d
+			low = i
+	var y := body.position.y + up + float(p.get("hop", 0.0))
+	body.position.y = y
+	if planted and _mode == "Fplant" and low == _plant:
+		# hold the foot or hand that carries her where it touched down
+		var hold := _plant_at - contacts()[low]
+		slip = Vector3(hold.x, slip.y * exp(-dt * 14.0), hold.z).limit_length(0.45)
+		body.position += slip
+	else:
+		_melt("Fplant" if planted else "F", dt, 7.0)
+		_plant = low
+		_plant_at = contacts()[low]
+	body.position.y = maxf(body.position.y, y)
+
+
+## When what holds her changes, the body must not jump: keep the difference and let it melt away.
+func _melt(mode: String, dt: float, rate: float) -> void:
+	if _mode != "" and _mode != mode:
+		slip = (placed - body.position).limit_length(0.5)
+	slip *= exp(-dt * rate)
+	body.position += slip
+
+
+func _swing_pony(dt: float) -> void:
+	# hair hangs toward the real "down", and is flung outward when her head turns fast
+	var hp := neck.global_position
+	if _head_p == Vector3.INF:
+		_head_p = hp
+		_head_v = Vector3.ZERO
+	var v := (hp - _head_p) / dt
+	var w := 1.0 - exp(-dt * 25.0)
+	var nv := _head_v.lerp(v.limit_length(8.0), w)
+	var acc := ((nv - _head_v) / dt).limit_length(40.0)
+	_head_p = hp
+	_head_v = nv
+	var dn: Vector3 = neck.global_basis.inverse() * (Vector3.DOWN * 9.8 - acc * 0.35 - nv * 0.9)
+	var target := atan2(dn.x, -dn.y)
+	target = _pony + wrapf(target - _pony, -PI, PI)
+	for _s in 2:
+		_pony_v += (70.0 * (target - _pony) - 5.0 * _pony_v) * dt / 2.0
+		_pony += _pony_v * dt / 2.0
+	# not through her head or her back
+	if _pony > 0.25 or _pony < -2.9:
+		_pony = clampf(_pony, -2.9, 0.25)
+		_pony_v *= -0.3
+	pony.rotation.z = _pony
 
 
 func _turn_legs(a: float) -> void:
 	for i in 2:
-		legs[i].rotation.z += a
+		legs[i].quaternion = Quaternion(Vector3.BACK, a) * legs[i].quaternion
 
 
 ## The lowest point of each foot (its sole, or its tip when the toes point).
@@ -529,6 +488,14 @@ func soles() -> Array[Vector3]:
 		var b := xf.basis
 		cen.y -= sqrt(pow(FOOT_R.x * b.x.y, 2) + pow(FOOT_R.y * b.y.y, 2) + pow(FOOT_R.z * b.z.y, 2))
 		out.append(cen)
+	return out
+
+
+## What can hold her on the floor: both feet, then both hands.
+func contacts() -> Array[Vector3]:
+	var out := soles()
+	for h: String in ["hdL", "hdR"]:
+		out.append((marks[h] as Node3D).global_transform * Vector3(0, -0.02, 0) - Vector3(0, 0.018, 0))
 	return out
 
 
