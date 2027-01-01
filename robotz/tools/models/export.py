@@ -156,7 +156,7 @@ def body(name, k):
         k.cyl(a + d * .3 * g, a + d * .365 * g, .17 * g, AMBER, n=12, bevel=0)
         k.beam((x * .62 * g, yb - .1 * g, z(.5)), (x * .6 * g, yb + .2 * g, z(.54)), .05 * g, .26 * g, M['red'])
         k.cyl((x * .46 * g, yb - .02 * g, z(.52) + .3 * g), (x * .5 * g, yb + .12 * g, h + .36 * g), .07 * g, M['dark'], n=8); k.cyl((x * .496 * g, yb + .108 * g, h + .3 * g), (x * .503 * g, yb + .13 * g, h + .4 * g), .09 * g, M['steel'], n=8)
-    ports['epaule_' + name] = V((rx + OUT * g, 0, SHZ[name])); ports['cou_' + name] = V((0, 0, h + .03))
+    ports['epaule_' + name] = V((rx + OUT * g, 0, SHZ[name])); ports['dos_' + name] = V((0, yb + .1 * g, z(.52) + .6 * g)); ports['cou_' + name] = V((0, 0, h + .03))
 
 
 SHZ = dict(petit=.62, moyen=.78, grand=.95)
@@ -275,6 +275,99 @@ part('minigun', lambda k: w.minigun(s, k), lambda i, _: not 5 <= i <= 12)
 part('minigun_canons', lambda k: w.minigun(s, k), lambda i, _: 5 <= i <= 12, (0, 0, .38))
 part('roquette', lambda k: (k.cyl((0, .3, 0), (0, -.15, 0), .1, s.M['main'], n=8), k.cyl((0, -.15, 0), (0, -.42, 0), .1, s.M['red'], r1=.012, n=8),
                             k.cyl((0, .3, 0), (0, .36, 0), .07, s.M['pin'], n=8), k.beam((0, .32, 0), (0, .1, 0), .2, .015, s.M['blue']), k.beam((0, .32, 0), (0, .1, 0), .015, .2, s.M['blue'])))
+
+# ---- movement modules, on the back behind the head (Guillaume, 2027-01-01). Origin on the hump, +Y is the back
+def jet(k, a, d, r, L):
+    """A flared nozzle that glows inside."""
+    a, d = V(a), V(d).normalized()
+    k.cyl(a, a + d * L, r * .72, s.M['steel'], r1=r, n=12); k.tor(a + d * L, d, r * .9, r * .16, s.M['dark'], n=12); k.cyl(a + d * L * .8, a + d * (L + .01), r * .74, AMBER, n=12, bevel=0)
+
+
+def module(name, k):
+    M = s.M; P = cham(.3)
+    k.box((0, .04, .04), (.56, .42, .12), M['plate'], prof=cham(.25))
+    if name == 'saut':
+        for x in (-.2, .2):
+            k.cyl((x, .05, .08), (x, .08, .42), .13, M['dark'], n=10); k.cyl((x, .08, .4), (x, .11, .78), .07, M['steel'], n=10); k.spring((x, .08, .42), (x, .11, .76), .11, .022, M['yel'], 3)
+            k.loft((x, .11, .74), (x, .12, .92), [(0, .16, .17), (1, .11, .12)], P, M['red'])
+    elif name == 'esquive':
+        k.cyl((-.42, .1, .28), (.42, .1, .28), .17, M['main'], n=12); k.cyl((-.12, .1, .28), (.12, .1, .28), .2, M['blue'], n=12)
+        for x in (-1, 1): jet(k, (x * .4, .1, .28), (x, 0, -.1), .22, .26); k.beam((x * .2, .1, .44), (x * .42, .12, .6), .03, .1, M['red'], .02, .04)
+    elif name == 'ruee':
+        k.loft((0, -.14, .32), (0, .3, .32), [(0, .2, .18), (.4, .32, .29), (1, .24, .24)], P, M['red']); jet(k, (0, .26, .32), (0, 1, -.15), .3, .3)
+        for x in (-1, 1): k.loft((x * .26, .05, .4), (x * .5, .42, .74), [(0, .04, .18), (1, .01, .05)], SQ, M['blue'])
+    elif name == 'turbo':
+        for x in (-.24, .24):
+            k.cyl((x, -.2, .3), (x, .34, .26), .17, M['blue'], n=12); k.cyl((x, -.26, .305), (x, -.18, .3), .19, M['red'], n=12); jet(k, (x, .32, .26), (0, 1, -.08), .2, .24)
+        k.loft((0, -.1, .42), (0, .36, .72), [(0, .05, .1), (.6, .04, .16), (1, .02, .06)], SQ, M['main'])
+    elif name == 'coussin':
+        c, ax = V((0, .2, .42)), V((0, .75, .6)).normalized()
+        k.tor(c, ax, .38, .1, M['main'], n=20); k.tor(c + ax * .07, ax, .33, .03, M['pin'], n=20); k.cyl(c - ax * .12, c + ax * .1, .1, M['red'], n=10); k.beam((0, .02, .08), c - ax * .05, .12, .08, M['dark'])
+        u = ax.orthogonal().normalized(); v = ax.cross(u)
+        for i in range(6): a = math.pi / 3 * i; d = u * math.cos(a) + v * math.sin(a); k.beam(c + d * .08, c + d * .31, .06, .012, M['steel'])
+    elif name == 'grappin':
+        k.cyl((-.28, .1, .28), (.28, .1, .28), .2, M['dark'], n=12); k.cyl((-.2, .1, .28), (.2, .1, .28), .225, M['yel'], n=12)
+        for x in (-.3, .3): k.cyl((x - .04, .1, .28), (x + .04, .1, .28), .28, M['blue'], n=10)
+        k.cyl((0, .1, .4), (0, -.14, .78), .09, M['steel'], n=10); hook(k, V((0, -.14, .78)), V((0, -.5, .8)).normalized())
+    elif name == 'jetpack':
+        for x in (-.27, .27):
+            k.cap((x, .12, .22), (x, .12, .68), .2, M['main'], n=12); k.cyl((x, .12, .36), (x, .12, .46), .21, M['red'], n=12); jet(k, (x, .14, .1), (0, .25, -1), .19, .24)
+        k.box((0, .14, .5), (.22, .24, .5), M['blue'], prof=cham(.25)); k.box((0, .27, .56), (.1, .03, .22), M['pin'], bevel=0)
+    elif name == 'planeur':
+        for x in (-1, 1):
+            k.cyl((x * .16, .08, .1), (x * .2, .1, .34), .08, M['dark'], n=8); sail(k, x, (.2, .1, .3), [(0, 0), (.5, .75), (.55, 1.0), (.2, .85), (-.05, .3)], .0)
+    elif name == 'semelles':
+        pts = [V((.27 * math.cos(a), .12, .42 - .27 * math.sin(a))) for a in [math.pi * i / 8 for i in range(9)]]
+        for a, b in zip(pts, pts[1:]): k.beam(a, b, .11, .1, M['red'])
+        for x in (-.27, .27): k.beam((x, .12, .4), (x, .12, .62), .1, .11, M['red']); k.beam((x, .12, .62), (x, .12, .84), .1, .11, M['steel'])
+        k.beam((-.14, .12, .78), (.14, .12, .78), .03, .03, M['pin'], bevel=0)
+    elif name == 'teleport':
+        c = V((0, .14, .5)); k.tor(c, (0, 1, 0), .34, .08, M['dark'], n=18); k.tor(c + V((0, .07, 0)), (0, 1, 0), .33, .035, M['pin'], n=18); k.sph(c, .15, M['eye'], n=10, m=6)
+        for i in range(3): a = math.pi * (.5 + 2 * i / 3); k.box(c + V((.36 * math.cos(a), 0, .36 * math.sin(a))), (.2, .26, .2), M['main'], prof=cham(.3))
+    elif name == 'balise':
+        k.cyl((0, .1, .1), (0, .1, .3), .2, M['blue'], n=10); k.cyl((0, .1, .3), (0, .1, .95), .04, M['steel'], n=8); k.sph((0, .1, 1.0), .1, M['pin'], n=10, m=6)
+        k.loft((0, .14, .5), (0, .34, .6), [(0, .06, .06), (1, .3, .3)], rnd(12), M['main']); k.cyl((0, .2, .53), (0, .4, .63), .025, M['red'], n=6)
+    elif name == 'tremplin':
+        k.box((0, .16, .42), (.78, .14, .66), M['dark'], prof=cham(.2)); k.box((0, .25, .42), (.66, .05, .54), M['blue'])
+        for z in (.28, .44):
+            for x in (-1, 1): k.beam((x * .22, .29, z), (0, .29, z + .15), .045, .02, M['yel'])
+
+
+def hook(k, c, d):
+    M = s.M; u = V((1, 0, 0)); v = d.cross(u)
+    k.cyl(c - d * .05, c + d * .14, .06, M['steel'], n=8)
+    for i in range(3):
+        a = 2 * math.pi * i / 3 + .5; o = u * math.cos(a) + v * math.sin(a)
+        k.beam(c + d * .12, c + d * .2 + o * .2, .04, .05, M['red'], .035, .04); k.beam(c + d * .2 + o * .2, c + d * .02 + o * .28, .035, .04, M['steel'], .012, .012)
+
+
+def sail(k, x, o, L, lie, size=1.):
+    """A thin wing through points (out, up), leaning back; lie = 1 makes it flat."""
+    def put(a, b, y): return V((x * (o[0] + a * size), o[1] + y + b * (.3 + lie * .7) * size, o[2] + b * size * (1 - lie) + a * .12 * lie))
+    n = len(L)
+    for mat, grow, d in ((s.M['main'], 1, .025), (s.M['pin'], .55, .032)):
+        mx, my = sum(a for a, _ in L) / n, sum(b for _, b in L) / n; Q = [(mx + (a - mx) * grow, my + (b - my) * grow) for a, b in L]
+        up = V((0, 0, d)) if lie else V((0, d, 0))
+        k.mesh([put(a, b, 0) - up for a, b in Q] + [put(a, b, 0) + up for a, b in Q], [tuple(range(n)), tuple(range(n, 2 * n))] + [(i, (i + 1) % n, (i + 1) % n + n, i + n) for i in range(n)], mat, .01)
+
+
+MODULES = ['saut', 'esquive', 'ruee', 'turbo', 'coussin', 'grappin', 'jetpack', 'planeur', 'semelles', 'teleport', 'balise', 'tremplin']
+for m in MODULES: part('dos_' + m, lambda k: module(m, k))
+part('planeur_ouvert', lambda k: (k.box((0, .04, .04), (.56, .42, .12), s.M['plate'], prof=cham(.25)),
+     [sail(k, x, (.1, -.2, .34), [(0, 0), (1.7, .35), (2.3, .9), (1.5, .8), (.1, 1.0)], 1) for x in (-1, 1)], k.beam((0, -.2, .34), (0, .7, .34), .1, .06, s.M['red'])))
+part('crochet', lambda k: hook(k, V((0, 0, 0)), V((0, -1, 0))))
+part('balise_sol', lambda k: (k.cyl((0, 0, 0), (0, 0, .16), .6, s.M['dark'], r1=.45, n=10), k.tor((0, 0, .14), (0, 0, 1), .44, .05, s.M['pin'], n=16), k.cyl((0, 0, .1), (0, 0, 1.3), .07, s.M['steel'], n=8), k.sph((0, 0, 1.4), .17, s.M['pin'], n=10, m=6)))
+
+
+def pad(k):
+    M = s.M
+    k.box((0, 0, .08), (2.6, 2.6, .16), M['dark'], prof=cham(.2)); k.box((0, 0, .2), (2.2, 2.2, .1), M['blue'], prof=cham(.2))
+    for y in (.55, .1, -.35):
+        for x in (-1, 1): k.beam((x * .6, y, .27), (0, y - .4, .27), .11, .02, M['yel'])
+    for x in (-1, 1): k.beam((x * 1.05, -1, .2), (x * 1.05, 1, .2), .05, .05, M['pin'], bevel=0)
+
+
+part('tremplin_sol', pad)
 
 for o in sc.collection.objects: o.select_set(True)
 os.makedirs(ROOT + '/models', exist_ok=True)

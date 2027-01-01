@@ -9,6 +9,7 @@ var _side := 1.0
 var _move := Vector2.ZERO
 var _fire := false
 var _t := 0.0
+var _use := false
 var foe := -1         # who it is after
 
 
@@ -44,6 +45,8 @@ func think(sim: Sim) -> void:
 		_decide(sim)
 	r.move = _move
 	r.fire = _fire
+	r.use = _use
+	_use = false
 	r.aim = sim.robots[foe].pos - r.pos if foe >= 0 and _fire else Vector2.ZERO
 
 
@@ -52,7 +55,7 @@ func _choose(sim: Sim) -> int:
 	var best := -1
 	var score := INF
 	for e in sim.enemies(me):
-		var d := sim.gap(me, e.id) + e.life() * 4.0 - (5.0 if e.id == foe else 0.0) + (9.0 if sim.blocked(sim.robots[me].pos, e.pos) else 0.0)
+		var d := sim.gap(me, e.id) + e.life() * 4.0 - (5.0 if e.id == foe else 0.0) + (9.0 if Sim.hidden(sim.robots[me], e) else 0.0)
 		if d < score:
 			score = d
 			best = e.id
@@ -74,7 +77,7 @@ func _decide(sim: Sim) -> void:
 	# changes side now and then, more often when it is good
 	if fmod(_t, lerpf(5.0, 2.6, level)) < 0.12 and _t > 1.0:
 		_side = -_side
-	var hidden := sim.blocked(r.pos, e.pos)
+	var hidden := Sim.hidden(r, e)
 	if hidden or g > want + 4.0:
 		n = (sim.way(r.pos, e.pos) - r.pos).normalized()
 	var side := Vector2(-n.y, n.x) * _side
@@ -94,6 +97,8 @@ func _decide(sim: Sim) -> void:
 				var v := Vector2(s.vel.x, s.vel.z).normalized()
 				if rel.length() < 7.0 and rel.dot(v) > 0.0:
 					var perp := Vector2(-v.y, v.x)
+					if r.module == "esquive" and level >= 0.3:
+						_use = true
 					m += perp * (1.0 if rel.dot(perp) >= 0.0 else -1.0) * 1.8 * level
 	# slides along walls and the edge instead of pushing against them
 	for w in Sim.walls:
@@ -111,3 +116,7 @@ func _decide(sim: Sim) -> void:
 				_side = -_side
 	_move = m.limit_length(1.0) * lerpf(0.6, 1.0, level)
 	_fire = g < 18.0 and not hidden and (level > 0.5 or fmod(_t, 2.4) < lerpf(1.2, 2.2, level * 2.0))
+	# modules take it closer, over or round what stands between
+	if r.module != "" and r.mod_cd <= 0.0 and r.mod_t <= 0.0 and r.y <= 0.0 and _move.length() > 0.4:
+		var far := g > want + 7.0 or hidden
+		_use = _use or far and r.module in ["saut", "ruee", "turbo", "coussin", "jetpack", "planeur", "teleport"] and fmod(_t, 6.0) < lerpf(0.4, 3.0, level)

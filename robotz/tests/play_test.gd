@@ -156,7 +156,7 @@ func _initialize() -> void:
 	await tap(find("arme_fusil"))
 	await tap(find("demonter_arme_fusil"))
 	check(g.stock.cristal == 1 and g.stock.owned("arme_fusil") == 1, "taken apart, it gives its crystal back")
-	g.stock.gain({"fer": 80, "cuivre": 40, "cristal": 60})
+	g.stock.gain({"fer": 80, "cuivre": 80, "cristal": 90})
 	g.unlocked = 11
 	w.unlocked = 11
 	await tap(find("onglet_corps"))
@@ -188,7 +188,17 @@ func _initialize() -> void:
 		await carry(card("arme_" + type), w._spot(where[i]))
 		check(Parts.at(g.build, where[i]) == type, "%s goes on %s" % [type, where[i]])
 	check(g.arena.views[0].weapons.size() == 4, "the 3D robot has every weapon")
+	await tap(find("onglet_dos"))
+	await frames(30)
+	check(cos(g.arena.spin) < 0.0, "the drawer of the modules shows the back of the robot")
+	for m in Parts.MODULES:
+		await tap(find("dos_" + m))
+		await tap(find("construire_dos_" + m))
+		await carry(card("dos_" + m), w._spot("dos"))
+		check(g.build.dos == m and g.arena.views[0].parts_at("dos").size() == 1, "%s goes on the back" % m)
+	check(g.stock.free_of("dos_saut", g.build) == 1, "only one at a time, the others wait in stock")
 	await tap(find("onglet_deco"))
+	await frames(30)
 	for d in Parts.DECOS:
 		await tap(find("construire_deco_" + d))
 		check(find("construire_deco_" + d) == null and not d in g.build.deco, "%s: built once, not put on" % d)
@@ -210,7 +220,7 @@ func _initialize() -> void:
 	check(g.arena.spin != turn, "dragging beside the robot turns it")
 	g.unlocked = 0
 	w.unlocked = 0
-	w.build.merge(Parts.make("grand", "jambes", "casque", ["grand", "grand"], ["fusil", "scie", "fusil", "taser"]), true)
+	w.build.merge(Parts.make("grand", "jambes", "casque", ["grand", "grand"], ["fusil", "scie", "fusil", "taser"], [], "saut"), true)
 	g.stock.grant(g.build)
 	w.refresh()
 	var before := [g.stock.fer, g.stock.cuivre, g.stock.cristal]
@@ -253,6 +263,18 @@ func _initialize() -> void:
 	touch(Vector2(200, 410), false, 0)
 	await frames(2)
 	check(g.hud.move == Vector2.ZERO, "letting go of the joystick stops it")
+	var key := g.hud._module_at()
+	touch(key, true, 1)
+	await frames(8)
+	touch(key, false, 1)
+	check(g.sim.robots[0].y > 0.5 and not g.sim.robots[0].fire, "the button of the module makes the robot jump, without firing")
+	for i in 120:
+		await process_frame
+	check(g.sim.robots[0].y == 0.0 and g.sim.robots[0].mod_cd > 0.0, "it comes down, and the module recharges")
+	touch(key, true, 1)
+	await frames(8)
+	touch(key, false, 1)
+	check(g.sim.robots[0].y == 0.0, "pressing again too soon does nothing")
 	await tap(g.hud._pause)
 	var t := g.sim.time
 	await frames(10)

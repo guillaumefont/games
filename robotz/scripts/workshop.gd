@@ -9,7 +9,7 @@ signal fight
 signal said(sound: String)
 signal turned(angle: float)
 
-const TABS := [["bas", "Bas"], ["corps", "Corps"], ["bras", "Bras"], ["tete", "Tête"], ["arme", "Armes"], ["deco", "Déco"]]
+const TABS := [["bas", "Bas"], ["corps", "Corps"], ["bras", "Bras"], ["tete", "Tête"], ["arme", "Armes"], ["dos", "Dos"], ["deco", "Déco"]]
 const PANEL := 580.0
 const NEAR := 95.0               # how close to a place a part has to be dropped, for a choice of places
 
@@ -51,6 +51,7 @@ var _purse: CostRow
 var _loot: CostRow
 var _foe_arms: HBoxContainer
 var _seen := "fusil"             # weapon shown in the strip under the weapons
+var _seen_dos := "saut"          # the same for the modules
 var _t := 0.0
 var version := ""
 
@@ -137,11 +138,11 @@ func _make_panel() -> void:
 	row.add_theme_constant_override("separation", 6)
 	v.add_child(row)
 	for i in TABS.size():
-		var b := Ui.button(TABS[i][1], 20)
+		var b := Ui.button(TABS[i][1], 18)
 		b.name = "onglet_" + TABS[i][0]
 		b.custom_minimum_size.y = 58
 		b.size_flags_horizontal = SIZE_EXPAND_FILL
-		b.pressed.connect(func(): said.emit("clic"); tab = i; refresh())
+		b.pressed.connect(func(): said.emit("clic"); tab = i; _face(); refresh())
 		row.add_child(b)
 		_tabs.append(b)
 	_body = VBoxContainer.new()
@@ -220,6 +221,13 @@ func _make_foe() -> void:
 	add_child(_go)
 
 
+## Shows the back of the robot for the modules, its front again for the rest.
+func _face() -> void:
+	var back: bool = TABS[tab][0] == "dos"
+	if (cos(arena.spin) < 0.0) != back:
+		create_tween().tween_property(arena, "spin", 2.75 if back else 0.4, 0.3).set_trans(Tween.TRANS_SINE)
+
+
 func _pick(d: int) -> void:
 	said.emit("clic")
 	opponent = clampi(opponent + d, 0, unlocked)
@@ -261,7 +269,8 @@ func refresh(note := "") -> void:
 		"corps": _choices(Parts.CORPS, "corps_")
 		"bras": _choices(Parts.BRAS, "bras_")
 		"tete": _choices(Parts.TETES, "tete_")
-		"arme": _weapons()
+		"arme": _grid("arme", Parts.ORDRE, _seen)
+		"dos": _grid("dos", Parts.MODULES.keys(), _seen_dos)
 		"deco": _decos()
 	var foes := Parts.opponents()
 	_foe.text = foes[opponent].nom
@@ -353,7 +362,7 @@ func _build_button(key: String) -> Button:
 		banner("", "", Ui.WHITE)
 		if stock.build_part(key):
 			said.emit("construit")
-			refresh("Fabriqué. Glisse-le sur le robot." if key.get_slice("_", 0) in ["bas", "corps", "bras"] else "Fabriqué. Glisse-les sur le robot." if key.begins_with("deco") else "Fabriquée. Glisse-la sur le robot.")
+			refresh("Fabriqué. Glisse-le sur le robot." if key.get_slice("_", 0) in ["bas", "corps", "bras", "dos"] else "Fabriqué. Glisse-les sur le robot." if key.begins_with("deco") else "Fabriquée. Glisse-la sur le robot.")
 			_note.add_theme_color_override("font_color", Ui.GREEN)
 			changed.emit([])
 		else:
@@ -459,33 +468,34 @@ func _open(k: String) -> bool:
 	return Parts.ORDRE.find(k) <= unlocked
 
 
-func _weapons() -> void:
+## Twelve tiles to drag from, and a strip about the one that was touched.
+func _grid(kind: String, all: Array, seen: String) -> void:
 	var grid := GridContainer.new()
 	grid.columns = 4
 	grid.size_flags_vertical = SIZE_EXPAND_FILL
 	grid.add_theme_constant_override("h_separation", 6)
 	grid.add_theme_constant_override("v_separation", 6)
 	_body.add_child(grid)
-	for k in Parts.ORDRE:
-		grid.add_child(_tile(k))
-	_body.add_child(_strip(_seen))
+	for k in all:
+		grid.add_child(_tile(kind, k, seen))
+	_body.add_child(_strip(kind, seen))
 
 
-func _tile(k: String) -> Button:
-	var key: String = "arme_" + k
+func _tile(kind: String, k: String, seen: String) -> Button:
+	var key := kind + "_" + k
 	var spare := stock.free_of(key, build)
-	var open := _open(k) or stock.owned(key) > 0
+	var open := kind == "dos" or _open(k) or stock.owned(key) > 0
 	var b := Button.new()
 	b.focus_mode = FOCUS_NONE
 	b.name = key
 	b.size_flags_horizontal = SIZE_EXPAND_FILL
 	b.size_flags_vertical = SIZE_EXPAND_FILL
 	b.custom_minimum_size.y = 74
-	Ui.paint(b, Color("2a3f69") if k == _seen else Ui.CARD, Ui.WHITE, Ui.CYAN if spare > 0 else Color(Ui.WHITE, 0.55) if k == _seen else Color.TRANSPARENT)
+	Ui.paint(b, Color("2a3f69") if k == seen else Ui.CARD, Ui.WHITE, Ui.CYAN if spare > 0 else Color(Ui.WHITE, 0.55) if k == seen else Color.TRANSPARENT)
 	var t := _picture(key)
 	Ui.place(t, PRESET_FULL_RECT, 6, 2, -6, -24)
 	b.add_child(t)
-	var l := Ui.label(Parts.ARMES[k].court if open else "Équipe %d" % Parts.ORDRE.find(k), 16, Ui.WHITE, true)
+	var l := Ui.label((Parts.MODULES if kind == "dos" else Parts.ARMES)[k].court if open else "Équipe %d" % Parts.ORDRE.find(k), 16, Ui.WHITE, true)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	Ui.place(l, PRESET_BOTTOM_WIDE, 0, -26, 0, -4)
 	b.add_child(l)
@@ -508,18 +518,21 @@ func _tile(k: String) -> Button:
 		b.add_child(n)
 	b.pressed.connect(func():
 		if held == "":
-			_seen = k
+			if kind == "dos":
+				_seen_dos = k
+			else:
+				_seen = k
 			said.emit("clic")
 			refresh())
 	_cards[key] = b
 	return b
 
 
-## What the weapon does, and its buttons.
-func _strip(k: String) -> Control:
-	var d: Dictionary = Parts.ARMES[k]
-	var key := "arme_" + k
-	var open := _open(k) or stock.owned(key) > 0
+## What it does, and its buttons.
+func _strip(kind: String, k: String) -> Control:
+	var d: Dictionary = (Parts.MODULES if kind == "dos" else Parts.ARMES)[k]
+	var key := kind + "_" + k
+	var open := kind == "dos" or _open(k) or stock.owned(key) > 0
 	var p := PanelContainer.new()
 	p.add_theme_stylebox_override("panel", Ui.box(Color("16233f"), Color.TRANSPARENT, 14, 0, 10))
 	p.custom_minimum_size.y = 80
@@ -533,8 +546,13 @@ func _strip(k: String) -> Control:
 	v.add_child(Ui.label(d.nom, 21, Ui.WHITE, true))
 	var n := Parts.ORDRE.find(k)
 	v.add_child(Ui.label(d.info if open else "Bats l’équipe %d, %s, pour la débloquer" % [n, Parts.opponents()[n - 1].nom], 16, Ui.SOFT if open else Ui.ORANGE))
-	var reach: float = d.portee
-	v.add_child(Ui.label("Force %d   Poids %s   Portée %s" % [int(d.force), _num(d.poids), "contact" if d.genre == "contact" else "courte" if reach < 7.0 else "moyenne" if reach < 13.0 else "longue"], 16, Ui.CYAN))
+	var facts := ""
+	if kind == "dos":
+		facts = ("Dure %s s   " % _num(d.duree) if float(d.duree) > 0.0 else "") + "Recharge %s s   Poids %s" % [_num(d.recharge), _num(d.poids)]
+	else:
+		var reach: float = d.portee
+		facts = "Force %d   Poids %s   Portée %s" % [int(d.force), _num(d.poids), "contact" if d.genre == "contact" else "courte" if reach < 7.0 else "moyenne" if reach < 13.0 else "longue"]
+	v.add_child(Ui.label(facts, 16, Ui.CYAN))
 	if open:
 		if stock.free_of(key, build) > 0:
 			var r := _recycle_button(key)
@@ -553,7 +571,7 @@ func _spot(place: String, b := build) -> Vector2:
 
 ## Everything on the robot that a finger can lift, the weapons first: they lie over the parts.
 func _mounted() -> Array:
-	return (Parts.weapon_places(build) + build.deco.map(func(d): return "deco_" + d) + ["tete", "bras_0", "bras_1", "corps", "bas"]).filter(func(p): return Parts.at(build, p) != "")
+	return (Parts.weapon_places(build) + build.deco.map(func(d): return "deco_" + d) + ["dos", "tete", "bras_0", "bras_1", "corps", "bas"]).filter(func(p): return Parts.at(build, p) != "")
 
 
 func _on_robot(at: Vector2) -> String:
@@ -561,7 +579,7 @@ func _on_robot(at: Vector2) -> String:
 	var near := 1.0
 	for p in _mounted():
 		# a weapon is small, but it wins over the part behind it
-		var d := at.distance_to(_spot(p)) / (34.0 if p.begins_with("arme") or p.begins_with("deco") else 52.0)
+		var d := at.distance_to(_spot(p)) / (34.0 if p.begins_with("arme") or p.begins_with("deco") or p == "dos" else 52.0)
 		if d < near:
 			near = d
 			best = p
@@ -618,6 +636,7 @@ func _lift() -> void:
 		if stock.free_of(what, build) <= 0:
 			said.emit("non")
 			_seen = what.get_slice("_", 1) if what.begins_with("arme_") else _seen
+			_seen_dos = what.get_slice("_", 1) if what.begins_with("dos_") else _seen_dos
 			var open := not what.begins_with("arme_") or _open(what.get_slice("_", 1))
 			refresh("" if not open else "Fabrique-la d’abord, puis glisse-la." if stock.owned(what) == 0 else "Elle est déjà sur le robot. Fabriques-en une autre.")
 			return
@@ -680,7 +699,7 @@ func _drop() -> void:
 		elif Stock.parts_of(build).size() < had + 1:
 			note = "Ce qui ne tient plus est revenu en réserve."
 		said.emit("pose")
-		if not full and not what.begins_with("deco") and (first or Parts.error(build) != ""):
+		if not full and not what.begins_with("deco") and not what.begins_with("dos") and (first or Parts.error(build) != ""):
 			_lead()
 	elif _from != "" and _at.x <= size.x - PANEL - 16:
 		_restore()   # let go beside the robot: nothing changes
@@ -715,6 +734,7 @@ func _lead() -> void:
 	for i in TABS.size():
 		if TABS[i][0] == next:
 			tab = i
+	_face()
 
 
 func _process(dt: float) -> void:
@@ -754,7 +774,7 @@ func _draw_canvas() -> void:
 	var on := _target()
 	for p in Parts.places_for(build, held):
 		var at := _spot(p)
-		var r := (24.0 if held.begins_with("arme") else 58.0) * (1.0 + 0.06 * sin(_t * 7.0))
+		var r := (24.0 if held.begins_with("arme") else 40.0 if held.begins_with("dos") else 58.0) * (1.0 + 0.06 * sin(_t * 7.0))
 		_canvas.draw_circle(at, r, Color(Ui.CYAN, 0.65 if p == on else 0.22), true, -1, true)
 		_canvas.draw_circle(at, r, Color.WHITE if p == on else Ui.CYAN, false, 5 if p == on else 3, true)
 	if _from != "":

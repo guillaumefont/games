@@ -11,6 +11,8 @@ suggestions. The look is the "Mécha blindé" style: white, dark blue and orange
   up to medium arms. Big: up to big arms, on 4 wheels or 2 mechanical legs. No attachment points underneath.
 - Every robot has four places for weapons: two on top of the shoulders, two a little below them (2027-01-01, replaces the
   counts for each body, the head and the arms). Arms stay, without weapons. The bigger the arm the more damage (2026-12-29).
+- One movement module on the back (2027-01-01): his list of twelve is `Parts.MODULES`. It only moves the robot: no damage and no push
+  on opponents, ever. Never permanent: switched on with the one button of the fight, it lasts a few seconds, then recharges.
 - No fists: the saw and the hammer ("piston" in his words) replace them (2026-12-30).
 - The look is that of the screenshot he sent on 2027-01-01 (another mech game): industrial platform in the sky, low camera behind
   the robot, map at the top left, life at the bottom. Everything here is original: copy nothing of that game.
@@ -21,7 +23,7 @@ suggestions. The look is the "Mécha blindé" style: white, dark blue and orange
 - No weapon on the legs. A weapon can hit any height, down to the ground, wherever it is mounted.
 - The robot moves all the time with a joystick on the left; a second joystick on the right aims (2026-12-29). Since the camera is
   behind the robot both follow the view: the right one turns the robot and the view towards where it points.
-- Firing is automatic: every weapon fires while the aim joystick is held. No button in a fight, only the two joysticks
+- Firing is automatic: every weapon fires while the aim joystick is held. No other button in a fight than the module's
   (2026-12-30, replaces the "tirer", weapon and fist buttons). `Sim.Robot.chosen` can still pick some of the weapons.
 - The bodies are angular and aggressive, not round (2026-12-30).
 - Five robots a team, a very large arena, no time limit (2026-12-29).
@@ -32,11 +34,10 @@ suggestions. The look is the "Mécha blindé" style: white, dark blue and orange
 - Extra decoration on the robots is shown to him as images first. He chose shoulder plates, wings, horns and spikes
   (2026-12-29): `Parts.DECOS`, no effect in a fight. Add no other before he says yes to its image.
 
-Asked for and not built yet (2027-01-01): a movement module on the back (twelve kinds, no effect on opponents, switched on for a few
-seconds with one button, then a wait); a super weapon under it, 5 shots a fight, that locks several targets (he has to choose
-which); a mode with the capture zones A, B and C beside this one (`Sim.ZONES` is the free ground for them).
+Asked for and not built yet (2027-01-01): a super weapon on the back under the module, 5 shots a fight, that locks several targets (he
+has to choose which); a mode with the capture zones A, B and C beside this one (`Sim.ZONES` is the free ground for them).
 
-Claude's choices, told to him, that he may change: each arm adds 3, 6 or 10 % to the damage of the weapons; each new team beaten
+Claude's choices, told to him, that he may change: durations, recharge times and prices of the modules; each arm adds 3, 6 or 10 % to the damage of the weapons; each new team beaten
 unlocks the weapon of its leader (`Parts.ORDRE`); the medium body takes any bottom; a big body also takes smaller arms; a spare part can be taken apart and gives all its materials back, so nobody
 gets stuck; the computer plays the team mates; decorations are built with a few materials (iron or copper), one of each kind, and
 four opponents wear some.
@@ -49,6 +50,8 @@ four opponents wear some.
 - `scripts/sim.gd`: the fight, without nodes and without randomness (60 steps a second). `scripts/bot.gd` drives a robot.
 - The walls are `Sim.HALF`, mirrored for the other half. `tools/models/arena.py` reads the same list and draws
   `models/arena.glb`: run it again (4 minutes) after changing them. `tools/sky.py` makes the sky, the sea and the floor plate.
+- A robot has a height (`Robot.y`): jumps, flight, tops of the walls. Between two robots on the ground walls are endless in height, once one
+  is up their real height counts (`Sim.hidden`, `Sim.stops`).
 - `scripts/arena.gd` shows a `Sim` (camera, shots, debris); `scripts/robot_view.gd` assembles one robot. They never decide.
 - A place on the robot has a name ("bras_0", "arme_0" to "arme_3", see `Parts.at` and `Parts.put`), used by the build, the
   view, the workshop and the tests.

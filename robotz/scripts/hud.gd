@@ -1,6 +1,6 @@
 class_name Hud
 extends Control
-## Fight screen: two joysticks and nothing else (Guillaume, 2026-12-30), seen from behind the robot (2027-01-01).
+## Fight screen: two joysticks (Guillaume, 2026-12-30) and one button for the module on the back, seen from behind the robot (2027-01-01).
 ## Both follow the view: up is straight ahead. Left thumb: move. Right thumb: the robot and the view turn towards
 ## where it points, faster the further it is from straight ahead, and every weapon fires as long as it is held.
 
@@ -27,6 +27,7 @@ var turn_stick := Vector2.ZERO   # right thumb
 var _side := 0.0                 # side it turns to when the thumb points behind
 var aiming := false
 var fire := false
+var use := false                 # the module button was pressed
 var help := false
 var names := []
 var arena: Arena
@@ -37,6 +38,7 @@ var _home := Vector2.ZERO
 var _knob := Vector2.ZERO
 var _aim_home := Vector2.ZERO
 var _aim_knob := Vector2.ZERO
+var _pics := {}                  # kept: a picture that is freed while it is drawn comes out white
 var _seen := {}                  # robot -> shown life, eased towards the real one
 var _pause: Button
 var _menu: Control
@@ -117,6 +119,7 @@ func release() -> void:
 	stick = Vector2.ZERO
 	turn_stick = Vector2.ZERO
 	fire = false
+	use = false
 	aiming = false
 
 
@@ -147,6 +150,10 @@ func _aim_rest() -> Vector2:
 	return Vector2(size.x - 165, size.y - 160)
 
 
+func _module_at() -> Vector2:
+	return Vector2(size.x - 345, size.y - 96)
+
+
 func _press_right(at: Vector2, index: int) -> void:
 	if _aim < 0 and at.y > 140:
 		_aim = index
@@ -165,7 +172,9 @@ func _input(e: InputEvent) -> void:
 			if sim.robots[0].out:
 				arena.watch += 1
 				return
-			if e.position.x >= size.x * 0.5:
+			if sim.robots[0].module != "" and e.position.distance_to(_module_at()) < 64:
+				use = true
+			elif e.position.x >= size.x * 0.5:
 				_press_right(e.position, e.index)
 			elif _stick < 0:
 				_stick = e.index
@@ -177,6 +186,8 @@ func _input(e: InputEvent) -> void:
 			stick = Vector2.ZERO
 		elif e.index == _aim:
 			_aim = -1
+	elif e is InputEventKey and e.pressed and not e.echo and e.physical_keycode == KEY_SPACE:
+		use = sim.robots[0].module != ""
 	elif e is InputEventScreenDrag and e.index == _stick:
 		_knob = e.position
 		_steer()
@@ -232,7 +243,7 @@ func _pull() -> float:
 	var near := MAGNET
 	for e in sim.enemies(0):
 		var off := wrapf(Sim.angle_of(e.pos - me.pos) - yaw, -PI, PI)
-		if absf(off) < near and e.pos.distance_to(me.pos) < 24.0 and not Sim.blocked(me.pos, e.pos):
+		if absf(off) < near and e.pos.distance_to(me.pos) < 24.0 and not Sim.hidden(me, e):
 			near = absf(off)
 			best = off
 	return best
@@ -311,9 +322,12 @@ func _draw() -> void:
 		draw_circle(q[0] + q[1] * STICK_R * 0.75, 42, Color(Ui.WHITE, 0.9), false, 3, true)
 	var k := (_aim_home if _aim >= 0 else _aim_rest()) + (turn_stick * STICK_R * 0.75 if aiming else Vector2.ZERO)
 	_cross(k, 13, Ui.WHITE, 3)
+	_module()
 	if help and sim.time < 12.0:
 		_tip(Vector2(_stick_rest().x, size.y - 292), "Glisse pour bouger")
 		_tip(Vector2(_aim_rest().x, size.y - 292), "Vise ici : tes armes tirent")
+		if sim.robots[0].module != "":
+			_tip(_module_at() + Vector2(-20, -72), Parts.MODULES[sim.robots[0].module].nom)
 	if _big_t > 0.0:
 		var a := minf(1.0, _big_t * 3.0)
 		draw_string_outline(Ui.bold(), Vector2(0, size.y * 0.42), _big, HORIZONTAL_ALIGNMENT_CENTER, size.x, 84, 18, Color(Ui.NAVY, a))
@@ -353,6 +367,32 @@ func _sight() -> void:
 	_cross(at, 23, Color(Ui.NAVY, 0.55), 7)
 	_cross(at, 23, c, 3)
 	draw_circle(at, 3.5, c, true, -1, true)
+
+
+## The button of the movement module, the only button of a fight: it fills up while the module recharges.
+func _module() -> void:
+	var r := sim.robots[0]
+	if r.module == "":
+		return
+	var at := _module_at()
+	var spec: Dictionary = Parts.MODULES[r.module]
+	var on := r.mod_t > 0.0
+	var ready := r.mod_cd <= 0.0 and (not on or r.module == "balise")
+	draw_circle(at, 50, Color(BLUE, 0.55) if ready else Color(Ui.NAVY, 0.6), true, -1, true)
+	draw_circle(at, 50, Ui.WHITE if ready else Color(Ui.WHITE, 0.3), false, 3, true)
+	draw_texture_rect(_module_pic(r.module), Rect2(at - Vector2(37, 37), Vector2(74, 74)), false, Color.WHITE if ready or on else Color(1, 1, 1, 0.35))
+	if on:
+		draw_arc(at, 50, -PI / 2, -PI / 2 + TAU * r.mod_t / float(spec.duree), 40, Ui.ORANGE, 7, true)
+	elif r.mod_cd > 0.0:
+		draw_arc(at, 50, -PI / 2, -PI / 2 + TAU * (1.0 - r.mod_cd / float(spec.recharge)), 40, BLUE, 7, true)
+		draw_string_outline(Ui.bold(), at + Vector2(-40, 11), str(ceili(r.mod_cd)), HORIZONTAL_ALIGNMENT_CENTER, 80, 32, 8, Ui.NAVY)
+		_text(at + Vector2(-40, 11), str(ceili(r.mod_cd)), 32, Ui.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 80)
+
+
+func _module_pic(m: String) -> Texture2D:
+	if not _pics.has(m):
+		_pics[m] = load("res://icons/pieces/dos_%s.png" % m)
+	return _pics[m]
 
 
 func _my_life() -> void:
@@ -430,11 +470,11 @@ func _tags() -> void:
 	for r in sim.robots:
 		if r.out or r.id == arena.watched():
 			continue
-		var top := Vector3(r.pos.x, r.top + 1.3, r.pos.y)
+		var top := Vector3(r.pos.x, r.y + r.top + 1.3, r.pos.y)
 		var c := team_color(r)
 		var at := arena.cam.unproject_position(top)
 		if not arena.cam.is_position_behind(top) and at.x > -30 and at.x < size.x + 30:
-			if Sim.blocked(eye, r.pos) and Sim.blocked(sim.robots[arena.watched()].pos, r.pos):
+			if Sim.blocked(eye, r.pos) and Sim.hidden(sim.robots[arena.watched()], r):
 				continue
 			var k := clampf(20.0 / eye.distance_to(r.pos), 0.5, 1.1)
 			at.y = maxf(at.y, 110.0)
