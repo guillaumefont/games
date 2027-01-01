@@ -31,6 +31,12 @@ French text, big shapes, short words.
   de tomber sur des morceaux difficiles"): that is what the difficulty setting is for. Don't make the game
   easier across the board.
 
+- **Free training** ("Entraînement", pink button at the foot of the badge; Guillaume, 2027-01-01: "a
+  training mode when you chose what move you do and when"): tabs for the four apparatus, one button per
+  move (every move, whatever level is open), or draw its gesture. She does it at once, or as soon as
+  she can (bars: next swing forward; beam dismounts: at the end over the mat; vault: in the air after
+  « Cours ! »); up to 4 moves wait in line. No score, no fall, no end, nothing saved.
+
 Per apparatus (`scripts/vault.gd`, `bars.gd`, `floor_event.gd`, `beam.gd`, all `GymEvent`):
 - **Vault**: tap fast to run (speed bar), swipe up on the springboard (it lights up), swipe up to push off
   the table, then the figures in the air (salto up, twists left/right), swipe down to land. A faster run
@@ -41,7 +47,8 @@ Per apparatus (`scripts/vault.gd`, `bars.gd`, `floor_event.gd`, `beam.gd`, all `
   only in front. Lâcher flies to the high bar, the Sortie lands on the mat. `MAX_MISSES` late passes: a
   fall (ragdoll).
 - **Floor**: in music, seen from above at an angle. Cards scroll to a frame on the beat
-  (`FloorEvent.WINDOW`, `PERFECT`); the routine follows the music's clock (`Music.song_time`).
+  (`FloorEvent.WINDOW`, `PERFECT`). Her run-up ends on the beat; after a rondade or a flic-flac, saltos go
+  backward on the same line, else forward (`FloorEvent._plan`, `FIGURES`). The routine follows the music's clock (`Music.song_time`).
 - **Beam**: she walks by herself; each figure is drawn on its spot (coloured pad, light column, sign
   with the gesture), the dismount at the end over the mat. The walk is only as long as the figures need (`FIRST` + `GAP`
   per figure; Guillaume found the beam too long, 2026-12-01): one pass that starts close to the first
@@ -63,12 +70,20 @@ Per apparatus (`scripts/vault.gd`, `bars.gd`, `floor_event.gd`, `beam.gd`, all `
 - `gym_event.gd` + one file per apparatus: pure logic, no nodes. `pose()` tells the gymnast where to be.
   Positions use the prototype's 800 x 400 side view (`Rules.GROUND` is the floor); `Gymnast.x3/y3` map
   them to metres.
-- `gymnast.gd`: the body (simple shapes, long-sleeved leotard, face, ponytail), springy joints
-  (`sp()`), landing kicks, pointed toes, real shapes (split leap, straddle, arch, arms crossed in
-  twists, crown, salute), and a Verlet ragdoll for falls. The feet never go into what is under them
-  (`foot_depth`, step 5b of `apply`): the body is raised onto the mats and the beam (and set down on
-  them when standing), and hanging from a bar she bends at the hips so her feet clear the mat.
-  Guillaume, 2026-11-30: her feet sank into the mats up to the knees. Tested in `body_test.gd`.
+- `training.gd`: the free training, one subclass per apparatus (`FreeFloor`...) with its own `_step()`
+  and no cards (`GymEvent.free`, `queue`, `request()`); poses, `_start_move()` and the move tables are
+  the routine's, so a move added to `Rules` gets its button by itself. `training_panel.gd`: its buttons.
+- `moves.gd`: how her body goes through each figure, like real gymnastics (Guillaume, 2027-01-01: "more
+  realistic gymnast movements"). `SHAPES`: joint angles in degrees; `MOVES`: per figure, key rows (time,
+  shape, body pitch, twist, way along, what holds her: feet, hands or air). To add or change a
+  figure, edit its rows and look at it with `tools/film.gd`. Walking and running (`gait`) go by distance, so
+  feet don't slide; `giant` is the swing around a bar.
+- `gymnast.gd`: the body (simple shapes, long-sleeved leotard, face, ponytail). `apply()` takes a pose of type
+  `ground`, `air`, `bar` or `ragdoll`; the joints chase the angles (springs), then the body is placed by
+  what holds her: hands stay on the bar, the lowest foot or hand stays planted, and in the air her centre of
+  mass follows an arc and everything turns around it. Verlet ragdoll for falls. The feet never go into what
+  is under them (Guillaume, 2026-11-30: they sank into the mats), and hanging from a bar she bends at the
+  hips so her feet clear the mat. Tested in `body_test.gd`.
 - `arena.gd`: hall, crowd (MultiMesh), apparatus, beam spots, bars arc, springboard light.
 - `menu.gd`: the main menu, "le badge de championne" (Guillaume's pick, 2026-11-30, from three mockups:
   he found the old menu bland, too long, with options that did not matter). An athlete's badge on a
@@ -78,6 +93,13 @@ Per apparatus (`scripts/vault.gd`, `bars.gd`, `floor_event.gd`, `beam.gd`, all `
   it. **No level choice**: an event starts at its highest open level (`MenuScreen.level_of`); the
   "how to play" texts are behind the "?" button. Fredoka font (`fonts/`, OFL). Laid out on a
   720-wide portrait page, scaled and centred.
+- `wardrobe.gd` / `wardrobe_panel.gd`: the progression beyond levels (Guillaume, 2027-01-01). Each level's
+  best medal gives stars (3/2/1, counted from `save.best`, never spent) and the stars open leotards and
+  hair accessories (`Wardrobe.ITEMS`), worn from "Ma tenue" on the badge. Passing every level once must
+  be enough for all of them (tested), since the menu never goes back to an earlier level. The four
+  apparatus are never locked. The result shows the stars, what was won, and the new figures of the
+  level that opens (`Rules.new_figures`). Patterns are tiling textures put on `Gymnast.suit_mat` by
+  triplanar mapping: a new body only has to keep using `suit_mat`, `neck` and `pony`.
 - `gestures.gd`: the shape models (also drawn on the cards and beam signs) and the recognizer
   (resample, normalise, mean distance; a loop is total turning). Tested in `tests/gesture_test.gd`.
 - `hud.gd`: result, score boxes, pop-up words, drawn in logical units with 400 on
@@ -99,8 +121,11 @@ Per apparatus (`scripts/vault.gd`, `bars.gd`, `floor_event.gd`, `beam.gd`, all `
   full D, no deduction, gold), played badly, timing, difficulty, saves.
 - `tests/body_test.gd`: the gymnast through every routine (no NaN, no jumps, ends standing on the floor),
   a ragdoll fall that rests on the mat, beam spots, music.
+- `tests/training_test.gd`: every move of the free training, then its screen.
+  `tools/shots_training.gd`: its screenshots.
 - `tools/shots.gd`: screenshots of the real game. Needs a display:
   `xvfb-run -s "-screen 0 1280x640x24" godot --rendering-driver opengl3 --fixed-fps 60 --path . --script tools/shots.gd -- out_dir`
+- `tools/film.gd`: film strips of every figure from the side (its header has the command).
 - `tools/icon.py` draws the icons (Pillow): a gold medal on a pink ribbon with a white gymnast in a split
   leap. Constance and Guillaume picked it on 2026-11-30 out of five proposals (she disliked the old one).
 

@@ -55,6 +55,10 @@ func _ready() -> void:
 	add_child(hud)
 	hud.start_pressed.connect(begin)
 	hud.again_pressed.connect(begin)
+	hud.training_pressed.connect(begin_training)
+	hud.train.move_pressed.connect(func(key: String) -> void:
+		if ev != null and ev.free:
+			ev.request(key))
 	hud.next_pressed.connect(func() -> void:
 		level = mini(level + 1, Rules.levels_of(app).size() - 1)
 		begin())
@@ -65,6 +69,9 @@ func _ready() -> void:
 		if music.enabled and state == "play" and ev != null:
 			music.start_song(ev.kind, (ev as FloorEvent).beat if ev is FloorEvent else 0.0))
 	hud.choice_changed.connect(_on_choice)
+	hud.wardrobe_pressed.connect(func() -> void:
+		to_menu()
+		hud.menu.wardrobe.open())
 	hud.update_pressed.connect(refresh_game)
 	hud.update_check_pressed.connect(version_tap)
 	to_menu()
@@ -80,6 +87,8 @@ func _fit_window() -> void:
 
 
 func _kind() -> String:
+	if state == "menu" and hud.menu.wardrobe.visible:
+		return "vault"              # the run-up: nothing stands between her and the mirror's camera
 	return ev.kind if ev != null else app
 
 
@@ -102,13 +111,28 @@ func _on_choice(what: String, value: Variant) -> void:
 			save.diff = value
 		"color":
 			save.color = value
+		"outfit", "hair", "seen_stars":
+			save[what] = value
 	Rules.save_game(save, SAVE_PATH)
 	hud.show_menu(save, app, level)
 
 
 func begin() -> void:
+	_start(make_event(app, level, int(save.diff)))
+
+
+## Free training on an apparatus ("" = the last one played): no cards, no score, every move on
+## buttons. Guillaume, 2027-01-01: "a training mode when you chose what move you do and when".
+func begin_training(kind := "") -> void:
+	if kind != "":
+		app = kind
+		level = MenuScreen.level_of(save, app)
+	_start(Training.make(app))
+
+
+func _start(e: GymEvent) -> void:
 	t = 0.0
-	ev = make_event(app, level, int(save.diff))
+	ev = e
 	time_scale = 1.0
 	drawing = false
 	stroke = PackedVector2Array()
@@ -132,6 +156,7 @@ func show_result() -> void:
 	var medal := "" if ev.fail != "" else Rules.medal(tot, ev.best_d + 10.0)
 	var n := Rules.levels_of(app).size()
 	var opens := Rules.unlocks(app, level, tot, ev.fail != "")
+	var stars_before := Wardrobe.stars(save)
 	if opens:
 		save.unlocked[app] = maxi(int(save.unlocked[app]), level + 2)
 	if ev.fail == "":
@@ -150,6 +175,9 @@ func show_result() -> void:
 		var need := Rules.target(app, level)
 		if opens:
 			goal = "Niveau %d débloqué !" % (level + 2)
+			var figs := Rules.new_figures(app, level + 1)
+			if not figs.is_empty():
+				goal += "\nNouvelle figure : " + ", ".join(figs)
 		elif int(save.unlocked[app]) >= level + 2:
 			goal = "Niveau %d déjà ouvert (objectif %s)" % [level + 2, Rules.fmt1(need)]
 		else:
@@ -157,7 +185,8 @@ func show_result() -> void:
 	hud.show_result(title, "—" if ev.fail != "" else Rules.fmt(tot),
 		"" if ev.fail != "" else "Difficulté " + Rules.fmt(ev.d_score),
 		"" if ev.fail != "" else "Exécution " + Rules.fmt(ev.e_score),
-		medal_text, medal_col, ev.notes, can_next, goal, opens)
+		medal_text, medal_col, ev.notes, can_next, goal, opens,
+		{"lit": Wardrobe.STARS[medal], "before": stars_before, "now": Wardrobe.stars(save)})
 	if medal != "":
 		music.sfx("fanfare")
 
@@ -185,12 +214,14 @@ func _process(dt: float) -> void:
 	var kind := _kind()
 	arena.show_only(kind)
 	arena.update(ev, t)
-	gymnast.set_color(Color(save.color))
+	Wardrobe.dress(gymnast, save)
 	gymnast.apply(ev.pose() if ev != null else _menu_pose(), dt * (time_scale if state == "play" else 1.0))
 	if state == "menu":
 		# the badge's photo: a close-up of the gymnast
 		var p := gymnast.pelvis_pos()
 		hud.menu.photo_cam.look_at_from_position(p + Vector3(0.8, 0.5, 1.25), p + Vector3(0, 0.32, 0))
+		if hud.menu.wardrobe.visible:
+			hud.menu.wardrobe.film(p, dt)
 	_update_camera(dt, kind)
 	_tick_strokes(dt)
 	hud.tick(dt)
@@ -210,6 +241,8 @@ func _tick_strokes(dt: float) -> void:
 
 
 func _menu_pose() -> Dictionary:
+	if hud.menu.wardrobe.visible:
+		return Moves.still(Moves.shape("side"), Gymnast.x3(120.0), 0.0, 0.0)
 	match app:
 		"floor":
 			return Moves.still(Moves.mix(Moves.shape("danceL"), Moves.shape("danceR"), 0.5 + 0.5 * sin(t * 3.0)),
@@ -278,6 +311,8 @@ func _update_camera(dt: float, kind: String) -> void:
 	cam_pos = cam_pos.lerp(pos, k)
 	cam_look = cam_look.lerp(look, k)
 	camera.look_at_from_position(cam_pos, cam_look, Vector3.UP)
+	# free training on a phone: she stands higher on the screen, clear of the move buttons
+	camera.v_offset = -0.3 if ev != null and ev.free and aspect < 1.0 else 0.0
 
 
 # ------------------------------------------------------------------ updates
@@ -387,6 +422,8 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
 		if state == "menu" and hud.menu.help_open():
 			hud.menu.close_help()
+		elif state == "menu" and hud.menu.wardrobe.visible:
+			hud.menu.wardrobe.close()
 		elif state == "menu":
 			get_tree().quit()
 		else:
@@ -439,6 +476,11 @@ func _logical_stroke() -> PackedVector2Array:
 ## unless a shape is expected: then the shape is sent as soon as it is recognised, and when the
 ## finger lifts whatever the line looks like (a wrong gesture costs points as usual).
 func _read_stroke(final: bool) -> void:
+	if ev.free:
+		# any gesture may come: wait for the finger to lift to know which one it is
+		if final:
+			_send(Gestures.classify(_logical_stroke()))
+		return
 	var want: String = str(ev.current().get("dir", ""))
 	var pts := _logical_stroke()
 	if Gestures.is_shape(want):
@@ -470,6 +512,10 @@ func _finish_stroke() -> void:
 ## Sends a gesture to the routine and colours the line: green when it counted, red when not.
 func _send(dir: String) -> void:
 	stroke_used = true
+	if ev.free:
+		var key := Training.key_for(ev, dir)
+		stroke_col = Rules.GOOD if key != "" and ev.request(key) else Rules.BAD
+		return
 	var before := ev.idx
 	var e := ev.e_score
 	var was_armed := ev.armed

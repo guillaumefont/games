@@ -30,13 +30,25 @@ static func page() -> Color:
 
 
 ## The accent for bars and marks on the page (a lower contrast is enough for shapes).
-## Text and marks drawn on a solid accent block: ink on a light paint (yellow, white), white on a dark one.
-static func on_accent() -> Color:
-	return Home.INK if accent.get_luminance() > 0.55 else Color.WHITE
-
-
 static func accent_mark() -> Color:
 	return accent_on_page(3.0)
+
+
+## The menu buttons' colour: the stripe's, so grey for a white or black car (Guillaume, 2027-01-01:
+## "Make the buttons grey as well") where the accent stays orange.
+static func button_fill() -> Color:
+	return Garage.stripe_for(Garage.paint())
+
+
+## The same for a text button or a mark on the page (see `accent_on_page`). A white or black car's is the
+## page's ink: grey text beside the other rows looks disabled.
+static func button_on_page(ratio := 4.5) -> Color:
+	return ink() if button_fill() != Garage.paint() else accent_on_page(ratio)
+
+
+## Text and marks drawn on a solid button: ink on a light paint (yellow, light grey), white on a dark one.
+static func on_button() -> Color:
+	return Home.INK if button_fill().get_luminance() > 0.55 else Color.WHITE
 
 
 ## `c` stepped towards black (on a light `bg`) or white (on a dark one) until its contrast with `bg`
@@ -147,9 +159,9 @@ class Chip:
 			if lit or down:
 				draw_rect(Rect2(0, 1, r.size.x, r.size.y - 1), Color(fg, 0.1 if down else 0.05))
 			if lit or (primary and not off):
-				draw_rect(Rect2(0, r.size.y * 0.22, 4, r.size.y * 0.56), Color(Ui.accent_mark(), 1.0 if lit else 0.6))
+				draw_rect(Rect2(0, r.size.y * 0.22, 4, r.size.y * 0.56), Color(Ui.button_on_page(3.0), 1.0 if lit else 0.6))
 		else:
-			var c := Ui.accent if primary else (Home.INK if not dark else Home.CREAM)
+			var c := Ui.button_fill() if primary else (Home.INK if not dark else Home.CREAM)
 			if off:
 				c = Color(c, 0.5)
 			elif down:
@@ -158,7 +170,7 @@ class Chip:
 				c = c.lightened(0.08) if not dark else c.darkened(0.06)
 			draw_rect(r, c)
 			if b.has_focus() and not off:
-				draw_rect(r.grow(3), Ui.accent if not primary else fg, false, 2.0)
+				draw_rect(r.grow(3), Ui.button_fill() if not primary else fg, false, 2.0)
 
 	## Guillaume, 2026-12-09, on the car pick's "Race with the Proto" (a thin text row): "The play
 	## button should be much more obvious. And maybe on the right side". A full accent block with a
@@ -167,7 +179,7 @@ class Chip:
 	func _draw_cta(r: Rect2, off: bool, lit: bool, down: bool, fg: Color) -> void:
 		var k := r.size.y * 0.28
 		var body := Rect2(r.position + (Vector2(3, 4) if down else Vector2.ZERO), r.size - Vector2(6, 6))
-		var c := Ui.accent
+		var c := Ui.button_fill()
 		if off:
 			c = Color(fg, 0.16)
 		elif down:
@@ -177,7 +189,7 @@ class Chip:
 		if not down:
 			draw_colored_polygon(Ui.slant(Rect2(body.position + Vector2(5, 6), body.size), k), Color(0, 0, 0, 0.28 if not off else 0.1))
 		draw_colored_polygon(Ui.slant(body, k), c)
-		var on := Ui.on_accent() if not off else Color(fg, 0.4)
+		var on := Ui.on_button() if not off else Color(fg, 0.4)
 		# chevrons at the right end
 		var h := body.size.y * 0.3
 		var cx := body.end.x - k - h * 1.6

@@ -18,6 +18,7 @@ var fell := false
 var fail := ""              ## set when the try doesn't count at all
 var result_in := -1.0       ## > 0: seconds left before the result is shown
 var t := 0.0
+var land_t := 0.0           ## seconds since she landed (for the pose: bent knees, then the salute)
 ## Things the game should show or play this frame; it empties them.
 var said: Array[Dictionary] = []
 var sounds: PackedStringArray = []
@@ -28,6 +29,9 @@ var stroke_in := false
 ## Guillaume, 2026-12-13: "pas seulement quand le geste est dans le carré", the next one, earlier.
 var armed := false
 var armed_idx := -1
+## Free training (Training): no cards and no score, the player asks for any move at any time.
+var free := false
+var queue: PackedStringArray = []   ## the moves asked for and not started yet, in order
 
 
 func spd() -> float:
@@ -91,6 +95,7 @@ func total() -> float:
 ## Ticks the routine. Subclasses do the apparatus part in _step().
 func update(dt: float) -> void:
 	t += dt
+	land_t = land_t + dt if phase in ["landed", "done"] else 0.0
 	for c: Dictionary in cards:
 		if c.flash > 0.0:
 			c.flash = maxf(0.0, c.flash - dt)
@@ -142,6 +147,16 @@ func perfect_now() -> bool:
 ## A tap (no swipe). lx is the logical x of the finger (0-800).
 func tap(_lx: float) -> void:
 	pass
+
+
+## Free training: the player asks for a move. False when it can't be kept.
+func request(_key: String) -> bool:
+	return false
+
+
+## Free training: one short line saying what to do or what she is about to do.
+func hint() -> String:
+	return ""
 
 
 ## True while a gesture is due right now: the game slows time down a little (not on the floor,

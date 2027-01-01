@@ -53,39 +53,51 @@ func _init(level: int, difficulty: int) -> void:
 	end_time = cards[-1].time + 2.0 * beat
 
 
-## Does this card go backward? After a round-off or a back handspring she carries on backward.
-func _backward(i: int) -> bool:
-	var f: Array = FIGURES[cards[i].key]
-	return f[0] == "" or (f[1] != "" and i > 0 and cards[i - 1].key in ["rondade", "flicflac"])
+## Does this figure go backward? After a round-off or a back handspring she carries on backward.
+static func _backward(key: String, before: String) -> bool:
+	var f: Array = FIGURES[key]
+	return f[0] == "" or (f[1] != "" and before in ["rondade", "flicflac"])
 
 
-## Where each figure starts (`at`), ends (`to`) and goes (`yaw`): figures that follow each other
-## stay on one line, a new line goes toward the farthest corner.
+## Places every figure on the square: the ones that follow each other stay on one line, a new line
+## goes toward the farthest corner.
 func _plan() -> void:
 	var p := pos
 	var dir := Vector2.ZERO
 	for i in cards.size():
 		var c := cards[i]
-		c.back = _backward(i)
-		c.figure = FIGURES[c.key][1 if c.back else 0]
+		c.back = _backward(c.key, cards[i - 1].key if i > 0 else "")
 		var need: float = FIGURES[c.key][3] + (0.0 if c.back else RUN_UP)
 		if not c.back:
 			for n in range(i + 1, cards.size()):
-				if not _backward(n):
+				if not _backward(cards[n].key, cards[n - 1].key):
 					break
 				need += FIGURES[cards[n].key][3]
-		if dir == Vector2.ZERO or not _inside(p + dir * need):
-			var far := 0.0
-			for corner: Vector2 in [Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1), Vector2(-1, -1)]:
-				var d := corner * CORNER - p
-				if d.length() > far + 0.01:
-					far = d.length()
-					dir = d / far
-		c.at = p if c.back else p + dir * RUN_UP
-		c.to = c.at + dir * float(FIGURES[c.key][3])
-		c.yaw = -atan2(dir.y, dir.x)
+		dir = _line(p, dir, need)
+		_lay(c, p, dir)
 		p = c.to
 	facing = cards[0].yaw
+
+
+## The way to go from p with `need` metres to cover: straight on if there is room.
+static func _line(p: Vector2, dir: Vector2, need: float) -> Vector2:
+	if dir != Vector2.ZERO and _inside(p + dir * need):
+		return dir
+	var far := 0.0
+	for corner: Vector2 in [Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1), Vector2(-1, -1)]:
+		var d := corner * CORNER - p
+		if d.length() > far + 0.01:
+			far = d.length()
+			dir = d / far
+	return dir
+
+
+## Where this figure starts (`at`, after the run-up), ends (`to`) and goes (`yaw`).
+static func _lay(c: Dictionary, p: Vector2, dir: Vector2) -> void:
+	c.figure = FIGURES[c.key][1 if c.back else 0]
+	c.at = p if c.back else p + dir * RUN_UP
+	c.to = c.at + dir * float(FIGURES[c.key][3])
+	c.yaw = -atan2(dir.y, dir.x)
 
 
 static func _inside(p: Vector2) -> bool:
@@ -126,7 +138,12 @@ func gesture(dir: String) -> void:
 	stroke_in = false
 	d_score += float(cd.val)
 	good(cd.name + (" parfaite !" if perfect else " !"))
-	if not anim.is_empty():
+	_start_move(cd)
+
+
+## Starts this figure where she is (a card placed by _lay).
+func _start_move(cd: Dictionary) -> void:
+	if anim.has("figure"):
 		_end_figure()
 	var from := _idle_spot(cd)
 	anim = {"type": cd.anim, "figure": cd.figure, "t": 0.0, "dur": float(FIGURES[cd.key][2]) * beat / 0.6,
@@ -139,6 +156,11 @@ func _end_figure() -> void:
 	facing = float(anim.yaw) + deg_to_rad(float(Moves.MOVES[anim.figure][-1][3]))
 	free_at = clock
 	anim = {}
+
+
+## The figure she is getting ready for.
+func coming() -> Dictionary:
+	return current()
 
 
 ## When she starts running for the next card, so that she gets there on the beat.
@@ -202,16 +224,16 @@ func _step(dt: float) -> void:
 
 
 func pose() -> Dictionary:
-	if not anim.is_empty():
+	if anim.has("figure"):
 		return Moves.ground(anim.figure, anim.t / anim.dur, anim.from, anim.to, anim.yaw)
 	if phase != "play":
 		# the final salute, turned toward the public
-		var since := 1.3 - maxf(0.0, result_in)
+		var since := land_t
 		return Moves.still(Moves.blend("up", "salute", since * 2.0), pos.x, pos.y, lerp_angle(facing, -PI / 2.0, smoothstep(0.0, 0.5, since)))
 	# dancing on the music
 	var w := 0.5 + 0.5 * sin(clock * PI / beat)
 	var j := Moves.mix(Moves.blend("up", "danceL", (clock - free_at) * 4.0), Moves.shape("danceR"), smoothstep(0.0, 1.0, w) * clampf((clock - free_at) * 4.0, 0.0, 1.0))
-	var cd := current()
+	var cd := coming()
 	if cd.is_empty():
 		return Moves.still(j, pos.x, pos.y, facing)
 	var t0 := _run_start(cd)

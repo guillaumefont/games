@@ -153,6 +153,11 @@ func gesture(dir: String) -> void:
 			_turn(true)
 		return
 	good(cd.name + " !")
+	_start_move(cd)
+
+
+## Starts a figure or a dismount where she is (a card: an entry of Rules.BEAM_EL with its key).
+func _start_move(cd: Dictionary) -> void:
 	var style: String = cd.get("style", "")
 	var dur: float = DISMOUNT_DUR.get(style, 1.0) if cd.anim == "dismount" else DUR.get(cd.anim, 0.6)
 	anim = {"type": cd.anim, "t": 0.0, "dur": dur, "x0": x, "dir": dir_at(s), "s0": s, "plain": false, "key": cd.key, "style": style}
@@ -256,7 +261,7 @@ func pose() -> Dictionary:
 		return Moves.ground(FIGURE[anim.type], k, x0, x1, yaw_for(d))
 	if phase != "walk":
 		var at := Vector2(Gymnast.x3(LAND_X), 0.0)
-		return Moves.ground("stick", (1.3 - maxf(0.0, result_in)) / 1.2, at, at, 0.0)
+		return Moves.ground("stick", land_t / 1.2, at, at, 0.0)
 	if waiting >= 0.0:
 		return Moves.still(Moves.shape("side"), px, 0.0, yaw_for(dir_at(s - 1.0)))
-	return Moves.walk_pose(s * Gymnast.S3, px, 0.0, yaw_for(dir_at(s)))
+	return Moves.walk_pose(px * dir_at(s), px, 0.0, yaw_for(dir_at(s)))

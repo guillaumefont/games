@@ -96,7 +96,13 @@ func gesture(dir: String) -> void:
 	misses = 0
 	stroke_in = false
 	good(cd.name + " !")
-	match cd.key:
+	_start_move(cd.key)
+	_aim()
+
+
+## Starts a move of Rules.MOVES from where she is on the circle.
+func _start_move(key: String) -> void:
+	match key:
 		"soleil":
 			anim = {"type": "glow", "t": 0.0, "dur": 0.5}
 		"pirouette":
@@ -105,14 +111,13 @@ func gesture(dir: String) -> void:
 			anim = {"type": "glow", "t": 0.0, "dur": 0.5}
 		"lacher":
 			phase = "fly"
-			fly = {"t": 0.0, "dur": 0.55}
+			fly = {"t": 0.0, "dur": 0.55, "from": bar_pos()}
 		"sortie", "sortieV":
 			var h := bar_pos()
 			var a0 := theta
 			phase = "dismount"
 			fly = {"t": 0.0, "dur": 1.0, "cx": h.x + 39.0 * sin(theta), "cy": h.y + 39.0 * cos(theta),
-				"a0": a0, "a1": ceilf(a0 / TAU) * TAU + TAU, "twist": cd.key == "sortieV"}
-	_aim()
+				"a0": a0, "twist": key == "sortieV"}
 
 
 func _step(dt: float) -> void:
@@ -175,7 +180,7 @@ func pose() -> Dictionary:
 	if phase == "fly":
 		# lets go of the low bar, legs apart, and catches the high one
 		var k: float = fly.t / fly.dur
-		var at := LOW.lerp(HIGH, k) - Vector2(0, sin(k * PI) * 45.0)
+		var at := (fly.from as Vector2).lerp(HIGH, k) - Vector2(0, sin(k * PI) * 45.0)
 		var open := smoothstep(0.0, 0.35, k) * smoothstep(1.0, 0.6, k)
 		var j := Moves.mix(Moves.mix(Moves.giant(theta), Moves.shape("catch"), smoothstep(0.5, 0.9, k) * smoothstep(1.0, 0.9, k)),
 			Moves.shape("release"), open)
@@ -185,7 +190,7 @@ func pose() -> Dictionary:
 		if k < 1.0:
 			return _dismount_pose(k)
 		var at := Vector2(Gymnast.x3(LAND_X), 0.0)
-		return Moves.ground("stick", (1.3 - maxf(0.0, result_in)) / 1.2, at, at, 0.0)
+		return Moves.ground("stick", land_t / 1.2, at, at, 0.0)
 	if fell:
 		return {"type": "ragdoll"}
 	return _hang(bar_pos(), Moves.giant(theta))

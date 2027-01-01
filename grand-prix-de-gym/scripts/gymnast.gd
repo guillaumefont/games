@@ -444,7 +444,9 @@ func _on_ground(p: Dictionary, dt: float) -> void:
 ## When what holds her changes, the body must not jump: keep the difference and let it melt away.
 func _melt(mode: String, dt: float, rate: float) -> void:
 	if _mode != "" and _mode != mode:
-		slip = (placed - body.position).limit_length(0.5)
+		slip = placed - body.position
+		if slip.length() > 0.6:
+			slip = Vector3.ZERO            # she starts again somewhere else
 	slip *= exp(-dt * rate)
 	body.position += slip
 
