@@ -53,9 +53,10 @@ func _process(_d: float) -> bool:
 	check(g.state == "results" and g.tut.done, "tutorial completed by the autopilot")
 	check(Save.setting("tutorial_done", false), "tutorial remembered as done")
 	g._on_action("menu", null)
-	# drift only (Guillaume, 2026-12-12: "Remove"): the main menu is Race, Score Attack and the garage
+	# drift only (Guillaume, 2026-12-12: "Remove"): the main menu is Race, Score Attack and the garage,
+	# and the daily challenge (2027-01-01)
 	var rows: Array = g._home_rows()
-	check(rows.map(func(r): return r.title) == ["Race", "Score Attack", "Garage"], "the main menu: %s" % str(rows.map(func(r): return r.title)))
+	check(rows.map(func(r): return r.title) == ["Race", "Score Attack", "Daily", "Garage"], "the main menu: %s" % str(rows.map(func(r): return r.title)))
 	var shared := Tracks.ALL.filter(func(d): return not Tracks.dedicated(d))
 	var dirt_only := Tracks.ALL.filter(func(d): return Tracks.dedicated(d) and Tracks.surface(d) == "gravel")
 	check(shared.size() == 5 and dirt_only.size() >= 3 and Tracks.ALL.filter(func(d): return Tracks.surface(d) == "ice").size() >= 3 and Tracks.listed().size() == Tracks.ALL.size() * 2, "the five shared drift tracks, %d dirt-only and the ice ones, both ways round" % dirt_only.size())
@@ -76,7 +77,7 @@ func _process(_d: float) -> bool:
 		g._on_action("pick", k)
 		check(g.hud.screen != null, "%s track picker opens with an old save" % k)
 	g._on_action("menu", null)
-	check(Tracks.by_id("pines").id == Tracks.ALL[0].id and g._home_rows().size() == 3, "an old circuit id from a save falls back to a drift track")
+	check(Tracks.by_id("pines").id == Tracks.ALL[0].id and g._home_rows().size() == 4, "an old circuit id from a save falls back to a drift track")
 	for sec in ["records", "medals", "ghosts", "cups", "cup_levels"]:
 		Save.cfg().erase_section(sec)
 	# worlds (Guillaume, 2026-12-16: "pick the world first", then "quite tedious" to go between worlds):
@@ -392,6 +393,65 @@ func _process(_d: float) -> bool:
 	check(g.state == "race" and g.drift != null and g.drift.score == 0, "drift: Drift again restarts a drift run")
 	g._on_action("quit", null)
 	check(g.drift == null or g.state == "menu", "drift: back to the menu")
+
+	# the daily challenge: the same day gives everyone the same circuit, car and score
+	var day0 := 20819
+	var same := true
+	var seen_ids := {}
+	var seen_cars := {}
+	var odd_days := []
+	for day in range(day0, day0 + 365):
+		var pk := Daily.pick(day)
+		same = same and pk == Daily.pick(day)
+		seen_ids[pk.id] = true
+		seen_cars[pk.model] = true
+		if not Game.cars_for(Tracks.by_id(pk.id)).has(pk.model) or Daily.pick(day + 3).id == pk.id or Daily.pick(day + 3).model == pk.model:
+			odd_days.append(day)
+	check(same and odd_days.is_empty() and seen_ids.size() == 32 and seen_cars.size() == Garage.browse_order().size(),
+		"daily: a year goes through all %d circuits and %d cars, each car on its own ground, none twice running %s" % [seen_ids.size(), seen_cars.size(), str(odd_days)])
+	check(absi(Daily.today() * 86400 - int(Time.get_unix_time_from_system()) - Time.get_time_zone_from_system().bias * 60) <= 86400, "daily: today is the phone's calendar day")
+	# a day whose car isn't yours, so it is lent
+	Save.set_v("garage", "owned", [])
+	var lent := day0
+	while Garage.owns(Daily.pick(lent).model):
+		lent += 1
+	Daily.day_override = lent
+	var dc := Daily.pick(lent)
+	g._on_action("menu", null)
+	var my_car := Garage.model_index()
+	g._on_action("daily", null)
+	var shown: Array = g.hud.screen.find_children("*", "", true, false).filter(func(n): return n is Game.Carousel)
+	check(g.hud.screen.has_meta("daily") and shown.size() == 1 and shown[0].models[2] == dc.model, "daily: its screen shows the day's car")
+	g._on_action("daily_go", dc)
+	check(g.state == "race" and g.battle == null and g.race.cars.size() == 1 and g.track_def.id == dc.id and g.player.model == dc.model and not Garage.owns(dc.model) and Garage.model_index() == my_car,
+		"daily: alone in the lent %s on %s, your own car unchanged" % [Garage.MODELS[dc.model].id, dc.id])
+	var sa_best := Save.drift_best(dc.id)
+	var goal := Daily.target(dc)
+	check(goal >= 2000 and goal < Drift.targets(g.track_def)[1] + 100, "daily: %d to beat, about a silver medal" % goal)
+	var end_run := func(score: int) -> int:
+		var had := Garage.credits()
+		g.drift.score = score
+		g.show_results()
+		return Garage.credits() - had
+	check(end_run.call(goal - 100) == (goal - 100) / 10 and not Daily.beaten(lent) and Daily.best(lent) == goal - 100, "daily: short of it, the score is kept and no prize paid")
+	g._on_action("restart", null)
+	check(g.state == "race" and g.track_def.id == dc.id and g.player.model == dc.model and g.drift.score == 0, "daily: Try again is the same challenge")
+	check(end_run.call(goal) == goal / 10 + Daily.PRIZE and Daily.beaten(lent) and Daily.streak(lent) == 1, "daily: beaten, the prize paid")
+	g._on_action("restart", null)
+	check(end_run.call(goal + 500) == (goal + 500) / 10 and Daily.best(lent) == goal + 500, "daily: the prize is paid once a day")
+	check(Save.drift_best(dc.id) == sa_best, "daily: Score Attack's best is left alone")
+	g._on_action("menu", null)
+	# the menu left open past midnight moves on by itself
+	Daily.day_override = lent + 1
+	run_until(g, func(): return g._shown_day == lent + 1, 3.0)
+	check(g._shown_day == lent + 1 and g.hud.screen is Home, "daily: the open menu turns to the new day")
+	check(Daily.best(lent + 1) == 0 and not Daily.beaten(lent + 1) and Daily.offer(Daily.pick(lent + 1), 99999) and Daily.streak(lent + 1) == 2, "daily: a new day starts afresh, two in a row")
+	check(not Daily.offer(dc, 99999) and Daily.streak(lent + 1) == 2, "daily: turning the clock back earns nothing")
+	check(Daily.streak(lent + 3) == 0 and Daily.offer(Daily.pick(lent + 3), 99999) and Daily.streak(lent + 3) == 1, "daily: a missed day starts the count again")
+	Daily.day_override = -1
+	g._on_action("drift", "pinering")
+	check(g.daily.is_empty() and g.hud.daily_target == 0 and g.player.model == my_car, "daily: a Score Attack run afterwards is an ordinary one")
+	g._on_action("quit", null)
 
 	# drift race: three rivals who drift too, the most points wins; once the first car is home the
 	# others lose points until they finish; the results rank by points

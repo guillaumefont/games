@@ -13,6 +13,7 @@ var step := 0
 var screens := [
 	["Garage", "garage", null],
 	["Settings", "settings", null],
+	["Daily", "daily", null],  # no tiles: a press on its map or car
 ]
 
 
@@ -69,13 +70,13 @@ func _process(_d: float) -> bool:
 		check(stops.is_empty(), "%s: nothing in the scroll swallows a finger drag (%s)" % [s[0], str(stops.map(func(n): return n.get_class()))])
 		var r := sc.get_global_rect()
 		var btns := find(sc, func(n): return n is Button and not n.disabled and r.encloses(n.get_global_rect()))
-		if btns.is_empty():
+		if btns.is_empty() and s[0] != "Daily":
 			check(false, "%s: has a button to press" % s[0])
 		else:
 			got.clear()
 			var cb := func(ev): got.append(ev)
 			sc.gui_input.connect(cb)
-			press(btns[0].get_global_rect().get_center(), true)
+			press(btns[0].get_global_rect().get_center() if not btns.is_empty() else r.get_center(), true)
 			check(got.size() == 1, "%s: a press on a tile reaches the scroll" % s[0])
 			sc.gui_input.disconnect(cb)
 			g._on_action("menu", null)  # drop the half-press
@@ -123,7 +124,7 @@ func _process(_d: float) -> bool:
 		return false
 	if step == screens.size() + 3:
 		var rows := find(g.hud.screen, func(n): return n is Home.Row)
-		check(rows.size() == 3, "the main menu shows Race, Score Attack and the garage")
+		check(rows.size() == 4, "the main menu shows Race, Score Attack, the daily challenge and the garage")
 		if rows.size() > 0:
 			var before := g.hud.screen
 			press(rows[0].get_global_rect().get_center(), true)
