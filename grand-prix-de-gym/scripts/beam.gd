@@ -153,6 +153,11 @@ func gesture(dir: String) -> void:
 			_turn(true)
 		return
 	good(cd.name + " !")
+	_start_move(cd)
+
+
+## Starts a figure or a dismount where she is (a card: an entry of Rules.BEAM_EL with its key).
+func _start_move(cd: Dictionary) -> void:
 	var style: String = cd.get("style", "")
 	var dur: float = DISMOUNT_DUR.get(style, 1.0) if cd.anim == "dismount" else DUR.get(cd.anim, 0.6)
 	anim = {"type": cd.anim, "t": 0.0, "dur": dur, "x0": x, "dir": dir_at(s), "plain": false, "key": cd.key, "style": style}

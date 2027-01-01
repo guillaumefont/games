@@ -8,6 +8,7 @@ extends Control
 
 signal start_pressed
 signal sound_pressed
+signal training_pressed
 signal update_pressed
 signal update_check_pressed
 signal choice_changed(what: String, value: Variant)
@@ -252,6 +253,11 @@ func _build() -> void:
 	spk.set_anchors_preset(Control.PRESET_FULL_RECT)
 	spk.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_sound.add_child(spk)
+	# free training: between the sound and the help, so the badge keeps its height
+	var tr := _button(foot, func() -> void: training_pressed.emit())
+	tr.text = "Entraînement"
+	tr.custom_minimum_size = Vector2(330, 84)
+	_style_button(tr, _sb(PINK, 42, 0, Color(0, 0, 0, 0), 0, PINK_DARK, 5), Color.WHITE, 38, font_bold)
 	var q := _round(foot, func() -> void: _help.visible = true)
 	q.text = "?"
 	# the version, and a tap looks for a newer one (not on store builds: the store updates them)
@@ -341,6 +347,10 @@ func _build_help() -> void:
 		var t := _label(v, a.how, 23, INK, false)
 		t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		t.custom_minimum_size.x = DW - 80 - 60
+	_label(v, "Entraînement", 30, PINK)
+	var tt := _label(v, Training.HOW, 23, INK, false)
+	tt.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	tt.custom_minimum_size.x = DW - 80 - 60
 	var ok := _label(v, "Touche pour fermer", 22, LABEL, false)
 	ok.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
