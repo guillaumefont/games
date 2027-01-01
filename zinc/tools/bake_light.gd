@@ -59,7 +59,7 @@ func _build() -> void:
 		return
 	var sim := Sim.new(1, spec)
 	w = int(Table.W * px)
-	h = int(Table.L * px)
+	h = int(Table.TOP * px)
 	RenderingServer.directional_shadow_atlas_set_size(8192, true)
 	vp = SubViewport.new()
 	vp.size = Vector2i(w, h)
@@ -94,10 +94,10 @@ func _build() -> void:
 	var cam := Camera3D.new()
 	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
 	cam.keep_aspect = Camera3D.KEEP_HEIGHT
-	cam.size = Table.L
+	cam.size = Table.TOP
 	cam.near = 1.0
 	cam.far = 400.0
-	cam.position = Vector3(Table.W / 2.0, 200.0, -Table.L / 2.0)
+	cam.position = Vector3(Table.W / 2.0, 200.0, -Table.TOP / 2.0)
 	cam.rotation = Vector3(-PI / 2, 0, 0)
 	vp.add_child(cam)
 	cam.make_current()
@@ -177,7 +177,7 @@ func _process(_d: float) -> bool:
 	var j: Array = jobs[job]
 	_set_pass(j[2], phase == 0)
 	var d: Vector3 = j[1]
-	sun.global_transform = Transform3D(Basis.looking_at(-d, Vector3.UP if absf(d.y) < 0.99 else Vector3.FORWARD), Vector3(Table.W / 2.0, 0, -Table.L / 2.0))
+	sun.global_transform = Transform3D(Basis.looking_at(-d, Vector3.UP if absf(d.y) < 0.99 else Vector3.FORWARD), Vector3(Table.W / 2.0, 0, -Table.TOP / 2.0))
 	wait = 3
 	return false
 

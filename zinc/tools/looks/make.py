@@ -1,7 +1,7 @@
 """Draws the boards' looks (scripts/looks.gd): python3 tools/looks/make.py [board ...], then `godot --headless --path . --import`.
 
 For each board it writes into boards/looks/:
-  <id>_floor.png  the playfield's art, over the whole 52 x 107 cm board
+  <id>_floor.png  the playfield's art, over the whole 52 x 107 cm board (LE LAGON's second table is above it, y under 0)
   <id>_tops.png   the tops of the wood blocks, slings and bottom corners, on the same map
   <id>_env.hdr    a small studio sky: what the ball, rods and varnish mirror
 Art is SVG in centimetres, x right and y DOWN from the board's head (y = 107 - table y), rendered by
@@ -17,6 +17,7 @@ import numpy as np
 ZINC = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 OUT = os.path.join(ZINC, "boards", "looks")
 W, H, S = 52, 107, 24
+UP = 0      # a second table above the arch (spec.surface) makes the map this much higher: its art has y from -UP to 0
 SLING = [(7.63, H - 30.47), (7.95, H - 26.24), (12.92, H - 22.61)]
 CORNER = [(0, H - 22.3), (1.4, H - 20.93), (3.1, H - 19.4), (17.2, H - 6.66), (17.2, H - 5.5), (17.2, 109), (-.5, 109)]
 mirror = lambda pts: [(48 - x, y) for x, y in pts]
@@ -80,7 +81,7 @@ class Art:
         self.defs.append(f'<filter id="{i}" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="{k * .5}" dy="{k * .9}" stdDeviation="{k * .75}" flood-color="#3a1840" flood-opacity=".5"/></filter>')
         self.shape(d, c, more=f'filter="url(#{i})"')
     def svg(self):
-        return f'<svg xmlns="http://www.w3.org/2000/svg" width="{W * S}" height="{H * S}" viewBox="0 0 {W} {H}"><defs>{"".join(self.defs)}</defs>{"".join(self.body)}</svg>'
+        return f'<svg xmlns="http://www.w3.org/2000/svg" width="{W * S}" height="{(H + UP) * S}" viewBox="0 {-UP} {W} {H + UP}"><defs>{"".join(self.defs)}</defs>{"".join(self.body)}</svg>'
 
 
 def marks(a, spec, shot, ring, inner, ink, lane):
@@ -110,7 +111,7 @@ def marks(a, spec, shot, ring, inner, ink, lane):
 
 def tops(block, sling, corner, corner_edge):
     a = Art()
-    a.shape(rect(0, 0, W, H), block)
+    a.shape(rect(0, -UP, W, H + UP), block)
     for p in (SLING, mirror(SLING)): a.shape(poly(p), sling, sling, 2.6)
     for p in (CORNER, mirror(CORNER)): a.shape(poly(p), corner, corner_edge, .5)
     return a
@@ -262,6 +263,12 @@ def lagon(spec):
     """the lagoon: small fish, tone on tone, under the turquoise water; the one shell sits on the island with the kept balls"""
     a, ink = Art(), "#1f5f6b"
     a.shape(rect(0, 0, W, H), "#86cfd0")
+    # the second table is the surface: the same water in the sun, paler toward the palm's islet
+    a.shape(rect(0, -UP, W, UP + .1), "#b9e6e0")
+    for r, c in ((13.4, "#c6ebe4"), (9.6, "#d4f0e8"), (6.2, "#e6f5ea")):
+        a.shape(blob(26, H - 150.5, r, r * .93, 6, .035), c)
+    a.shape(rect(0, 0, W, 9.9), "#86cfd0")
+    a.shape(disc(26, 26, 26.1), "#86cfd0")
     for x, y, s, t in ((19.5, 69.5, 1.5, -18), (23.6, 72.2, 1.2, -18), (20.4, 74.0, 1.0, -18), (30.4, 63.4, 1.3, 160), (27.6, 65.6, 1.0, 160), (17.4, 62.6, 1.0, -18)):
         a.shape("M-1.3,0C-.7,-.75 .7,-.75 1.25,0C.7,.75 -.7,.75 -1.3,0ZM-1.1,0L-2,-.62C-1.75,-.2 -1.75,.2 -2,.62Z", "#6dbcbf", tf=f"translate({x},{y}) rotate({t}) scale({s})")
     marks(a, spec, "#ee7a5f", "#ee7a5f", "#fffaf0", ink, "#73c0c3")
@@ -317,19 +324,25 @@ BOARDS = {f.__name__: f for f in (ensemble, carrefour, eventail, kiosque, relais
 
 
 def main(ids):
+    for i in ids: draw(i)
+
+
+def draw(i):
+    global S, UP
     os.makedirs(OUT, exist_ok=True)
     jobs = []
-    for i in ids:
-        spec = json.load(open(os.path.join(ZINC, "boards", i + ".json")))
-        floor, top, sky = BOARDS[i](spec)
-        for n, a in (("floor", floor), ("tops", top)):
-            jobs.append(os.path.join(OUT, f"{i}_{n}.png"))
-            open(jobs[-1] + ".svg", "w").write(a.svg())
-        studio(os.path.join(OUT, i + "_env.hdr"), *sky)
+    spec = json.load(open(os.path.join(ZINC, "boards", i + ".json")))
+    up = spec.get("surface")
+    UP, S = (up["c"][1] + up["r"] - H, 23) if up else (0, 24)      # 23: no side over 4096 px
+    floor, top, sky = BOARDS[i](spec)
+    for n, a in (("floor", floor), ("tops", top)):
+        jobs.append(os.path.join(OUT, f"{i}_{n}.png"))
+        open(jobs[-1] + ".svg", "w").write(a.svg())
+    studio(os.path.join(OUT, i + "_env.hdr"), *sky)
     with tempfile.NamedTemporaryFile("w", suffix=".js") as js:
         js.write(RENDER)
         js.flush()
-        subprocess.run(["node", js.name, os.path.join(ZINC, "fonts", "Inter-Variable.ttf"), str(W * S), str(H * S)] + jobs, check=True)
+        subprocess.run(["node", js.name, os.path.join(ZINC, "fonts", "Inter-Variable.ttf"), str(W * S), str(round((H + UP) * S))] + jobs, check=True)
     for j in jobs: os.remove(j + ".svg")
 
 

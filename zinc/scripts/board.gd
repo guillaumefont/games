@@ -47,6 +47,10 @@ extends RefCounted
 ##             (worked by their side's buttons), bottle targets and lanes. A ramp with `to_deck`
 ##             ends on it; a ball off its open edge goes down the stairs (a hatch) and comes out
 ##             of the scoop.
+##   surface:  {c: [x, y], r, gap: [x0, x1], exit: y}  a second, smaller table above the arch (Table.up_*): its parts are in the
+##             usual lists; ramps end on it, its drain is the gap in the arch below it
+##   palm:     {c: [x, y], r, nuts}  a palm tree on a round islet: each hit shakes a coconut down, the last one pays
+##   ramps also take carry: [d, v]  from d on along it the ball goes at least v (a long way up to the second table)
 ##   arch_gate: [[x, y], [x, y]]  a one-way gate across the arch: a ball going round clockwise
 ##             passes, one coming the other way is turned down into the field
 ##   corner:   "square": the top right corner squared off (a small rounding) instead of the arch
@@ -178,6 +182,8 @@ static func build(t: Table, spec: Dictionary) -> void:
 		for i in ramps.size():
 			if ramps[i].get("to_deck", false):
 				t.ramps[i].to_deck = true
+	if spec.has("palm"):
+		t.circles.append(Table.Circle.new(v2(spec.palm.c), float(spec.palm.r), 0.9, "palm"))
 	if spec.has("arch_gate"):
 		var ga := v2(spec.arch_gate[0])
 		var gb := v2(spec.arch_gate[1])
@@ -345,7 +351,10 @@ static func _cabinet(t: Table, spec: Dictionary) -> void:
 	for o in spec.get("orbits", []):
 		sides[o.side] = true
 	t._poly(PackedVector2Array([Vector2(0, -6), Vector2(0, Table.ARC_C.y)]), 0.0, 0.45)
-	t._poly(t.rim(0.0), 0.0, 0.45)
+	for piece in t.rim_pieces(0.0):
+		t._poly(piece, 0.0, 0.45)
+	if t.has_up:
+		t._poly(t.up_rim(), 0.0, 0.45)
 	t._poly(PackedVector2Array([Vector2(Table.W, Table.ARC_C.y), Vector2(Table.W, -6)]), 0.0, 0.45)
 	t.segs.append(Table.Seg.new(Vector2(Table.PLAY_W, Table.PLUNGER_Y), Vector2(Table.W, Table.PLUNGER_Y), 0.0, 0.1, "plunger"))
 	var top := Table.ARC_C.y - 1.0     # the shooter lane's separator ends just under the arch
@@ -538,6 +547,9 @@ static func _ramp(t: Table, r: Dictionary, i: int) -> void:
 	var rp := t._add_ramp(path, float(r.get("inner_half", t.spec.get("ramp_half", 2.0))), hw - 0.4, r.get("wire", true), 7.0, r.get("two_way", false), float(r.get("top_half", -1.0)), v2(r.get("narrow", [-1.0, -1.0])))
 	if r.has("exit_keep"):
 		rp.exit_keep = float(r.exit_keep)
+	if r.has("carry"):
+		rp.carry_d = float(r.carry[0])
+		rp.carry_v = float(r.carry[1])
 	if r.get("two_way", false):
 		# its far end lies on the floor and is an entrance too: a sensor across it
 		var e := Vector2(path[-1].x, path[-1].y)

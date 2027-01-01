@@ -280,6 +280,7 @@ func setup(s: Sim) -> void:
 	_frog()
 	_cat()
 	_mill()
+	_palm_tree()
 
 
 # ---------------------------------------------------------------- building helpers
@@ -415,7 +416,7 @@ func prism(poly: PackedVector2Array, y0: float, y1: float, m: Material, parent: 
 		# counter-clockwise in table coords is clockwise seen from above in 3D (z = -y)
 		for k in [0, 2, 1]:
 			var p := poly[tri[i + k]]
-			st.set_uv(Vector2(p.x / Table.W, 1.0 - p.y / Table.L))
+			st.set_uv(Vector2(p.x / Table.W, 1.0 - p.y / Table.TOP))
 			st.add_vertex(Vector3(p.x, y1, -p.y))
 	for i in poly.size():
 		var a := poly[i]
@@ -428,7 +429,7 @@ func prism(poly: PackedVector2Array, y0: float, y1: float, m: Material, parent: 
 		var B0 := Vector3(b.x, y0, -b.y)
 		var B1 := Vector3(b.x, y1, -b.y)
 		for v in [A0, A1, B1, A0, B1, B0]:
-			st.set_uv(Vector2(v.x / Table.W, 1.0 + v.z / Table.L))
+			st.set_uv(Vector2(v.x / Table.W, 1.0 + v.z / Table.TOP))
 			st.add_vertex(v)
 	return add_mesh(_built(st), m, Vector3.ZERO, parent)
 
@@ -546,6 +547,8 @@ func moving_parts() -> Array:
 	if spider != null:
 		out.append(spider)
 	out.append_array(sheep_nodes)
+	if palm != null:
+		out.append(palm)
 	if kangaroo != null:
 		out.append(kangaroo)
 	if cat != null:
@@ -722,6 +725,8 @@ func _cabinet() -> void:
 	body.append(Vector2(Table.W + 2.2, -9))
 	for piece in _cut(body):
 		prism(piece, -3.0, -0.02, mat(GREEN_DARK))
+	if sim.table.has_up:
+		prism(sim.table.up_rim(2.2), -3.0, -0.02, mat(GREEN_DARK))
 	if not sim.table.spec.get("frame", true):
 		# no frame (Guillaume, 2026-12-12 on ENSEMBLE: "remove the board frame"): the outline is a
 		# plain wall like the others, the ball's boundary and nothing more
@@ -729,8 +734,9 @@ func _cabinet() -> void:
 		var lo := Vector2(0.0, -9.0)
 		_cut_wall(lo, Vector2(0.0, Table.ARC_C.y), 0.8, 2.6, mat(GREEN, 0.7))
 		_cut_wall(Vector2(Table.W, -9.0), Vector2(Table.W, Table.ARC_C.y), 0.8, 2.6, mat(GREEN, 0.7))
-		for i in edge.size() - 1:
-			_cut_wall(edge[i], edge[i + 1], 0.8, 2.6, mat(GREEN, 0.7))
+		for e: PackedVector2Array in ([edge] if not sim.table.has_up else sim.table.rim_pieces(0.0, 40) + [sim.table.up_rim(0.0, 40)]):
+			for i in e.size() - 1:
+				_cut_wall(e[i], e[i + 1], 0.8, 2.6, mat(GREEN, 0.7))
 		# the outline follows a cutout's edge (Guillaume, 2026-12-13: "the board cutout should follow
 		# the new outline instead of disappearing"): the same wall along every edge inside the board
 		var board := sim.table.shape()
@@ -940,6 +946,8 @@ func _playfield() -> void:
 	var outline := sim.table.shape()
 	outline[0] = Vector2(0, -9)
 	outline[outline.size() - 1] = Vector2(Table.W, -9)
+	if sim.table.has_up:
+		outline = Geometry2D.merge_polygons(outline, sim.table.up_rim(0.0))[0]
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	st.set_normal(Vector3.UP)
@@ -950,7 +958,7 @@ func _playfield() -> void:
 		for i in range(0, tri.size(), 3):
 			for k in [0, 2, 1]:
 				var p := piece[tri[i + k]]
-				st.set_uv(Vector2(p.x / Table.W, 1.0 - p.y / Table.L))
+				st.set_uv(Vector2(p.x / Table.W, 1.0 - p.y / Table.TOP))
 				st.add_vertex(Vector3(p.x, 0, -p.y))
 	var mi := MeshInstance3D.new()
 	mi.mesh = st.commit()
@@ -2883,6 +2891,116 @@ func _zipper() -> void:
 
 ## The captive ball's lane (spec.captive): a red ball at its foot, marks up the floor that light to
 ## the height of the last hit, and a brass bell over its end that swings when it is rung.
+## A palm tree on its islet (spec.palm): a hit bends it over and shakes a coconut off.
+var palm: Node3D
+var palm_nuts: Array = []          # [node, its place in the crown, seconds since it fell (-1: still up)]
+const PALM_H := 8.5
+
+
+func _palm_tree() -> void:
+	if not sim.table.spec.has("palm"):
+		return
+	var c := Board.v2(sim.table.spec.palm.c)
+	var r: float = sim.table.spec.palm.r
+	# the islet: a low round of sand with the walls' edge
+	cyl(r - 0.05, r - 0.05, 2.35, v3(c), mat(GREEN, 0.7), 48)
+	var rim := TorusMesh.new()
+	rim.inner_radius = r - 0.5
+	rim.outer_radius = r
+	rim.rings = 48
+	rim.ring_segments = 12
+	add_mesh(rim, mat(GREEN, 0.7), v3(c, 2.35))
+	var mound := SphereMesh.new()
+	mound.radius = r - 0.3
+	mound.height = 2.0 * mound.radius
+	mound.is_hemisphere = true
+	mound.radial_segments = 40
+	mound.rings = 8
+	var sand := own_mat(Color("f0dcae"))
+	sand.roughness = 0.9
+	add_mesh(mound, sand, v3(c, 2.35)).scale = Vector3(1, 0.24, 1)
+	palm = Node3D.new()
+	palm.position = v3(c, 2.7)
+	add_child(palm)
+	# the trunk: leaning a little, ringed
+	var bark := own_mat(Color("b98a62"))
+	bark.roughness = 0.8
+	var lean := func(h: float) -> Vector3: return Vector3(0.9 * pow(h / PALM_H, 2.0), h, -0.5 * h / PALM_H)
+	for k in 9:
+		var a: Vector3 = lean.call(PALM_H * k / 9.0)
+		var b: Vector3 = lean.call(PALM_H * (k + 1) / 9.0)
+		var s := CylinderMesh.new()
+		s.bottom_radius = lerpf(0.5, 0.3, k / 9.0)
+		s.top_radius = s.bottom_radius + 0.08
+		s.height = a.distance_to(b)
+		s.radial_segments = 12
+		s.rings = 0
+		var n := add_mesh(s, bark, (a + b) * 0.5, palm)
+		n.quaternion = Quaternion(Vector3.UP, (b - a).normalized())
+	# the crown: arched leaves, two greens, and the coconuts on top of its heart where the player sees them
+	var top: Vector3 = lean.call(PALM_H)
+	var greens := [own_mat(Color("3f9a72")), own_mat(Color("57b184"))]
+	for m in greens:
+		m.roughness = 0.6
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	for k in 8:
+		var leaf := add_mesh(_leaf(4.3 if k % 2 == 0 else 3.7), greens[k % 2], top, palm)
+		leaf.rotation = Vector3(0, TAU * k / 8.0 + 0.2, 0)
+	var husk := own_mat(Color("6d4a34"))
+	husk.roughness = 0.55
+	var ball := SphereMesh.new()
+	ball.radius = 0.72
+	ball.height = 1.44
+	ball.radial_segments = 20
+	ball.rings = 10
+	var count: int = sim.table.spec.palm.nuts
+	for k in count:
+		var at := top + Vector3(cos(TAU * k / count + 0.5) * 0.85, 0.45, sin(TAU * k / count + 0.5) * 0.85)
+		palm_nuts.append([add_mesh(ball, husk, at, palm), at, -1.0])
+
+
+## One palm leaf along +x: it rises, bends over and comes to a point, folded along its middle.
+func _leaf(l: float) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var n := 12
+	for i in n + 1:
+		var u := i / float(n)
+		var w := 0.85 * sin(PI * pow(u, 0.62)) + 0.04
+		var y := 0.9 * sin(u * 2.6) * (1.0 - u * 0.2) - 1.5 * u * u
+		for side in [-1.0, 0.0, 1.0]:
+			st.add_vertex(Vector3(l * u, y - 0.28 * absf(side) * w, side * w))
+	for i in n:
+		for k in 2:
+			var q := i * 3 + k
+			for v in [q, q + 3, q + 1, q + 1, q + 3, q + 4]:
+				st.add_index(v)
+	st.generate_normals()
+	return st.commit()
+
+
+func _palm_step(delta: float) -> void:
+	var f := sim.palm_flash / 0.6
+	palm.rotation = Vector3(0.10 * f * sin(f * 15.0) + 0.012 * sin(_time * 0.9), 0.0, 0.13 * f * cos(f * 15.0) * signf(f) + 0.012 * sin(_time * 1.1))
+	for k in palm_nuts.size():
+		var e: Array = palm_nuts[k]
+		var n: Node3D = e[0]
+		var up := k < sim.nuts
+		if up:
+			if e[2] >= 0.0:
+				e[2] = -1.0
+				n.scale = Vector3.ONE * 0.05       # a new one grows
+			n.position = e[1]
+			n.scale = n.scale.move_toward(Vector3.ONE, delta * 3.0)
+			continue
+		# off the crown in a small arc, onto the sand, where it is gone
+		e[2] = maxf(e[2], 0.0) + delta
+		var t := clampf(e[2] / 0.75, 0.0, 1.0)
+		var out := Vector3(e[1].x, 0, e[1].z).normalized() * 2.6 * t
+		n.position = Vector3(e[1].x, 0, e[1].z) + out + Vector3(0, maxf(0.2, e[1].y + 2.5 * t - 11.5 * t * t), 0)
+		n.scale = Vector3.ONE * maxf(0.001, 1.0 - smoothstep(0.75, 1.0, t))
+
+
 func _captive_lane() -> void:
 	if not sim.cap:
 		return
@@ -4079,6 +4197,8 @@ func _process(delta: float) -> void:
 		plate_nodes[i].visible = left > 0.0
 		plate_nodes[i].position = v3(sim.belt_point(sim.belt_s + i * sim.belt_len / sim.plates.size(), 1.2), 2.42 + (0.0 if on else 5.0 * (1.0 - left)))
 		plate_nodes[i].scale = Vector3.ONE * maxf(left, 0.01)
+	if palm != null:
+		_palm_step(delta)
 	if kangaroo != null:
 		_leap(delta)
 	if cat != null:

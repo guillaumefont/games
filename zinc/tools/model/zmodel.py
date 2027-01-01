@@ -118,6 +118,17 @@ SHOOTER_TOP = 81.0            # `table: {shooter_top: y}`: where the shooter lan
 CORNER_R = 5.0                # `table: {corner_r: r}`: the square corner's rounding radius
 
 
+UP = None                     # the second table above the arch (`surface:`): {c: [x, y], r, gap: [x0, x1], exit: y}
+
+
+def rim_gap(p):
+    """How far a point is inside the cabinet: under the big arch, or under the second table's own."""
+    if UP and p[1] > L:
+        (cx, cy), r = UP["c"], UP["r"]
+        return r - dist(p, (cx, cy)) if p[1] > cy else r - abs(p[0] - cx)
+    return min(math.hypot(x - p[0], arch_y(x) - p[1]) for x in frange(max(0.0, p[0] - 12), min(52.0, p[0] + 12), 0.25))
+
+
 def arch_y(x):
     """The cabinet's inside top at x."""
     dx = x - ARC_C[0]
@@ -348,7 +359,8 @@ class Board:
 def compile_board(desc, lenient=False):
     """Build the board. lenient (the editor, tools/editor/): don't stop at the first broken rule,
     record each one against its part and build the rest, so every problem shows at once."""
-    global L, ARC_C, SQUARE, SHOOTER_TOP, CORNER_R
+    global L, ARC_C, SQUARE, SHOOTER_TOP, CORNER_R, UP
+    UP = desc.get("surface")
     L = float(desc.get("table", {}).get("length", 128.0))
     ARC_C = (26.0, L - ARC_R)
     # Guillaume, 2026-12-12: "shorten the start ramp" -- the shooter lane wall can stop lower,
@@ -440,6 +452,10 @@ def compile_board(desc, lenient=False):
     for name, f in desc.get("flaps", {}).items():
         part(f"flaps.{name}", _flap, name, f)
     part("pops", _pops, desc.get("pops", []))
+    if "surface" in desc:
+        part("surface", _surface, desc["surface"])
+    if "palm" in desc:
+        part("palm", _palm, desc["palm"])
     if "pins" in desc:
         part("pins", _pins, desc["pins"])
     if "holes" in desc:
@@ -1040,6 +1056,8 @@ def _ramp(b, rid, r, i):
         # Guillaume, 2026-12-13: balls out of ramp 3's left end must still drop onto the U flipper
         # to be fed back in: a lower share keeps them from rushing past it
         spec["exit_keep"] = float(r["exit_keep"])
+    if "carry" in r:
+        spec["carry"] = [float(v) for v in r["carry"]]   # [d, v]: from d on never slower than v
     if "mouth_back" in r:
         spec["mouth_back"] = float(r["mouth_back"])   # how far its entrance walls reach down before the sensor line
     if "inner_half" in r:
@@ -1170,6 +1188,26 @@ def _sparse(path, z, step):
 
 
 # ------------------------------------------------------------------ pops, top lanes, rails, targets, scoop
+def _surface(b, s):
+    """A second, smaller table above the arch, with its own flippers (LE LAGON). Its parts are described with the others, higher
+    than the big table's length; here are its cabinet and its drain, the gap in the arch."""
+    c, r, (g0, g1), ex = cell(s["c"]), float(s["r"]), s["gap"], float(s["exit"])
+    b.must(r <= 26.0 and r <= c[0] <= 52.0 - r, "Second table width", f"{2 * r:.0f} cm, within the big one")
+    b.must(g1 - g0 >= 2 * LANE_MIN, "Second table drain", f"{g1 - g0:.1f} cm wide (>= {2 * LANE_MIN:.1f})")
+    b.must(ex >= L + 3.0 + BALL, "Second table drain", f"{ex - L:.1f} cm deep: room for two waiting balls above the gap")
+    b.must(len(b.spec.get("flippers", [])) >= 1 and "upper" in b.spec, "Second table flippers", "two of its own")
+    b.solid("wall", "second cabinet", [(c[0] - r, arch_y(c[0] - r)), (c[0] - r, c[1])], 0.0)
+    b.solid("wall", "second cabinet", [(c[0] + r, arch_y(c[0] + r)), (c[0] + r, c[1])], 0.0)
+    b.spec["surface"] = {"c": list(c), "r": r, "gap": [float(g0), float(g1)], "exit": ex}
+
+
+def _palm(b, p):
+    c, r = cell(p["c"]), float(p["r"])
+    b.spec["palm"] = {"c": list(c), "r": r, "nuts": int(p.get("nuts", 3))}
+    b.solid("post", "palm islet", [c], r)
+    b.must(rim_gap(c) - r >= PART_GAP, "Palm clear of the cabinet", f"{rim_gap(c) - r:.1f} cm")
+
+
 def _pins(b, pins):
     """LE BOWLING (2027-01-01): bowling pins standing on the floor, `pins: [[x, y], ...]`. A ball has to get
     between any two of them (the gap rules check it); a hit lights a pin, all of them lit are a strike."""
@@ -1390,7 +1428,7 @@ def _pops(b, pops):
         b.ok(True, "Pop spacing", f"{len(ps)} pops, every pair more than a ball + 1 cm apart")
     for i, p in enumerate(ps):
         # the cabinet top: a pop sits clear of it by more than a ball (no pinch against the rim)
-        gap = min(math.hypot(x - p[0], arch_y(x) - p[1]) for x in frange(max(0.0, p[0] - 12), min(52.0, p[0] + 12), 0.25)) - rs[i]
+        gap = rim_gap(p) - rs[i]
         b.must(gap >= PART_GAP, "Pop clear of the cabinet", f"pop {i + 1}: {gap:.1f} cm from the cabinet top (>= {PART_GAP:.1f})")
 
 
@@ -1790,6 +1828,8 @@ def _pinches(b):
     for i in range(len(sol)):
         for j in range(i + 1, len(sol)):
             gi, gj = sol[i], sol[j]
+            if gi[0] == gj[0] == "flipper":
+                continue   # two flippers' tips: they move (the gap between them is the drain)
             if gi[1] == gj[1] or {gi[1], gj[1]} <= {"upper flipper", "upper flipper pivot", "upper feed guide"}:
                 continue
             if gi[1].split(" (")[0] == gj[1].split(" (")[0]:

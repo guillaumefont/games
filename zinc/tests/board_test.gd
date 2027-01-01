@@ -84,7 +84,7 @@ func _init() -> void:
 					# a ball riding a ramp may pass outside the playfield where the board lets ramps
 					# go out (ENSEMBLE's ramp 1; zmodel allows up to 6 cm out), never further
 					var m := 7.0 if b.layer > 0 and spec.get("ramps_outside", false) else 1.0
-					if b.state == "play" and (b.p.x < -m or b.p.x > Table.W + m or b.p.y > Table.L + 1.0):
+					if b.state == "play" and (b.p.x < -m or b.p.x > Table.W + m or b.p.y > Table.TOP + 1.0):
 						out = true
 				if sim.state == "over":
 					break
@@ -177,6 +177,9 @@ func _init() -> void:
 		if spec.has("captive"):
 			check(events.get("captive", 0) + events.get("bell", 0) > 0, "the captive ball climbs (%d), rings the bell (%d)" % [events.get("captive", 0), events.get("bell", 0)])
 			_captive_rules(spec)
+		if spec.has("surface"):
+			check(events.get("surface", 0) > 0 and events.get("plunge_down", 0) > 0 and events.get("nut", 0) > 0, "the second table: %d balls come up, %d fall back, %d coconuts" % [events.get("surface", 0), events.get("plunge_down", 0), events.get("nut", 0)])
+			_surface_rules(spec, played)
 		if spec.has("pins"):
 			check(events.get("pin", 0) > 0, "pins hit (%d)" % events.get("pin", 0))
 			_pin_rules(spec)
@@ -1393,6 +1396,118 @@ func _pin_rules(spec: Dictionary) -> void:
 		lit.append(sim.pins.count(true))
 	check(lit == range(1, spec.pins.size()) + [0], "every pin lights when it is hit, the last one clears them %s" % [lit])
 	check(strikes == 1 and sim.score - before >= Sim.SCORES.strike, "all the pins are one strike (%d, %d points)" % [strikes, sim.score - before])
+
+
+## A second table above the arch (LE LAGON): a ramp carries the ball up, everything counts double there, and a ball lost
+## up there only falls back onto the big table. The balls in play are always all on one of the two, for the camera.
+func _surface_rules(spec: Dictionary, played: Array) -> void:
+	var sim := Sim.new(1, spec)
+	sim.start_game()
+	var b: Sim.Ball = sim.balls[0]
+	for ri in spec.ramps.size():
+		_on_ramp_up(sim, b, ri)
+		var n := 0
+		while not b.above and n < 600:
+			sim.step()
+			n += 1
+		check(b.above and sim.on_top(), "ramp %d brings the ball onto the second table (%.1f s)" % [ri + 1, n / 60.0])
+	var was := sim.score
+	sim.add_score(1000)
+	check(sim.score - was == 2000, "up there everything counts double")
+	# with the flippers at rest it falls through the gap, back into play below
+	var fell := false
+	for i in 1800:
+		sim.step()
+		if sim.events.any(func(e): return e[0] == "plunge_down"):
+			fell = true
+			break
+	var alive: bool = b.state == "play" and not sim.on_top() and sim.ball_no == 1
+	check(fell and alive, "a ball lost up there falls back onto the big table, still in play")
+	for i in 30:
+		sim.step()
+	check(b.p.y < Table.L, "and through the gate in the arch")
+	was = sim.score
+	sim.add_score(1000)
+	check(sim.score - was == 1000, "down there everything counts once")
+	# two balls: the first one up waits for the other, and so does the first one down
+	sim = Sim.new(1, spec)
+	sim.start_game()
+	b = sim.balls[0]
+	var c := Sim.Ball.new()
+	c.id = 99
+	sim.balls.append(c)
+	c.state = "play"
+	_on_ramp_up(sim, b, 0)
+	for i in 300:
+		c.p = Vector2(24, 40)
+		c.v = Vector2.ZERO
+		sim.step()
+	check(b.state == "wait" and not sim.on_top(), "the first ball up waits at the ramp's end for the other one")
+	_on_ramp_up(sim, c, 1)
+	for i in 300:
+		sim.step()
+		if b.above and c.above:
+			break
+	check(b.above and c.above, "both are let onto the second table once the other has come")
+	b.p = Vector2(sim.table.up_c.x, sim.table.up_exit + 1.0)
+	b.v = Vector2(0, -30)
+	for i in 60:
+		c.p = sim.table.up_c
+		c.v = Vector2.ZERO
+		sim.step()
+	check(b.state == "wait" and sim.on_top(), "the first ball down waits in the gap for the other one")
+	c.p = Vector2(sim.table.up_c.x, sim.table.up_exit + 1.0)
+	c.v = Vector2(0, -30)
+	for i in 120:
+		sim.step()
+	check(b.state == "play" and c.state == "play" and not sim.on_top(), "both fall back into play together")
+	# the palm: every hit shakes a coconut off, the last one pays, then they grow back
+	if spec.has("palm"):
+		sim = Sim.new(1, spec)
+		sim.start_game()
+		b = sim.balls[0]
+		b.state = "play"
+		b.above = true
+		var left := []
+		var paid := 0
+		for k in int(spec.palm.nuts):
+			b.p = Board.v2(spec.palm.c) - Vector2(0, spec.palm.r + Table.BALL_R + 0.5)
+			b.v = Vector2(0, 80)
+			for i in 20:
+				sim.step()
+				paid += sim.events.filter(func(e): return e[0] == "nuts").size()
+			left.append(sim.nuts)
+		check(left == range(int(spec.palm.nuts) - 1, -1, -1) and paid == 1, "the palm drops its coconuts one a hit %s, and pays for the last" % [left])
+		for i in int(Sim.NUT_BACK * 60) + 5:
+			b.p = sim.table.up_c + Vector2(0, 12)
+			b.v = Vector2.ZERO
+			sim.step()
+		check(sim.nuts == int(spec.palm.nuts), "and they grow back")
+	# never balls in play on both tables: the camera shows one
+	var split := 0
+	for g in 4:
+		sim = Sim.new(500 + g, played[g % played.size()])
+		var bot := Bot.new(500 + g)
+		sim.step({"start": true})
+		for i in int(6.0 * 60.0 * Sim.HZ):
+			sim.step(bot.input(sim))
+			if sim._below() and sim.balls.any(func(q): return sim._is_up(q)):
+				split += 1
+			if sim.state == "over":
+				break
+	check(split == 0, "balls are never in play on both tables at once (%d frames)" % split)
+
+
+func _on_ramp_up(sim: Sim, b: Sim.Ball, ri: int) -> void:
+	var r: Table.Ramp = sim.table.ramps[ri]
+	b.state = "play"
+	b.above = false
+	b.layer = 0
+	b.z = 0.0
+	var m := Vector2(r.pts[0].x, r.pts[0].y)
+	var dir := (Vector2(r.pts[2].x, r.pts[2].y) - m).normalized()
+	b.p = m - dir * 4.0
+	b.v = dir * 240.0
 
 
 ## The small loop (VÉLODROME): up one end and out of the other is a lap, either way round; a ball

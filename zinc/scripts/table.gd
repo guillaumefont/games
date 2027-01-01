@@ -14,6 +14,7 @@ const BALL_R := 1.35          # a real pinball is 27 mm across
 const PLAY_W := 48.0          # inner right wall = shooter lane separator
 const LANE_X := 50.15         # ball centre in the shooter lane
 const PLUNGER_Y := 4.0        # top of the plunger tip
+static var TOP := 128.0        # the head of everything there is: L, or the top of the second table (spec.surface)
 static var ARC_C := Vector2(26.0, 102.0)   # the arch's centre: (26, L - ARC_R)
 const ARC_R := 26.0
 const DRAIN_Y := -2.0
@@ -228,6 +229,8 @@ class Ramp:
 	var cum: PackedFloat32Array = []   # 2D distance along pts
 	var half := 2.0
 	var mouth_half := 3.0
+	var carry_d := INF      # from here on the ball never goes slower than carry_v (spec ramp carry): up to the second table
+	var carry_v := 0.0
 	var taper := 7.0      # how long the mouth takes to narrow to the ramp proper
 	var wire := false
 	var to_deck := false  # ends on the mezzanine instead of the playfield
@@ -260,6 +263,13 @@ class Ramp:
 		return lerpf(mouth_half, h, smoothstep(0.0, taper, d)) - 0.4 * smoothstep(l - 7.0, l - 2.0, d)
 
 
+## The second table above the arch (Board: spec.surface, LE LAGON): a smaller table with its own flippers, under its own arch
+## (centre up_c, radius up_r). Its drain is a gap in the big table's arch, between x up_gap.x and up_gap.y.
+var has_up := false
+var up_c := Vector2.ZERO
+var up_r := 20.0
+var up_gap := Vector2.ZERO
+var up_exit := 0.0             # a ball below this height has left it
 var ramps: Array[Ramp] = []
 ## The mezzanine (Board: spec.deck), empty without one.
 var deck := {}
@@ -361,6 +371,36 @@ func rim(off: float, n: int = 48) -> PackedVector2Array:
 	return pts
 
 
+## The rim without the gap under the second table: one line, or the two sides of it.
+func rim_pieces(off: float, n: int = 48) -> Array:
+	var pts := rim(off, n)
+	if not has_up:
+		return [pts]
+	var left := PackedVector2Array()
+	var right := PackedVector2Array()
+	for p in pts:
+		if p.x < up_gap.x - 0.05:
+			left.append(p)
+		elif p.x > up_gap.y + 0.05:
+			right.append(p)
+	left.append(arch_at(up_gap.x, off))
+	right.insert(0, arch_at(up_gap.y, off))
+	return [left, right]
+
+
+## The point of the arch over x.
+static func arch_at(x: float, off: float = 0.0) -> Vector2:
+	return Vector2(x, ARC_C.y + sqrt(maxf(0.0, pow(ARC_R + off, 2.0) - pow(x - ARC_C.x, 2.0))))
+
+
+## The second table's side walls and arch, from the big table's arch on the left round to it on the right.
+func up_rim(off: float = 0.0, n: int = 40) -> PackedVector2Array:
+	var pts := PackedVector2Array([arch_at(up_c.x - up_r - off)])
+	pts.append_array(arc_points(up_c, up_r + off, 180.0, 0.0, n))
+	pts.append(arch_at(up_c.x + up_r + off))
+	return pts
+
+
 ## This table's outline (for drawing).
 func shape() -> PackedVector2Array:
 	var pts := PackedVector2Array([Vector2(0, 0)])
@@ -382,6 +422,14 @@ func _both(fn: Callable) -> void:
 func _init(board: Dictionary = {}) -> void:
 	L = float(board.get("length", 128.0))
 	ARC_C = Vector2(26.0, L - ARC_R)
+	TOP = L
+	if board.has("surface"):
+		has_up = true
+		up_c = Board.v2(board.surface.c)
+		up_r = float(board.surface.r)
+		up_gap = Board.v2(board.surface.gap)
+		up_exit = float(board.surface.exit)
+		TOP = up_c.y + up_r
 	if not board.is_empty():
 		spec = board
 		Board.build(self, board)

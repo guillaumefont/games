@@ -647,6 +647,40 @@ static func rest_points(spec: Dictionary, step: float) -> Array:
 		y += step
 	if not t.deck.is_empty():
 		bad.append_array(deck_rest_points(spec, step))
+	if t.has_up:
+		bad.append_array(up_rest_points(spec, step))
+	return bad
+
+
+## The same on the second table (spec.surface): a ball let go anywhere rolls off it by itself, past its resting flippers.
+static func up_rest_points(spec: Dictionary, step: float) -> Array:
+	var bad := []
+	var t := Table.new(spec)
+	var y := t.up_exit + 1.0
+	while y < Table.TOP - 1.5:
+		var x := t.up_c.x - t.up_r + 1.5
+		while x < t.up_c.x + t.up_r - 1.4:
+			var p := Vector2(x, y)
+			x += step
+			if (y > t.up_c.y and p.distance_to(t.up_c) > t.up_r - 1.5) or _inside_solid(t, p) or _closed_off(t, spec, p):
+				continue
+			var sim := Sim.new(1, spec)
+			sim.start_game()
+			var b: Sim.Ball = sim.balls[0]
+			b.p = p
+			b.above = true
+			b.v = Vector2.ZERO
+			var ok := false
+			for i in int(8.0 / Sim.SPEED * Sim.HZ):
+				sim.step()
+				if b.p.y < t.up_exit or b.state != "play":
+					ok = true
+					break
+				if b.still > 2.5 or sim.events.any(func(e): return e[0] == "search"):
+					break
+			if not ok:
+				bad.append([p.x, p.y, b.p.x, b.p.y])
+		y += step
 	return bad
 
 
