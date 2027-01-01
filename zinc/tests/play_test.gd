@@ -20,7 +20,7 @@ func play(seed_value: int, max_minutes: float = 20.0) -> Sim:
 		sim.step(bot.input(sim))
 		for b in sim.balls:
 			if b.state == "play":
-				assert(b.p.x > -1.0 and b.p.x < Table.W + 1.0 and b.p.y < Table.L + 1.0, "ball left the table")
+				assert(b.p.x > -1.0 and b.p.x < Table.W + 1.0 and b.p.y < Table.TOP + 1.0, "ball left the table")
 		if sim.state == "over":
 			break
 	return sim

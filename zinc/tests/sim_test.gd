@@ -39,7 +39,7 @@ func test_no_resting_place() -> void:
 				if b == null or b.state == "gone" or s.state != "play" or s.ball_no > 1:
 					drained = true
 					break
-				if b.p.x < -1.0 or b.p.x > Table.W + 1.0 or b.p.y > Table.L + 1.0:
+				if b.p.x < -1.0 or b.p.x > Table.W + 1.0 or b.p.y > Table.TOP + 1.0:
 					escaped.append(p)
 					break
 			if not drained:

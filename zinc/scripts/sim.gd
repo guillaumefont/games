@@ -66,7 +66,7 @@ const SCORES := {
 	"bumper": 1000, "sling": 110, "lane": 500, "lane_lit": 5000, "spin": 100, "standup": 1500,
 	"drop": 2500, "bank": 25000, "ramp": 10000, "orbit": 5000, "inlane": 500, "outlane": 5000,
 	"scoop": 5000, "skill": 50000, "jackpot": 100000, "burst": 100000, "blast": 50000, "cellar": 150000, "stage": 75000, "loop": 15000, "disc": 1000, "cuplane": 5000, "tournee": 500000,
-	"deck": 20000, "bottle": 3000, "pin": 1000, "strike": 50000, "sail": 500, "gale": 50000, "duck": 5000, "ducks": 50000, "plate": 3000, "meal": 50000, "web": 5000, "webs": 50000, "flock": 50000, "bat": 2000, "lives": 50000, "puff": 1000, "croak": 50000, "ant": 5000, "picnic": 10000, "cuckoo": 10000, "noon": 50000, "splash": 3000, "podium": 50000, "pouch": 5000, "leaps": 50000, "gulp": 5000, "jonas": 50000, "log": 3000, "flood": 25000, "ride": 20000, "lodge": 500, "monkey": 1000, "banana": 5000, "feast": 50000, "mole": 5000, "moles": 50000, "hole": 3000, "holes": 50000, "captive": 1000, "bell": 50000, "champagne": 50000, "deckloop": 25000, "door": 250000,
+	"deck": 20000, "bottle": 3000, "palm": 1000, "nuts": 15000, "pin": 1000, "strike": 50000, "sail": 500, "gale": 50000, "duck": 5000, "ducks": 50000, "plate": 3000, "meal": 50000, "web": 5000, "webs": 50000, "flock": 50000, "bat": 2000, "lives": 50000, "puff": 1000, "croak": 50000, "ant": 5000, "picnic": 10000, "cuckoo": 10000, "noon": 50000, "splash": 3000, "podium": 50000, "pouch": 5000, "leaps": 50000, "gulp": 5000, "jonas": 50000, "log": 3000, "flood": 25000, "ride": 20000, "lodge": 500, "monkey": 1000, "banana": 5000, "feast": 50000, "mole": 5000, "moles": 50000, "hole": 3000, "holes": 50000, "captive": 1000, "bell": 50000, "champagne": 50000, "deckloop": 25000, "door": 250000,
 }
 ## La caisse bursts every few visits in a ball and opens the secret door for a while.
 const CAISSE_BURST_EVERY := 3
@@ -97,6 +97,8 @@ class Ball:
 	var lift_k := -1           # the rail the wheel sent it to
 	var lift_from := Vector2.ZERO
 	var lift_z := 0.0
+	var above := false         # on the second table, until it falls into the gap in the arch
+	var waits := ""            # state "wait": for the other balls, "up" (at a ramp's end above) or "down" (in the gap of the arch)
 
 
 class Flipper:
@@ -396,6 +398,13 @@ const MOLE_UP := Vector2(3.0, 5.0)    # seconds a mole stays up
 const MOLE_GAP := Vector2(0.5, 1.2)   # and until the next
 const MOLE_MOVE := 0.15               # and on the way up or down
 const MOLES := 8                      # so many hits pay the bonus
+const NUT_BACK := 4.0                 # seconds until the palm has new coconuts
+const NUT_HIT := 20.0
+const WAIT_GAP := 0.6                 # seconds between two waiting balls let go
+var nuts := 0                  # coconuts left on the palm (spec.palm)
+var nuts_t := 0.0
+var palm_flash := 0.0
+var wait_t := 0.0              # until the next waiting ball may go
 const GALE := 60               # so many quarter turns pay the bonus
 var cap := false               # a captive ball (spec.captive): it rests at cap_a, its lane climbs to the bell at cap_b
 var cap_a := Vector2.ZERO
@@ -610,6 +619,7 @@ func _init(seed_value: int = 1, board: Dictionary = {}) -> void:
 		f.up = deg_to_rad(xf.get("up", Table.FLIP_UP))
 		f.a = f.rest
 		flippers.append(f)
+	nuts = int(table.spec.get("palm", {}).get("nuts", 0))
 	if table.spec.has("zip"):
 		zip_time = float(table.spec.zip.time)
 		_zip_home = [flippers[0].pivot, flippers[1].pivot]
@@ -664,6 +674,8 @@ func start_game() -> void:
 	ant_wait = 3.0
 	clock_min = 540
 	bird_time = 0.0
+	nuts = int(table.spec.get("palm", {}).get("nuts", 0))
+	nuts_t = 0.0
 	state = "play"
 	score = 0
 	_set_crates(true)
@@ -740,12 +752,113 @@ func say(text: String, sub: String = "", secs: float = 2.0) -> void:
 func add_score(points: int) -> void:
 	if tilted or state != "play":
 		return
-	score += points
+	score += points * (2 if on_top() else 1)     # on the second table everything counts double
 
 
 func _count(key: String, n: int = 1) -> void:
 	stats[key] = stats.get(key, 0) + n
 	game_stats[key] = game_stats.get(key, 0) + n
+
+
+# ---------------------------------------------------------------- the second table
+# LE LAGON (Guillaume, 2027-01-01: "a completely separate flipper that the camera moves to when necessary"). The balls in
+# play are always all on one table, so that the camera can show them: one that comes up while others are still below waits at
+# its ramp's end until they have come too or are gone, and one that falls back waits in the gap for those still above.
+
+## Whether the balls in play are on the second table (the camera looks there).
+func on_top() -> bool:
+	return table.has_up and not _below() and balls.any(func(b): return _is_up(b) or _carried(b) or b.state == "wait")
+
+
+func _is_up(b: Ball) -> bool:
+	return b.state == "play" and b.above
+
+
+## On the long way up, past the point where it could still roll back.
+func _carried(b: Ball) -> bool:
+	return b.state == "play" and b.layer > 0 and b.layer < Table.DECK and b.ramp_d >= table.ramps[b.layer - 1].carry_d
+
+
+## What an award pays where the balls are now, for the display.
+func _worth(points: int) -> String:
+	return _fmt(points * (2 if on_top() else 1))
+
+
+## Whether a ball is, or will be in a moment, in play on the big table; one on its way up a ramp counts until it is carried.
+func _below() -> bool:
+	for b in balls:
+		match b.state:
+			"gone", "wait":
+				continue
+			"locked":
+				if b.hold > 0.0:
+					return true
+			"play":
+				if not _carried(b) and not _is_up(b):
+					return true
+			_:
+				return true
+	return false
+
+
+func _others_below(b: Ball) -> bool:
+	var was := b.state
+	b.state = "wait"
+	var any := _below()
+	b.state = was
+	return any
+
+
+func _wait(b: Ball, where: String) -> void:
+	var n := 0
+	for o in balls:
+		if o != b and o.state == "wait" and o.waits == where and (where == "down" or o.layer == b.layer):
+			n += 1
+	b.state = "wait"
+	b.waits = where
+	b.v = Vector2.ZERO
+	wait_t = WAIT_GAP
+	if where == "down":
+		b.p = Vector2((table.up_gap.x + table.up_gap.y) * 0.5, table.up_exit - 4.0 + n * 2.0 * Table.BALL_R)
+		return
+	var r: Table.Ramp = table.ramps[b.layer - 1]
+	var d := r.length() - n * 2.1 * Table.BALL_R
+	var i := r.pts.size() - 1
+	while i > 0 and r.cum[i] > d:
+		i -= 1
+	b.p = Vector2(r.pts[i].x, r.pts[i].y)
+	b.z = r.pts[i].z
+	b.ramp_i = i
+
+
+func _waiting(dt: float) -> void:
+	wait_t = maxf(0.0, wait_t - dt)
+	if wait_t > 0.0 or events.any(func(e): return e[0] == "drain"):
+		return     # (a drained ball may be served again in this very step)
+	var ups: Array = balls.filter(func(b): return b.state == "wait" and b.waits == "up")
+	var downs: Array = balls.filter(func(b): return b.state == "wait" and b.waits == "down")
+	if not ups.is_empty():
+		if not _below():
+			wait_t = WAIT_GAP
+			ups[0].state = "play"
+			ups[0].ramp_d = table.ramps[ups[0].layer - 1].length()
+			_arrive(ups[0])
+	elif not downs.is_empty() and not balls.any(func(b): return _is_up(b) or _carried(b)):
+		wait_t = WAIT_GAP
+		downs.sort_custom(func(a, b): return a.p.y < b.p.y)
+		downs[0].state = "play"
+
+
+## A ball drops off the end of its ramp onto the second table.
+func _arrive(b: Ball) -> void:
+	var r: Table.Ramp = table.ramps[b.layer - 1]
+	var e := r.pts[r.pts.size() - 1]
+	b.p = Vector2(e.x, e.y)
+	b.v = Vector2(0, RING_DROP_V * 0.5)
+	b.layer = 0
+	b.z = 0.0
+	b.above = true
+	_event("surface", r.layer - 1)
 
 
 func balls_live() -> int:
@@ -859,6 +972,13 @@ func step(input: Dictionary = {}) -> void:
 			_hit_duck()
 	for b in balls:
 		_special(b, dt)
+	if table.has_up:
+		_waiting(dt)
+	palm_flash = maxf(0.0, palm_flash - dt)
+	if nuts_t > 0.0:
+		nuts_t -= dt
+		if nuts_t <= 0.0:
+			nuts = int(table.spec.palm.nuts)
 	for k in _cool.keys():
 		_cool[k] -= dt
 	spinner_spin *= exp(-2.2 * dt)
@@ -954,6 +1074,11 @@ func _move_ball(b: Ball, h: float) -> void:
 			_event("deck_drain", 0)
 	elif b.layer > 0:
 		_ramp_ends(b)
+	elif b.above and b.p.y <= table.up_exit:
+		b.above = false
+		_event("plunge_down", b.id)
+		if balls.any(func(o): return o != b and (_is_up(o) or _carried(o) or (o.state == "wait" and o.waits == "up"))):
+			_wait(b, "down")
 	elif b.p.y < Table.DRAIN_Y:
 		b.state = "gone"
 		_event("drain", b.id)
@@ -994,6 +1119,10 @@ func _on_ramp(b: Ball, h: float) -> void:
 	if r.exit_keep >= 1.0:
 		return     # a launch ramp only lifts the shooter lane over the parts it crosses: no extra pull
 	b.v -= seg / l * Table.RAMP_GV * slope * h
+	if b.ramp_d > r.carry_d:
+		var along := b.v.dot(seg / l)
+		if along < r.carry_v:
+			b.v += seg / l * (r.carry_v - along)
 
 
 ## Leaving a ramp: over its far end onto the playfield, or rolling back out of its mouth.
@@ -1022,6 +1151,13 @@ func _ramp_ends(b: Ball) -> void:
 			return
 		if not r.branch.is_empty():
 			_branch(b, r)
+			return
+		if table.has_up and e.y > table.up_exit:
+			_event("ramp", r.layer - 1)
+			if balls.any(func(o): return o != b and o.state == "wait" and o.waits == "up") or _others_below(b):
+				_wait(b, "up")
+			else:
+				_arrive(b)
 			return
 		b.p = Vector2(e.x, e.y)
 		b.v = dir * b.v.length() * (r.exit_keep if r.exit_keep >= 0.0 else RAMP_EXIT_KEEP)
@@ -1188,6 +1324,10 @@ func _hit_circle(b: Ball, c: Table.Circle) -> void:
 	if vn >= 0.0:
 		return
 	b.v -= (1.0 + c.e) * vn * n
+	if c.kind == "palm":
+		if -vn > NUT_HIT and _ready("palm", 0.25):
+			_event("palm", 0)
+		return
 	if c.kind == "pin" and -vn > 15.0 and _ready("pin%d" % c.id, 0.2):
 		pin_flash[c.id] = 0.3
 		_event("pin", c.id)
@@ -2568,6 +2708,26 @@ func _on(kind: String, id: int, value: float) -> void:
 				_count("strike")
 				say("STRIKE", _fmt(SCORES.strike), 2.0)
 				_event("strike", 0)
+		"surface":
+			_count("surface")
+			if not multiball:
+				say("SURFACE", "EVERYTHING COUNTS DOUBLE", 2.0)
+		"plunge_down":
+			_count("plouf")
+			say("PLOUF !", "", 1.2)
+		"palm":
+			palm_flash = 0.6
+			add_score(SCORES.palm)
+			_count("palm")
+			if nuts > 0:
+				nuts -= 1
+				_event("nut", nuts)
+				if nuts == 0:
+					nuts_t = NUT_BACK
+					add_score(SCORES.nuts)
+					_count("nuts")
+					say("NOIX DE COCO !", _worth(SCORES.nuts), 2.0)
+					_event("nuts", 0)
 		"hole":
 			add_score(SCORES.hole)
 			_count("hole")
@@ -2770,7 +2930,7 @@ func _on(kind: String, id: int, value: float) -> void:
 			_order_progress("orbit", 1)
 			_flow_lock()
 			_combo()
-			say("LE TOUR" if laps == 1 else "LAP %d" % laps, _fmt(SCORES.loop * laps), 1.0)
+			say("LE TOUR" if laps == 1 else "LAP %d" % laps, _worth(SCORES.loop * laps), 1.0)
 		"cuplane":
 			add_score(SCORES.cuplane)
 			_count("cuplane")
@@ -2859,7 +3019,7 @@ func _on(kind: String, id: int, value: float) -> void:
 					lock_lit = true
 					say("CROISSANTS", "LOCK IS LIT", 2.0)
 				else:
-					say("CROISSANTS", _fmt(SCORES.bank), 1.6)
+					say("CROISSANTS", _worth(SCORES.bank), 1.6)
 				if zip_time > 0.0:
 					zip_t = zip_time
 					_count("zip")
@@ -2883,9 +3043,9 @@ func _on(kind: String, id: int, value: float) -> void:
 				var base: int = SCORES.ramp * (2 if id == 1 else 1)
 				add_score(base * maxi(1, combo))
 				if combo >= 2:
-					say("COMBO X%d" % combo, _fmt(base * combo), 1.4)
+					say("COMBO X%d" % combo, _worth(base * combo), 1.4)
 				elif id == 1:
-					say("LE ZINC", _fmt(base), 1.4)
+					say("LE ZINC" if not table.has_up else "RAMPE", _worth(base), 1.4)
 		"inlane":
 			add_score(SCORES.inlane)
 		"outlane":
@@ -3091,7 +3251,7 @@ func _restock_lock() -> void:
 
 func _jackpot() -> void:
 	add_score(jackpot)
-	say("JACKPOT", _fmt(jackpot), 2.5)
+	say("JACKPOT", _worth(jackpot), 2.5)
 	jackpots += 1
 	_count("jackpot")
 	jackpot += 50000
