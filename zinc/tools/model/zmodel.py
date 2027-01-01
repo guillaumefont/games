@@ -445,6 +445,8 @@ def compile_board(desc, lenient=False):
         part("holes", _holes, desc["holes"])
     if "duck" in desc:
         part("duck", _duck, desc["duck"])
+    if "moles" in desc:
+        part("moles", _moles, desc["moles"])
     if "mill" in desc:
         part("mill", _mill, desc["mill"])
     if "captive" in desc:
@@ -1155,6 +1157,7 @@ def _holes(b, holes):
 
 
 DUCK_R = 1.7                   # the gliding target (Sim.DUCK_R)
+MOLE_R = 1.9      # Sim.MOLE_R
 
 
 def _duck(b, k):
@@ -1163,6 +1166,16 @@ def _duck(b, k):
     p, q = cell(k["from"]), cell(k["to"])
     b.spec["duck"] = {"a": list(p), "b": list(q), "period": float(k.get("period", 5.0))}
     b.solid("target", "gliding target", [p, q], DUCK_R)
+
+
+def _moles(b, k):
+    """LA TAUPE (2027-01-01): targets that take turns to come up out of the floor at `at`, one at a time; hit, they
+    sink at once. Down, they are level with the floor. Each counts as solid, so a ball fits past all of them."""
+    at = [cell(p) for p in k["at"]]
+    b.must(len(at) >= 2, "Moles", f"{len(at)} holes (at least 2, so the next one is a surprise)")
+    b.spec["moles"] = [list(p) for p in at]
+    for i, p in enumerate(at):
+        b.solid("target", f"mole {i + 1}", [p], MOLE_R)
 
 
 def _mill(b, m):

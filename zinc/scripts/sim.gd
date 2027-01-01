@@ -66,7 +66,7 @@ const SCORES := {
 	"bumper": 1000, "sling": 110, "lane": 500, "lane_lit": 5000, "spin": 100, "standup": 1500,
 	"drop": 2500, "bank": 25000, "ramp": 10000, "orbit": 5000, "inlane": 500, "outlane": 5000,
 	"scoop": 5000, "skill": 50000, "jackpot": 100000, "burst": 100000, "blast": 50000, "cellar": 150000, "stage": 75000, "loop": 15000, "disc": 1000, "cuplane": 5000, "tournee": 500000,
-	"deck": 20000, "bottle": 3000, "pin": 1000, "strike": 50000, "sail": 500, "gale": 50000, "duck": 5000, "ducks": 50000, "hole": 3000, "holes": 50000, "captive": 1000, "bell": 50000, "champagne": 50000, "deckloop": 25000, "door": 250000,
+	"deck": 20000, "bottle": 3000, "pin": 1000, "strike": 50000, "sail": 500, "gale": 50000, "duck": 5000, "ducks": 50000, "mole": 5000, "moles": 50000, "hole": 3000, "holes": 50000, "captive": 1000, "bell": 50000, "champagne": 50000, "deckloop": 25000, "door": 250000,
 }
 ## La caisse bursts every few visits in a ball and opens the secret door for a while.
 const CAISSE_BURST_EVERY := 3
@@ -205,6 +205,13 @@ const HOLE_R := 1.5
 const HOLE_CATCH := 0.9        # how near its middle, and how slow, a ball must be to drop in
 const HOLE_SPEED := 120.0
 const HOLE_SPREAD := 0.12
+var moles: Array[Vector2] = []  # targets that take turns to come up (spec.moles)
+var mole := -1                 # the one that is up, or -1 between two
+var mole_t := 1.5              # seconds until it goes down, or until the next comes up
+var mole_h := 0.0              # how far up it is, 0 to 1 (for the eye: it is solid from the start)
+var mole_last := -1            # the last one that was up
+var mole_n := 0                # hits towards the next bonus
+var mole_hit := false          # the last one went down because it was hit
 var duck := false              # a target gliding to and fro (spec.duck), and its hits towards the next bonus
 var duck_p := Vector2.ZERO
 var duck_v := Vector2.ZERO
@@ -228,6 +235,11 @@ const MILL_I := 55.0           # their inertia against a ball's (cm2)
 const MILL_DRAG := 0.55        # how fast they fall back to the wind's speed, 1/s
 const MILL_MAX := 16.0
 const SAIL_R := 0.35
+const MOLE_R := 1.9
+const MOLE_UP := Vector2(3.0, 5.0)    # seconds a mole stays up
+const MOLE_GAP := Vector2(0.5, 1.2)   # and until the next
+const MOLE_MOVE := 0.15               # and on the way up or down
+const MOLES := 8                      # so many hits pay the bonus
 const GALE := 60               # so many quarter turns pay the bonus
 var cap := false               # a captive ball (spec.captive): it rests at cap_a, its lane climbs to the bell at cap_b
 var cap_a := Vector2.ZERO
@@ -281,6 +293,8 @@ func _init(seed_value: int = 1, board: Dictionary = {}) -> void:
 	pin_flash.fill(0.0)
 	holes.resize(table.spec.get("holes", []).size())
 	holes.fill(false)
+	for q in table.spec.get("moles", []):
+		moles.append(Board.v2(q))
 	duck = table.spec.has("duck")
 	if duck:
 		_duck_a = Board.v2(table.spec.duck.a)
@@ -561,6 +575,8 @@ func step(input: Dictionary = {}) -> void:
 			_captive(h)
 		if mill:
 			_mill(h)
+		if moles:
+			_moles(h)
 		if duck:
 			_glide(dt / SUB)
 			_hit_duck()
@@ -990,6 +1006,56 @@ func _mill(h: float) -> void:
 			mill_w = clampf(mill_w - imp * turn / MILL_I, -MILL_MAX, MILL_MAX)
 			if -vn > 50.0 and _ready("mill", 0.1):
 				_event("clack", 0, -vn)
+
+
+## The moles (spec.moles): one comes up at a time, never the same twice running and never under a ball, looks
+## round for a few seconds and goes back down. A hit sends it down at once.
+func _moles(h: float) -> void:
+	mole_t -= h
+	if mole < 0:
+		mole_h = maxf(0.0, mole_h - h / MOLE_MOVE)
+		if mole_t > 0.0:
+			return
+		var free: Array[int] = []
+		for i in moles.size():
+			if i != mole_last and balls.all(func(b): return b.state != "play" or b.layer != 0 or b.p.distance_to(moles[i]) > MOLE_R + Table.BALL_R + 0.5):
+				free.append(i)
+		if free.is_empty():
+			return
+		mole = free[rng.randi() % free.size()]
+		mole_last = mole
+		mole_hit = false
+		mole_h = 0.0
+		mole_t = rng.randf_range(MOLE_UP.x, MOLE_UP.y)
+		return
+	mole_h = minf(1.0, mole_h + h / MOLE_MOVE)
+	if mole_t <= 0.0:
+		_mole_down()
+		return
+	for b in balls:
+		if b.state != "play" or b.layer != 0:
+			continue
+		var d := b.p - moles[mole]
+		var dist := d.length()
+		var reach := Table.BALL_R + MOLE_R
+		if dist >= reach or dist < 1e-6:
+			continue
+		var n := d / dist
+		b.p = moles[mole] + n * reach
+		var vn := b.v.dot(n)
+		if vn >= 0.0:
+			continue
+		b.v -= 1.5 * vn * n
+		if -vn > 30.0:
+			_event("mole", mole)
+			mole_hit = true
+			_mole_down()
+			return
+
+
+func _mole_down() -> void:
+	mole = -1
+	mole_t = rng.randf_range(MOLE_GAP.x, MOLE_GAP.y)
 
 
 ## The gliding target (spec.duck): slowest at both ends of its way, never still for long.
@@ -1602,6 +1668,16 @@ func _on(kind: String, id: int, value: float) -> void:
 				_count("gale")
 				say("GRAND VENT", _fmt(SCORES.gale), 2.0)
 				_event("gale", 0)
+		"mole":
+			add_score(SCORES.mole)
+			_count("mole")
+			mole_n += 1
+			if mole_n >= MOLES:
+				mole_n = 0
+				add_score(SCORES.moles)
+				_count("moles")
+				say("TAUPE !", _fmt(SCORES.moles), 2.0)
+				_event("moles", 0)
 		"duck":
 			add_score(SCORES.duck)
 			_count("duck")
