@@ -119,6 +119,9 @@ func _init() -> void:
 		if spec.has("holes"):
 			check(events.get("hole", 0) > 0, "balls drop in the holes (%d), all of them (%d)" % [events.get("hole", 0), events.get("holes", 0)])
 			_hole_rules(spec)
+		if spec.has("mill"):
+			check(events.get("sail", 0) > 0, "balls spin the mill (%d quarter turns), bonuses (%d)" % [events.get("sail", 0), events.get("gale", 0)])
+			_mill_rules(spec)
 		if spec.has("duck"):
 			check(events.get("duck", 0) > 0, "the gliding target is hit (%d), bonuses (%d)" % [events.get("duck", 0), events.get("ducks", 0)])
 			_duck_rules(spec)
@@ -484,6 +487,58 @@ func _hole_rules(spec: Dictionary) -> void:
 				i += 1
 			stuck += int(i >= 60 * 30)
 	check(stuck == 0, "a ball out of a hole always comes back down (%d of %d did not)" % [stuck, 12 * spec.holes.size()])
+
+
+## The mill (LE MOULIN): the wind turns it slowly and scores nothing, a hit spins it and scores, it slows down
+## again, so many quarter turns pay one bonus, and a ball dropped on it at any angle comes down.
+func _mill_rules(spec: Dictionary) -> void:
+	var sim := Sim.new(1, spec)
+	sim.start_game()
+	var wind := sim.mill_w
+	var turns := 0
+	for i in 600:
+		sim.step()
+		turns += sim.events.filter(func(e): return e[0] == "sail").size()
+	check(turns == 0 and is_equal_approx(sim.mill_w, wind) and absf(wind) > 0.3, "the wind alone turns the mill and scores nothing (%.1f rad/s)" % sim.mill_w)
+	var b: Sim.Ball = sim.balls[0]
+	sim.mill_a = 0.0
+	b.state = "play"
+	b.layer = 0
+	b.p = sim.mill_c + Vector2(sim.mill_r * 0.8, -Table.BALL_R - Sim.SAIL_R - 0.3)
+	b.v = Vector2(0, 200.0)
+	var fast := 0.0
+	for i in 20:
+		sim.step()
+		fast = maxf(fast, absf(sim.mill_w))
+	b.p = Vector2(24, 40)
+	for i in 1800:
+		b.p = Vector2(24, 40)
+		b.v = Vector2.ZERO
+		sim.step()
+		turns += sim.events.filter(func(e): return e[0] == "sail").size()
+	check(fast > 4.0 and turns > 3 and absf(sim.mill_w) < absf(wind) * 1.5, "a hit spins the mill (%.1f rad/s, %d quarter turns), then it slows down" % [fast, turns])
+	var pays := 0
+	sim.mill_n = 0
+	for i in Sim.GALE:
+		sim.events.clear()
+		sim._on("sail", 0, 0.0)
+		pays += sim.events.filter(func(e): return e[0] == "gale").size()
+	check(pays == 1, "%d quarter turns pay one bonus (%d)" % [Sim.GALE, pays])
+	var stuck := 0
+	for k in 18:
+		var one := Sim.new(k + 1, spec)
+		one.start_game()
+		one.ball_save = 0.0
+		one.mill_a = k * PI / 36.0
+		var c: Sim.Ball = one.balls[0]
+		c.p = one.mill_c + Vector2(0, one.mill_r + Table.BALL_R + 0.5)
+		c.v = Vector2.ZERO
+		var i := 0
+		while i < 60 * 20 and c in one.balls and c.state == "play" and c.p.y > 20.0:
+			one.step()
+			i += 1
+		stuck += int(i >= 60 * 20)
+	check(stuck == 0, "a ball dropped on the mill always comes down (%d of 18 did not)" % stuck)
 
 
 ## The gliding target (LE CANARD): it stays on its way and never stops for long, throws a ball back and counts

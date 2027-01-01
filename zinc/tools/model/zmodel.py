@@ -445,6 +445,8 @@ def compile_board(desc, lenient=False):
         part("holes", _holes, desc["holes"])
     if "duck" in desc:
         part("duck", _duck, desc["duck"])
+    if "mill" in desc:
+        part("mill", _mill, desc["mill"])
     if "captive" in desc:
         part("captive", _captive, desc["captive"])
     if "lanes" in desc:
@@ -1161,6 +1163,16 @@ def _duck(b, k):
     p, q = cell(k["from"]), cell(k["to"])
     b.spec["duck"] = {"a": list(p), "b": list(q), "period": float(k.get("period", 5.0))}
     b.solid("target", "gliding target", [p, q], DUCK_R)
+
+
+def _mill(b, m):
+    """LE MOULIN (2027-01-01): four sails turning freely round a post on the floor, `at`, `r` cm long. A ball that
+    hits a sail spins them; the wind (`wind`, rad/s) keeps them turning, so no ball can balance on them. The
+    circle they sweep counts as solid: a ball fits all round it."""
+    c, r = cell(m["at"]), float(m.get("r", 4.2))
+    b.must(3.0 <= r <= 6.0, "Mill", f"sails {r:.1f} cm long (3 to 6)")
+    b.spec["mill"] = {"c": list(c), "r": r, "wind": float(m.get("wind", 0.8))}
+    b.solid("target", "mill", [c], r + 0.35)
 
 
 def _captive(b, c):

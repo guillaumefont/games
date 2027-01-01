@@ -66,7 +66,7 @@ const SCORES := {
 	"bumper": 1000, "sling": 110, "lane": 500, "lane_lit": 5000, "spin": 100, "standup": 1500,
 	"drop": 2500, "bank": 25000, "ramp": 10000, "orbit": 5000, "inlane": 500, "outlane": 5000,
 	"scoop": 5000, "skill": 50000, "jackpot": 100000, "burst": 100000, "blast": 50000, "cellar": 150000, "stage": 75000, "loop": 15000, "disc": 1000, "cuplane": 5000, "tournee": 500000,
-	"deck": 20000, "bottle": 3000, "pin": 1000, "strike": 50000, "duck": 5000, "ducks": 50000, "hole": 3000, "holes": 50000, "captive": 1000, "bell": 50000, "champagne": 50000, "deckloop": 25000, "door": 250000,
+	"deck": 20000, "bottle": 3000, "pin": 1000, "strike": 50000, "sail": 500, "gale": 50000, "duck": 5000, "ducks": 50000, "hole": 3000, "holes": 50000, "captive": 1000, "bell": 50000, "champagne": 50000, "deckloop": 25000, "door": 250000,
 }
 ## La caisse bursts every few visits in a ball and opens the secret door for a while.
 const CAISSE_BURST_EVERY := 3
@@ -216,6 +216,19 @@ var _duck_w := 1.0
 var _duck_t := 0.0
 const DUCK_R := 1.7
 const DUCKS := 10              # so many hits pay the bonus
+var mill := false              # four sails turning freely (spec.mill): their angle and speed (rad/s), as the ball feels it
+var mill_c := Vector2.ZERO
+var mill_r := 4.2
+var mill_a := 0.0
+var mill_w := 0.0
+var mill_n := 0                # quarter turns a ball gave them, towards the next bonus
+var _mill_wind := 0.8
+var _mill_turn := 0.0
+const MILL_I := 55.0           # their inertia against a ball's (cm2)
+const MILL_DRAG := 0.55        # how fast they fall back to the wind's speed, 1/s
+const MILL_MAX := 16.0
+const SAIL_R := 0.35
+const GALE := 60               # so many quarter turns pay the bonus
 var cap := false               # a captive ball (spec.captive): it rests at cap_a, its lane climbs to the bell at cap_b
 var cap_a := Vector2.ZERO
 var cap_dir := Vector2.UP
@@ -274,6 +287,12 @@ func _init(seed_value: int = 1, board: Dictionary = {}) -> void:
 		_duck_b = Board.v2(table.spec.duck.b)
 		_duck_w = TAU / float(table.spec.duck.period)
 		_glide(0.0)
+	mill = table.spec.has("mill")
+	if mill:
+		mill_c = Board.v2(table.spec.mill.c)
+		mill_r = float(table.spec.mill.r)
+		_mill_wind = float(table.spec.mill.wind)
+		mill_w = _mill_wind
 	cap = table.spec.has("captive")
 	if cap:
 		cap_a = Board.v2(table.spec.captive.a)
@@ -540,6 +559,8 @@ func step(input: Dictionary = {}) -> void:
 		_ball_ball()
 		if cap:
 			_captive(h)
+		if mill:
+			_mill(h)
 		if duck:
 			_glide(dt / SUB)
 			_hit_duck()
@@ -935,6 +956,40 @@ func _ball_ball() -> void:
 				b.v += n * imp
 				if -vn > 40.0:
 					_event("clack", 0, -vn)
+
+
+## The mill (spec.mill): a ball pushes the sail it hits and the sails push the ball, as a door on a hinge.
+func _mill(h: float) -> void:
+	mill_w = _mill_wind + (mill_w - _mill_wind) * exp(-MILL_DRAG * h)
+	mill_a = fposmod(mill_a + mill_w * h, TAU)
+	# quarter turns count while they go faster than the wind alone would take them
+	if absf(mill_w) > maxf(2.0, 1.5 * absf(_mill_wind)):
+		_mill_turn += absf(mill_w) * h
+		if _mill_turn >= PI * 0.5:
+			_mill_turn -= PI * 0.5
+			_event("sail", 0)
+	for b in balls:
+		if b.state != "play" or b.layer != 0 or b.p.distance_to(mill_c) > mill_r + Table.BALL_R + SAIL_R:
+			continue
+		for k in 4:
+			var d := Vector2.from_angle(mill_a + k * PI * 0.5)
+			var c := mill_c + d * clampf((b.p - mill_c).dot(d), 0.0, mill_r)
+			var gap := b.p - c
+			var dist := gap.length()
+			if dist >= Table.BALL_R + SAIL_R or dist < 1e-6:
+				continue
+			var n := gap / dist
+			b.p = c + n * (Table.BALL_R + SAIL_R)
+			var arm := c - mill_c
+			var turn := arm.cross(n)
+			var vn := b.v.dot(n) - mill_w * turn
+			if vn >= 0.0:
+				continue
+			var imp := -1.4 * vn / (1.0 + turn * turn / MILL_I)
+			b.v += n * imp
+			mill_w = clampf(mill_w - imp * turn / MILL_I, -MILL_MAX, MILL_MAX)
+			if -vn > 50.0 and _ready("mill", 0.1):
+				_event("clack", 0, -vn)
 
 
 ## The gliding target (spec.duck): slowest at both ends of its way, never still for long.
@@ -1537,6 +1592,16 @@ func _on(kind: String, id: int, value: float) -> void:
 				_count("holes")
 				say("ALL HOLES", _fmt(SCORES.holes), 2.0)
 				_event("holes", 0)
+		"sail":
+			add_score(SCORES.sail)
+			_count("sail")
+			mill_n += 1
+			if mill_n >= GALE:
+				mill_n = 0
+				add_score(SCORES.gale)
+				_count("gale")
+				say("GRAND VENT", _fmt(SCORES.gale), 2.0)
+				_event("gale", 0)
 		"duck":
 			add_score(SCORES.duck)
 			_count("duck")

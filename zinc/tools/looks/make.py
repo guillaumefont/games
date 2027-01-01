@@ -948,6 +948,30 @@ def canard(spec):
     return a, tops("#2f5a52", ink, "#2f5a52", "#3d7067"), ((.95, .97, .9), (1.42, 1.44, 1.38), (.38, .44, .33), (.62, .7, .54))
 
 
+def moulin(spec):
+    """blue on white like an old Dutch tile: the mill under the real sails, and tulips beside it"""
+    a, ink, blue, light, white, orange = Art(), "#1f3a74", "#2f58a6", "#a9c0e4", "#f7fafc", "#e8562e"
+    a.shape(rect(0, 0, W, H), "#dfe6ec")
+    cx, cy = spec["mill"]["c"][0], H - spec["mill"]["c"][1]
+    g = f"translate({cx} {cy})"
+    a.shape("M-4.6,1.5L4.6,1.5L7.0,24.5L-7.0,24.5Z", light, tf=g)                                              # its tower
+    a.shape("M1.6,1.5L4.6,1.5L7.0,24.5L2.6,24.5Z", "#8daad8", tf=g)
+    a.shape("M-4.9,1.9C-4.9,-4.6 4.9,-4.6 4.9,1.9Z", "#7f9dd2", tf=g)                                               # its cap
+    a.shape(rect(-6.9, 11.0, 13.8, .7), "#7397d0", tf=g)                                                 # the gallery
+    for x in (-6.2, -3.7, -1.2, 1.2, 3.7, 6.2): a.shape(rect(x - .15, 9.1, .3, 2.0), "#7397d0", tf=g)
+    a.shape(rect(-6.9, 8.9, 13.8, .35), "#7397d0", tf=g)
+    a.shape("M-1.6,24.5L-1.6,19.8C-1.6,17.8 1.6,17.8 1.6,19.8L1.6,24.5Z", "#5f83c4", tf=g)                          # door and windows
+    for x, y in ((-2.6, 14.8), (2.9, 14.8)): a.shape(rect(x - .7, y - .9, 1.4, 1.8), white, tf=g)
+    base = cy + 24.5
+    for x, s, c in ((31.2, 1.0, orange), (35.0, 1.25, "#7f9dd2"), (38.8, .95, orange)):                              # tulips
+        t = f"translate({x} {base}) scale({s})"
+        a.shape("M0,0L0,-8", "none", "#7f9dd2", .55, tf=t)
+        a.shape("M0,0C-3.2,-1.0 -3.4,-4.2 -2.9,-6.0C-1.2,-4.6 -.2,-2.6 0,0Z", light, tf=t); a.shape("M0,0C2.8,-1.0 3.0,-3.4 2.6,-5.0C1.0,-3.8 .2,-2.2 0,0Z", light, tf=t)
+        a.shape("M0,-7.6C-2.9,-7.6 -2.9,-10.6 -2.3,-13.0L-1.0,-11.2L0,-13.4L1.0,-11.2L2.3,-13.0C2.9,-10.6 2.9,-7.6 0,-7.6Z", c, tf=t)
+    marks(a, spec, orange, orange, white, ink, "#2f58a6")
+    return a, tops("#2f58a6", ink, "#2f58a6", "#4470c0"), ((.94, .97, 1.0), (1.36, 1.38, 1.42), (.42, .45, .5), (.68, .72, .8))
+
+
 # ---------------------------------------------------------------- files
 
 def studio(path, top, box, horizon, floor, w=256, h=128):
@@ -985,7 +1009,7 @@ const {chromium} = require('playwright'), fs = require('fs');
 })();
 """
 
-BOARDS = {f.__name__: f for f in (ensemble, carrefour, eventail, kiosque, relais, velodrome, swing, slalom, toucan, ballon, phare, voltige, aimant, vague, cobra, corsaire, chevalier, manoir, stade, escargot, volcan, papillon, tournesol, paquebot, renard, rapide, hippodrome, piano, bowling, costaud, gruyere, canard)}
+BOARDS = {f.__name__: f for f in (ensemble, carrefour, eventail, kiosque, relais, velodrome, swing, slalom, toucan, ballon, phare, voltige, aimant, vague, cobra, corsaire, chevalier, manoir, stade, escargot, volcan, papillon, tournesol, paquebot, renard, rapide, hippodrome, piano, bowling, costaud, gruyere, canard, moulin)}
 
 
 def main(ids):

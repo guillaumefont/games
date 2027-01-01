@@ -31,6 +31,7 @@ var bumper_mats: Array[StandardMaterial3D] = []
 var bumper_skirts: Array[Node3D] = []
 var pin_nodes: Array[Node3D] = []
 var hole_mats: Array[StandardMaterial3D] = []    # the lamp round each hole of the floor (spec.holes)
+var mill: Node3D                   # the turning sails (spec.mill)
 var duck: Node3D                   # the gliding rubber duck (spec.duck)
 var cap_ball: MeshInstance3D       # the captive ball (spec.captive), the marks up its lane and the bell
 var cap_marks: Array = []          # [material, colour off, colour lit] of each
@@ -220,6 +221,7 @@ func setup(s: Sim) -> void:
 	_merge_fixed()
 	_captive_lane()
 	_duck()
+	_mill()
 
 
 # ---------------------------------------------------------------- building helpers
@@ -478,6 +480,8 @@ func moving_parts() -> Array:
 	out.append_array(pin_nodes)
 	if duck != null:
 		out.append(duck)
+	if mill != null:
+		out.append(mill)
 	if cap_ball != null:
 		out.append_array([cap_ball, bell])
 	out.append_array(drop_nodes)
@@ -1199,6 +1203,40 @@ func _holes() -> void:
 		hole_mats.append(m)
 		cyl(Sim.HOLE_R + 0.5, Sim.HOLE_R + 0.5, 0.08, v3(Board.v2(h.p), 0.0), m, 32)
 		cyl(Sim.HOLE_R, Sim.HOLE_R, 0.1, v3(Board.v2(h.p), 0.02), mat(Color("2a2522")), 32)
+
+
+## The mill (spec.mill): four arms round a post, each with a latticed sail lying flat above the balls' heads.
+func _mill() -> void:
+	if not sim.mill:
+		return
+	mill = Node3D.new()
+	mill.position = v3(sim.mill_c)
+	add_child(mill)
+	var wood := own_mat(GREEN)
+	wood.roughness = 0.5
+	var cloth := own_mat(PIN_WHITE)
+	cloth.roughness = 0.6
+	cyl(0.75, 0.85, 3.3, Vector3.ZERO, wood, 28, mill)
+	cyl(0.35, 0.75, 0.45, Vector3(0, 3.3, 0), mat(RED, 0.35), 28, mill)
+	var R := sim.mill_r
+	for k in 4:
+		var arm := Node3D.new()
+		arm.rotation.y = k * PI * 0.5
+		mill.add_child(arm)
+		# the arm a ball hits, at its height
+		var w := Sim.SAIL_R
+		var bar := PackedVector2Array([Vector2(0, -w), Vector2(R, -w)])
+		for i in 7:
+			bar.append(Vector2(R, 0) + Vector2.from_angle(-PI * 0.5 + PI * (i + 1) / 8.0) * w)
+		bar.append_array([Vector2(R, w), Vector2(0, w)])
+		prism(bar, 0.5, 2.7, wood, arm)
+		# the sail above it, cloth under a lattice
+		prism(PackedVector2Array([Vector2(1.1, 0.1), Vector2(R + 0.2, 0.1), Vector2(R + 0.2, 1.7), Vector2(1.1, 1.5)]), 2.95, 3.05, cloth, arm)
+		prism(PackedVector2Array([Vector2(0.4, -0.2), Vector2(R + 0.3, -0.2), Vector2(R + 0.3, 0.2), Vector2(0.4, 0.2)]), 2.9, 3.2, wood, arm)
+		for i in 4:
+			var x := 1.1 + (R - 0.9) * i / 3.0
+			prism(PackedVector2Array([Vector2(x - 0.07, 0.1), Vector2(x + 0.07, 0.1), Vector2(x + 0.07, 1.65), Vector2(x - 0.07, 1.65)]), 3.04, 3.12, wood, arm)
+		prism(PackedVector2Array([Vector2(1.1, 0.86), Vector2(R + 0.2, 0.9), Vector2(R + 0.2, 1.02), Vector2(1.1, 0.98)]), 3.04, 3.12, wood, arm)
 
 
 ## The gliding target (spec.duck): a yellow rubber duck that looks where it swims and rocks when hit.
@@ -2379,6 +2417,8 @@ func _process(delta: float) -> void:
 	for i in hole_mats.size():
 		hole_mats[i].albedo_color = RED if sim.holes[i] else PIN_WHITE
 		hole_mats[i].emission_energy_multiplier = 0.25 if sim.holes[i] else 0.0
+	if mill != null:
+		mill.rotation.y = sim.mill_a
 	if duck != null:
 		duck.position = v3(sim.duck_p)
 		# turns round at each end, towards the player's side

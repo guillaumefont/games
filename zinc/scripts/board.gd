@@ -66,6 +66,7 @@ extends RefCounted
 ##   small_loop: [[a, b], [a, b]]  a horseshoe lane's two ends: up through one and down through the other is a "loop"
 ##   holes:    [{p, kick}...]    shallow holes in the floor: a slow ball drops in and is kicked out, all of them lit pay
 ##   duck:     {a, b, period}     a target that glides to and fro between a and b
+##   mill:     {c, r, wind}      four sails turning freely round c: a ball spins them, the wind never lets them stop
 ##   captive:  {a: [x, y], b: [x, y], pull}  a ball kept in a lane: it rests at a, a hit drives it up towards the bell at b
 ##   disc:     {c: [x, y], r, spin}  a record turning flush in the floor: it turns the path of a ball rolling
 ##             over it (spin: rad/s, positive anticlockwise); every standup hit reverses it
