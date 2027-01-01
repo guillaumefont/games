@@ -34,7 +34,10 @@ var font_semi: Font
 var save := {}
 var sound_on := true
 
+var wardrobe: WardrobePanel
 var _badge := PanelContainer.new()
+var _dress: Button
+var _dress_stars: Label
 var _photo := SubViewport.new()
 var _name := LineEdit.new()
 var _cat: Button
@@ -215,6 +218,19 @@ func _build() -> void:
 		sw.custom_minimum_size = Vector2(44, 44)
 		sw.pressed.connect(func() -> void: choice_changed.emit("color", c))
 		_swatches.add_child(sw)
+	# her stars, and the way to what they open
+	_dress = _button(info, func() -> void: wardrobe.open())
+	_dress.custom_minimum_size.y = 54
+	_style_button(_dress, StyleBoxEmpty.new(), Color.WHITE, 28, font_bold)
+	var dr := HBoxContainer.new()
+	dr.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	dr.alignment = BoxContainer.ALIGNMENT_CENTER
+	dr.add_theme_constant_override("separation", 8)
+	dr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_dress.add_child(dr)
+	_label(dr, "Ma tenue", 28, Color.WHITE)
+	dr.add_child(Wardrobe.StarRow.new(1, 1, 30.0))
+	_dress_stars = _label(dr, "0", 28, Color.WHITE)
 
 	# the four events
 	var ev := MarginContainer.new()
@@ -275,6 +291,9 @@ func _build() -> void:
 	_style_button(_update, _sb(YELLOW, 30, 14, Color(0, 0, 0, 0), 0, Color(0, 0, 0, 0.3), 6), INK, 28, font_bold)
 
 	_build_help()
+	wardrobe = WardrobePanel.new(self)
+	wardrobe.choice_changed.connect(func(what: String, value: Variant) -> void: choice_changed.emit(what, value))
+	page.add_child(wardrobe)
 
 
 func _event_row(id: String) -> Button:
@@ -371,6 +390,7 @@ func _layout() -> void:
 	var strap := page.get_node("Lanyard") as Control
 	strap.position = Vector2(DW / 2.0 - 34, 0)
 	strap.size = Vector2(68, top + 34)
+	wardrobe.layout(h)
 	_help.size = Vector2(DW - 80, 0)
 	_help.reset_size()
 	_help.size.x = DW - 80
@@ -396,6 +416,13 @@ func refresh(s: Dictionary, new_build := 0, version := "dev", note := "") -> voi
 		_name.text = str(save.get("name", ""))
 	var d := int(save.diff)
 	_cat.text = "★".repeat(d + 1) + "  " + CATS[d]
+	var n := Wardrobe.stars(save)
+	_dress_stars.text = str(n)
+	# yellow-ringed while something won has not been looked at yet
+	var fresh_item := not Wardrobe.opened(int(save.get("seen_stars", 0)), n).is_empty()
+	for st: String in ["normal", "hover", "pressed"]:
+		_dress.add_theme_stylebox_override(st, _sb(PINK, 27, 0, YELLOW if fresh_item else PINK, 5, PINK_DARK, 4))
+	wardrobe.refresh(save)
 	for sw: Swatch in _swatches.get_children():
 		sw.on = Color(save.color).is_equal_approx(sw.color)
 		sw.queue_redraw()
