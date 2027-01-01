@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bxvul64235860"
-path="res://.godot/imported/hippodrome_9d978709.png-bb96c38f6d7d3eb3a68e5a9502d61432.ctex"
+uid="uid://dpefr2ddkfk00"
+path="res://.godot/imported/hippodrome_58aa9fe6.png-0a4de89e888e079c1cd7ab9a39e73057.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://boards/light/hippodrome_9d978709.png"
-dest_files=["res://.godot/imported/hippodrome_9d978709.png-bb96c38f6d7d3eb3a68e5a9502d61432.ctex"]
+source_file="res://boards/light/hippodrome_58aa9fe6.png"
+dest_files=["res://.godot/imported/hippodrome_58aa9fe6.png-0a4de89e888e079c1cd7ab9a39e73057.ctex"]
 
 [params]
 

@@ -49,6 +49,7 @@ FLOOR_PART_H = 3.2            # walls, posts and targets stand this tall; bumper
 CROSS_ANGLE_MIN = 25.0        # crossing ramps cross, they don't run on top of each other
 STACK_MAX = 12.0              # longest run a track may ride over another without saying `over`
 MOUTH_CENTRE_CLEAR = 7.0      # no ramp mouth right in front of the flippers (|x - 24| >= 7)
+PIN_R = 0.9                    # a bowling pin (Table.PIN_R)
 POP_GAP_MIN = LANE_MIN        # between two pop bumpers' skirts
 PART_GAP = BALL + 0.15        # between any two floor solids: 0 (joined) or more than a ball
 
@@ -438,6 +439,8 @@ def compile_board(desc, lenient=False):
     for name, f in desc.get("flaps", {}).items():
         part(f"flaps.{name}", _flap, name, f)
     part("pops", _pops, desc.get("pops", []))
+    if "pins" in desc:
+        part("pins", _pins, desc["pins"])
     if "lanes" in desc:
         part("lanes", _top_lanes, desc["lanes"])
     for name, rl in desc.get("rails", {}).items():
@@ -1125,6 +1128,14 @@ def _sparse(path, z, step):
 
 
 # ------------------------------------------------------------------ pops, top lanes, rails, targets, scoop
+def _pins(b, pins):
+    """LE BOWLING (2027-01-01): bowling pins standing on the floor, `pins: [[x, y], ...]`. A ball has to get
+    between any two of them (the gap rules check it); a hit lights a pin, all of them lit are a strike."""
+    b.spec["pins"] = [list(cell(p)) for p in pins]
+    for i, p in enumerate(pins):
+        b.solid("pin", f"pin {i + 1}", [cell(p)], PIN_R)
+
+
 def _pops(b, pops):
     # a pop is [x, y] or [x, y, r]: its own radius for a big one (Guillaume, 2026-12-15)
     ps = [cell(p[:2]) for p in pops]

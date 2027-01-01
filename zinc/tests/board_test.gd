@@ -116,6 +116,9 @@ func _init() -> void:
 			_disc_rules(spec)
 		if spec.has("small_loop"):
 			_lap_rules(spec)
+		if spec.has("pins"):
+			check(events.get("pin", 0) > 0, "pins hit (%d)" % events.get("pin", 0))
+			_pin_rules(spec)
 		for ri in spec.ramps.size():
 			if spec.ramps[ri].has("branch"):
 				_branch_rules(spec, ri)
@@ -430,6 +433,30 @@ func _disc_rules(spec: Dictionary) -> void:
 		bend.append(rad_to_deg(Vector2.UP.angle_to(Vector2(b.v.x, -b.v.y))))
 	check(absf(bend[0]) > 8.0 and absf(bend[1]) > 8.0 and bend[0] * bend[1] < 0.0,
 		"the record bends a shot, the other way after a target hit (%.0f, %.0f deg)" % bend)
+
+
+## Bowling pins (LE BOWLING): a hit lights a pin once, the last one makes a strike and clears them all.
+func _pin_rules(spec: Dictionary) -> void:
+	var sim := Sim.new(1, spec)
+	sim.start_game()
+	var b: Sim.Ball = sim.balls[0]
+	var lit := []
+	var strikes := 0
+	var before := 0
+	for i in spec.pins.size():
+		b.state = "play"
+		b.layer = 0
+		b.p = Board.v2(spec.pins[i]) - Vector2(0, Table.PIN_R + Table.BALL_R + 0.1)
+		b.v = Vector2(0, 120.0)
+		before = sim.score
+		for k in 4:
+			sim.step()
+			strikes += sim.events.filter(func(e): return e[0] == "strike").size()
+		b.p = Vector2(24, 40)
+		b.v = Vector2.ZERO
+		lit.append(sim.pins.count(true))
+	check(lit == range(1, spec.pins.size()) + [0], "every pin lights when it is hit, the last one clears them %s" % [lit])
+	check(strikes == 1 and sim.score - before >= Sim.SCORES.strike, "all the pins are one strike (%d, %d points)" % [strikes, sim.score - before])
 
 
 ## The small loop (VÉLODROME): up one end and out of the other is a lap, either way round; a ball

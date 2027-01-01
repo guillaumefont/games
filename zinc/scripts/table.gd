@@ -68,6 +68,8 @@ const WIRE_PATH := [
 ]
 const WIRE_HALF := 1.75
 
+## A bowling pin's radius (spec.pins).
+const PIN_R := 0.9
 ## Pop bumpers ("les tasses": three espresso cups seen from above).
 const BUMPERS := [Vector2(16.0, 101.0), Vector2(28.0, 101.0), Vector2(22.0, 92.5)]
 const BUMPER_R := 2.6
@@ -190,7 +192,7 @@ class Circle:
 	var c: Vector2
 	var r: float
 	var e: float
-	var kind: String       # post, bumper
+	var kind: String       # post, bumper, pin
 	var id: int
 
 	func _init(c_: Vector2, r_: float, e_: float, kind_: String, id_: int = -1) -> void:

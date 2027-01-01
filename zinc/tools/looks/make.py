@@ -856,6 +856,24 @@ def piano(spec):
     return a, top, ((.88, .87, .95), (1.42, 1.4, 1.42), (.3, .28, .4), (.58, .55, .7))
 
 
+def bowling(spec):
+    """a bowling ball on its way, a pin lying down; the ten pins stand on maple"""
+    a, ink, cream, red, maple = Art(), "#1d3349", "#fbf4e4", "#dc3f33", "#f0d3a0"
+    a.shape(rect(0, 0, W, H), "#6cc0ba")
+    px, py = [p[0] for p in spec["pins"]], [p[1] for p in spec["pins"]]                  # the deck follows the triangle
+    a.shape(poly([(min(px) - .4, H - max(py) - .6), (max(px) + .4, H - max(py) - .6), (px[0], H - min(py) + .8)]), maple, maple, 3.4)
+    for x, y, r, c in ((11.6, 55.6, 1.5, "#8dd0ca"), (9.4, 58.6, 1.1, "#8dd0ca"), (11.0, 61.9, 1.5, "#8dd0ca")):              # the wind behind it
+        a.shape(rect(x - 2.4 * r, y - .45, 4.8 * r * .8, .9), c, c, .5)
+    a.shape(disc(21.4, 58.8, 7.6), ink)
+    a.shape("M16.0,56.2A6.1,6.1 0 0 1 20.2,52.9", "none", "#47688a", 1.0)
+    for x, y, r in ((21.6, 55.4, 1.05), (24.9, 56.2, 1.05), (22.6, 58.9, 1.25)): a.shape(disc(x, y, r), "#6cc0ba")
+    tf = "translate(35.0 60.0) rotate(58)"                                               # a pin knocked over
+    a.shape("M-1.5,6.6C-3.0,3.4 -2.9,.8 -1.5,-1.8C-.9,-3.0 -1.1,-3.6 -1.3,-4.6C-1.6,-7.4 1.6,-7.4 1.3,-4.6C1.1,-3.6 .9,-3.0 1.5,-1.8C2.9,.8 3.0,3.4 1.5,6.6Z", cream, cream, .5, tf=tf)
+    for y, w in ((-3.1, 1.05), (-1.9, 1.5)): a.shape(rect(-w, y, 2 * w, .62), red, tf=tf)
+    marks(a, spec, red, red, cream, ink, "#24405a")
+    return a, tops("#24405a", ink, "#24405a", "#2f5070"), ((.86, .95, .95), (1.45, 1.45, 1.42), (.26, .38, .4), (.5, .66, .66))
+
+
 # ---------------------------------------------------------------- files
 
 def studio(path, top, box, horizon, floor, w=256, h=128):
@@ -893,7 +911,7 @@ const {chromium} = require('playwright'), fs = require('fs');
 })();
 """
 
-BOARDS = {f.__name__: f for f in (ensemble, carrefour, eventail, kiosque, relais, velodrome, swing, slalom, toucan, ballon, phare, voltige, aimant, vague, cobra, corsaire, chevalier, manoir, stade, escargot, volcan, papillon, tournesol, paquebot, renard, rapide, hippodrome, piano)}
+BOARDS = {f.__name__: f for f in (ensemble, carrefour, eventail, kiosque, relais, velodrome, swing, slalom, toucan, ballon, phare, voltige, aimant, vague, cobra, corsaire, chevalier, manoir, stade, escargot, volcan, papillon, tournesol, paquebot, renard, rapide, hippodrome, piano, bowling)}
 
 
 def main(ids):

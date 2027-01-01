@@ -62,6 +62,7 @@ extends RefCounted
 ##             side lane
 ##   paint:    [{pts, w, color}]  painted bands on the playfield (floor lanes), drawing only
 ##   shooter_top: y where the shooter lane's separator stops (a launch ramp takes the ball up; no lane gate)
+##   pins:     [[x, y]...]       bowling pins standing on the floor: a hit lights one, all of them lit are a strike
 ##   small_loop: [[a, b], [a, b]]  a horseshoe lane's two ends: up through one and down through the other is a "loop"
 ##   disc:     {c: [x, y], r, spin}  a record turning flush in the floor: it turns the path of a ball rolling
 ##             over it (spin: rad/s, positive anticlockwise); every standup hit reverses it
@@ -202,6 +203,8 @@ static func build(t: Table, spec: Dictionary) -> void:
 	for i in bumpers.size():
 		var br: float = bumpers[i][2] if bumpers[i].size() > 2 else Table.BUMPER_R   # [x, y, r]: a big pop
 		t.circles.append(Table.Circle.new(v2(bumpers[i]), br, 0.6, "bumper", i))
+	for i in spec.get("pins", []).size():
+		t.circles.append(Table.Circle.new(v2(spec.pins[i]), Table.PIN_R, 0.5, "pin", i))
 	for d in spec.get("digital", []):
 		if d.kind == "kiosk" and int(d.ramp) < t.ramps.size():
 			var c := v2(d.c)

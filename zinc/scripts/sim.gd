@@ -66,7 +66,7 @@ const SCORES := {
 	"bumper": 1000, "sling": 110, "lane": 500, "lane_lit": 5000, "spin": 100, "standup": 1500,
 	"drop": 2500, "bank": 25000, "ramp": 10000, "orbit": 5000, "inlane": 500, "outlane": 5000,
 	"scoop": 5000, "skill": 50000, "jackpot": 100000, "burst": 100000, "blast": 50000, "cellar": 150000, "stage": 75000, "loop": 15000, "disc": 1000, "cuplane": 5000, "tournee": 500000,
-	"deck": 20000, "bottle": 3000, "champagne": 50000, "deckloop": 25000, "door": 250000,
+	"deck": 20000, "bottle": 3000, "pin": 1000, "strike": 50000, "champagne": 50000, "deckloop": 25000, "door": 250000,
 }
 ## La caisse bursts every few visits in a ball and opens the secret door for a while.
 const CAISSE_BURST_EVERY := 3
@@ -197,6 +197,8 @@ var disc_w := 0.0
 var disc_to := 0.0
 var wheel_a := 0.0             # board 3's switch wheel, its angle (it never stops)
 var bumper_flash := [0.0, 0.0, 0.0]
+var pins: Array = []           # bowling pins hit so far (spec.pins), kept from ball to ball
+var pin_flash: Array = []
 var sling_flash := [0.0, 0.0]
 var kick_flash := 0.0           # the kickback plunger's stroke, for drawing
 var kick_flash_r := 0.0
@@ -231,6 +233,10 @@ func _init(seed_value: int = 1, board: Dictionary = {}) -> void:
 			pops = maxi(pops, c.id + 1)
 	bumper_flash.resize(maxi(3, pops))
 	bumper_flash.fill(0.0)
+	pins.resize(table.spec.get("pins", []).size())
+	pins.fill(false)
+	pin_flash.resize(pins.size())
+	pin_flash.fill(0.0)
 	kickback_r = has_kick_r
 	flippers = []
 	for right in [false, true]:
@@ -500,6 +506,8 @@ func step(input: Dictionary = {}) -> void:
 	wheel_a = fposmod(wheel_a + WHEEL_W * dt, TAU)
 	for i in bumper_flash.size():
 		bumper_flash[i] = maxf(0.0, bumper_flash[i] - dt)
+	for i in pin_flash.size():
+		pin_flash[i] = maxf(0.0, pin_flash[i] - dt)
 	for i in 2:
 		sling_flash[i] = maxf(0.0, sling_flash[i] - dt)
 	kick_flash = maxf(0.0, kick_flash - dt)
@@ -802,6 +810,10 @@ func _hit_circle(b: Ball, c: Table.Circle) -> void:
 	if vn >= 0.0:
 		return
 	b.v -= (1.0 + c.e) * vn * n
+	if c.kind == "pin" and -vn > 15.0 and _ready("pin%d" % c.id, 0.2):
+		pin_flash[c.id] = 0.3
+		_event("pin", c.id)
+		return
 	if -vn > 60.0:
 		_event("rubber" if c.kind == "post" else "clack", 0, -vn)
 
@@ -1361,6 +1373,16 @@ func _on(kind: String, id: int, value: float) -> void:
 			add_score(SCORES.bumper)
 			_count("bumper")
 			_order_progress("bumper", 1)
+		"pin":
+			add_score(SCORES.pin)
+			_count("pin")
+			pins[id] = true
+			if pins.all(func(x): return x):
+				pins.fill(false)
+				add_score(SCORES.strike)
+				_count("strike")
+				say("STRIKE", _fmt(SCORES.strike), 2.0)
+				_event("strike", 0)
 		"sling":
 			add_score(SCORES.sling)
 			_count("sling")
