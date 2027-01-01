@@ -1133,6 +1133,29 @@ def baleine(spec):
     return a, tops("#27476e", ink, "#27476e", "#34588a"), ((.96, .99, 1.04), (1.4, 1.43, 1.46), (.36, .41, .46), (.6, .66, .72))
 
 
+def mouton(spec):
+    """a summer night: soft hills, a few stars, and a moon asleep in its nightcap under the meadow where the real sheep walk"""
+    a, ink, cream, pink, moon, hill_ = Art(), "#322f66", "#fbf4e4", "#ef7d8e", "#ffd97a", "#67649f"
+    a.shape(rect(0, 0, W, H), "#5d5aa6")
+    a.shape(blob(17.6, 23.8, 14.5, 14.0, 4, .05), "#6a67b2")                                                        # the meadow
+    for x, y in ((8, 20), (17.5, 23.5), (22.5, 29), (11.5, 30.5), (17, 11), (26.5, 21)):                                 # tufts of grass
+        a.shape(f"M{x - 1.1},{y}C{x - .9},{y - .9} {x - 1},{y - 1.3} {x - 1.4},{y - 1.8}M{x},{y}C{x},{y - 1.1} {x},{y - 1.7} {x + .1},{y - 2.3}M{x + 1.1},{y}C{x + .9},{y - .9} {x + 1.1},{y - 1.3} {x + 1.6},{y - 1.7}", "none", "#8683c8", .34)
+    for x, y, s in ((36, 62.5, 1.0), (11, 60.5, .8), (40.5, 54.5, .7), (14.5, 72, .9), (34.5, 73, .8), (21.5, 47, .65), (9, 69, .55)):   # stars
+        a.shape("M0,-1.5Q.2,-.2 1.5,0Q.2,.2 0,1.5Q-.2,.2 -1.5,0Q-.2,-.2 0,-1.5Z", "#b9b6ea", tf=f"translate({x} {y}) scale({s})")
+    g = "translate(25 60) rotate(-12)"                                                                              # the moon
+    a.shape("M1.2,-8.6A8.6,8.6 0 1 0 7.2,5.0A7.0,7.0 0 0 1 1.2,-8.6Z", moon, tf=g)
+    a.shape("M-4.9,-.6q1.1,1.1 2.2,0", "none", ink, .42, tf=g)                                                       # its closed eye, cheek and smile
+    a.shape(disc(-4.1, 2.0, .85), "#f6b26b", tf=g)
+    a.shape("M-2.9,3.4q1.2,.9 2.1,-.2", "none", ink, .4, tf=g)
+    a.shape("M-7.9,-3.6C-7.2,-8.6 -2.4,-11.6 2.0,-9.0C5.6,-9.6 8.4,-7.6 9.0,-4.6C6.6,-6.4 4.4,-6.6 2.4,-6.0C-1.2,-7.2 -5.2,-6.0 -7.9,-3.6Z", pink, tf=g)
+    a.shape("M-8.6,-2.9C-6.0,-6.2 -1.6,-7.6 2.7,-6.3", "none", cream, 1.5, tf=g)
+    a.shape(disc(9.1, -3.9, 1.35), cream, tf=g)
+    for x, y, s in ((35.0, 52.4, .7), (36.6, 49.4, .95), (38.6, 45.9, 1.25)):                                          # zzz
+        a.shape("M-1,-1L1,-1L-1,1L1,1", "none", cream, .42, tf=f"translate({x} {y}) rotate(-8) scale({s})")
+    marks(a, spec, moon, moon, cream, cream, "#3d3a7c")
+    return a, tops("#3f6b5a", ink, "#3d3a7c", "#4c7c69"), ((.86, .88, 1), (1.5, 1.49, 1.48), (.25, .25, .48), (.46, .46, .7))
+
+
 # ---------------------------------------------------------------- files
 
 def studio(path, top, box, horizon, floor, w=256, h=128):
@@ -1170,7 +1193,7 @@ const {chromium} = require('playwright'), fs = require('fs');
 })();
 """
 
-BOARDS = {f.__name__: f for f in (ensemble, carrefour, eventail, kiosque, relais, velodrome, swing, slalom, toucan, ballon, phare, voltige, aimant, vague, cobra, corsaire, chevalier, manoir, stade, escargot, volcan, papillon, tournesol, paquebot, renard, rapide, hippodrome, piano, bowling, costaud, gruyere, canard, moulin, taupe, jean, sushi, araignee, singe, castor, baleine)}
+BOARDS = {f.__name__: f for f in (ensemble, carrefour, eventail, kiosque, relais, velodrome, swing, slalom, toucan, ballon, phare, voltige, aimant, vague, cobra, corsaire, chevalier, manoir, stade, escargot, volcan, papillon, tournesol, paquebot, renard, rapide, hippodrome, piano, bowling, costaud, gruyere, canard, moulin, taupe, jean, sushi, araignee, singe, castor, baleine, mouton)}
 
 
 def main(ids):

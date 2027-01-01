@@ -37,6 +37,7 @@ var zip_at := 0.0
 var zipper: Node3D                 # the slider of the zip on the floor (spec.zip)
 var spider: Node3D                 # it hangs over its web, higher than a ball (spec.web)
 var spider_p := Vector2.ZERO
+var sheep_nodes := []               # the walking bumpers (spec.sheep)
 var whale: Node3D                 # over its block, higher than a ball (spec.whale)
 var whale_spout: Node3D
 var beaver: Node3D                 # on its lodge (spec.dam)
@@ -248,6 +249,7 @@ func setup(s: Sim) -> void:
 	_monkey()
 	_beaver()
 	_whale()
+	_sheep()
 	_mill()
 
 
@@ -514,6 +516,7 @@ func moving_parts() -> Array:
 	out.append_array(plate_nodes)
 	if spider != null:
 		out.append(spider)
+	out.append_array(sheep_nodes)
 	if whale != null:
 		out.append_array([whale, whale_spout])
 	if beaver != null:
@@ -1343,6 +1346,55 @@ func _moles() -> void:
 			ball.call(Vector3(0.62 * x, 3.1, 0.95), Vector3(0.2, 0.24, 0.2), black)
 			ball.call(Vector3(1.25 * x, 0.75, 1.35), Vector3(0.55, 0.3, 0.5), pink)   # a paw
 			prism(PackedVector2Array([Vector2(0.2 * x - 0.16, -1.9), Vector2(0.2 * x + 0.16, -1.9), Vector2(0.2 * x + 0.16, -1.7), Vector2(0.2 * x - 0.16, -1.7)]), 1.25, 1.75, tooth, n)
+
+
+## The sheep (spec.sheep): a ball of wool on four short legs, a dark face with sleepy eyes; the last one is black.
+func _sheep() -> void:
+	var dark := own_mat(Color("3a3340"))
+	var pink := own_mat(Color("f2a7a7"))
+	var white := own_mat(Color("fffdf8"))
+	# a sheep is over thirty balls, drawn as one mesh with a surface for each colour, so four of them stay light to draw
+	var sp := SphereMesh.new()
+	sp.radius = 1.0
+	sp.height = 2.0
+	sp.radial_segments = 16
+	sp.rings = 8
+	var parts := {}
+	var ball := func(pos: Vector3, size: Vector3, m: Material, turn := 0.0) -> void:
+		if not parts.has(m):
+			parts[m] = SurfaceTool.new()
+		parts[m].append_from(sp, 0, Transform3D(Basis(Vector3(0, 0, 1), turn) * Basis.from_scale(size), pos))
+	for i in sim.sheep.size():
+		var black: bool = i == sim.sheep.size() - 1
+		var wool := own_mat(Color("4b4358") if black else Color("fbf6ec"))
+		wool.roughness = 0.95
+		var face := own_mat(Color("e9ddd0")) if black else dark
+		parts.clear()
+		ball.call(Vector3(0, 2.0, -0.1), Vector3(1.6, 1.35, 1.65), wool)
+		for k in 9:                                                       # locks of wool all round and on top
+			var t := TAU * k / 9.0
+			ball.call(Vector3(cos(t) * 1.3, 1.75, sin(t) * 1.35 - 0.1), Vector3(0.68, 0.72, 0.68), wool)
+		for k in 6:
+			var t := TAU * k / 6.0 + 0.3
+			ball.call(Vector3(cos(t) * 0.8, 2.85, sin(t) * 0.85 - 0.25), Vector3(0.66, 0.56, 0.66), wool)
+		ball.call(Vector3(0, 3.15, -0.25), Vector3(0.7, 0.5, 0.7), wool)
+		ball.call(Vector3(0, 2.55, 1.35), Vector3(0.72, 0.85, 0.72), face)
+		ball.call(Vector3(0, 3.3, 1.05), Vector3(0.62, 0.42, 0.5), wool)
+		ball.call(Vector3(0, 2.3, 1.98), Vector3(0.3, 0.18, 0.16), pink)
+		for x in [-1.0, 1.0]:
+			ball.call(Vector3(0.98 * x, 2.85, 1.15), Vector3(0.48, 0.2, 0.26), face, -0.35 * x)
+			ball.call(Vector3(0.34 * x, 2.88, 1.88), Vector3(0.24, 0.24, 0.15), white)
+			ball.call(Vector3(0.31 * x, 2.84, 2.02), Vector3(0.12, 0.13, 0.08), dark)
+			for z in [-0.9, 0.85]:
+				ball.call(Vector3(0.7 * x, 0.5, z), Vector3(0.27, 0.62, 0.27), face)
+		var mesh := ArrayMesh.new()
+		for m in parts:
+			parts[m].commit(mesh)
+			mesh.surface_set_material(mesh.get_surface_count() - 1, m)
+		var one := MeshInstance3D.new()
+		one.mesh = mesh
+		add_child(one)
+		sheep_nodes.append(one)
 
 
 ## The whale (spec.whale), seen from above and heading for the player: its head over the mouth, which is a notch in
@@ -2867,6 +2919,16 @@ func _process(delta: float) -> void:
 		plate_nodes[i].visible = left > 0.0
 		plate_nodes[i].position = v3(sim.belt_point(sim.belt_s + i * sim.belt_len / sim.plates.size(), 1.2), 2.42 + (0.0 if on else 5.0 * (1.0 - left)))
 		plate_nodes[i].scale = Vector3.ONE * maxf(left, 0.01)
+	for i in sheep_nodes.size():
+		var s: Dictionary = sim.sheep[i]
+		var n: Node3D = sheep_nodes[i]
+		var goes: bool = s.t < 1.0
+		var hit: float = sim.bumper_flash[i] / 0.15
+		n.position = v3(s.p, absf(sin(s.t * PI * 4.0)) * 0.35 if goes else 0.0)
+		# it looks where it walks, and at the player when it stands
+		var way: Vector2 = sim.sheep_at[s.to] - sim.sheep_at[s.from] if goes else Vector2(0.25 * (i % 3 - 1), -1.0)
+		n.rotation.y = lerp_angle(n.rotation.y, Vector2(0, -1).angle_to(way), 0.18)
+		n.scale = Vector3(1.0 + 0.14 * hit, 1.0 - 0.2 * hit, 1.0 + 0.14 * hit)
 	if whale != null:
 		# it swallows with a gulp, swells, and squeezes the ball out with a fountain
 		var full := clampf(sim.whale_t / Sim.GULP, 0.0, 1.0) if sim.whale_ball != null else 0.0
