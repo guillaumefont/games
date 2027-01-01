@@ -66,7 +66,7 @@ const SCORES := {
 	"bumper": 1000, "sling": 110, "lane": 500, "lane_lit": 5000, "spin": 100, "standup": 1500,
 	"drop": 2500, "bank": 25000, "ramp": 10000, "orbit": 5000, "inlane": 500, "outlane": 5000,
 	"scoop": 5000, "skill": 50000, "jackpot": 100000, "burst": 100000, "blast": 50000, "cellar": 150000, "stage": 75000, "loop": 15000, "disc": 1000, "cuplane": 5000, "tournee": 500000,
-	"deck": 20000, "bottle": 3000, "pin": 1000, "strike": 50000, "sail": 500, "gale": 50000, "duck": 5000, "ducks": 50000, "plate": 3000, "meal": 50000, "web": 5000, "webs": 50000, "flock": 50000, "gulp": 5000, "jonas": 50000, "log": 3000, "flood": 25000, "ride": 20000, "lodge": 500, "monkey": 1000, "banana": 5000, "feast": 50000, "mole": 5000, "moles": 50000, "hole": 3000, "holes": 50000, "captive": 1000, "bell": 50000, "champagne": 50000, "deckloop": 25000, "door": 250000,
+	"deck": 20000, "bottle": 3000, "pin": 1000, "strike": 50000, "sail": 500, "gale": 50000, "duck": 5000, "ducks": 50000, "plate": 3000, "meal": 50000, "web": 5000, "webs": 50000, "flock": 50000, "pouch": 5000, "leaps": 50000, "gulp": 5000, "jonas": 50000, "log": 3000, "flood": 25000, "ride": 20000, "lodge": 500, "monkey": 1000, "banana": 5000, "feast": 50000, "mole": 5000, "moles": 50000, "hole": 3000, "holes": 50000, "captive": 1000, "bell": 50000, "champagne": 50000, "deckloop": 25000, "door": 250000,
 }
 ## La caisse bursts every few visits in a ball and opens the secret door for a while.
 const CAISSE_BURST_EVERY := 3
@@ -230,6 +230,14 @@ var web_n := 0                 # catches towards the next bonus
 var sheep := []                # bumpers that walk (spec.sheep): {p, from, to (spots), t (0 to 1 on its way), rest (seconds)}
 var sheep_at := PackedVector2Array()
 var sheep_n := 0
+var roo := false               # a kangaroo that carries a ball up to the top lanes (spec.roo)
+var roo_way := PackedVector3Array()   # where it stands and where it lands (x, y, height of the ground)
+var roo_ball: Ball = null      # in its pouch, then in the air
+var roo_t := 0.0               # leaps done since the start; counts back down on the way home
+var roo_go := 0                # 0 stands at home, 1 on its way up, 2 tosses the ball, 3 on its way home
+var roo_lane := Vector2.ZERO   # where the ball will come down
+var roo_toss := 0.0
+var roo_n := 0
 var whale := false             # a whale that swallows balls and blows them out (spec.whale)
 var whale_mouth := Vector2.ZERO
 var whale_hole := Vector2.ZERO
@@ -296,6 +304,11 @@ const WEBS := 6                # so many catches pay the bonus
 const SHEEP_R := 2.0
 const SHEEP_WALK := 0.9        # seconds from one spot to the next
 const FLOCK := 20              # so many hits pay the bonus
+const ROO_R := 2.2
+const ROO_CATCH := 45.0        # a ball this fast goes into the pouch, a slower one rolls off
+const HOP := 0.5               # seconds for a leap
+const TOSS := 0.45             # seconds the tossed ball is in the air
+const ROO_TRIPS := 3           # so many balls carried pay the bonus
 const GULP := 1.1              # seconds in the whale's belly
 const SPOUT := 0.9             # seconds the fountain shows after the ball is out
 const JONAS := 3               # so many swallowed balls pay the bonus
@@ -379,6 +392,12 @@ func _init(seed_value: int = 1, board: Dictionary = {}) -> void:
 			sheep.append({"p": sheep_at[k], "from": k, "to": k, "t": 1.0, "rest": 3.0 + 2.0 * i})
 		bumper_flash.resize(maxi(bumper_flash.size(), sheep.size()))
 		bumper_flash.fill(0.0)
+	roo = table.spec.has("roo")
+	if roo:
+		var at := Board.v2(table.spec.roo.at)
+		roo_way = [Vector3(at.x, at.y, 0.0)]
+		for q in table.spec.roo.hops:
+			roo_way.append(Vector3(q[0], q[1], q[2]))
 	whale = table.spec.has("whale")
 	if whale:
 		whale_mouth = Board.v2(table.spec.whale.mouth)
@@ -702,6 +721,8 @@ func step(input: Dictionary = {}) -> void:
 			_zip(dt / SUB)
 		if not sheep.is_empty():
 			_sheep(dt / SUB)
+		if roo:
+			_roo(dt / SUB)
 		if whale:
 			_whale(dt / SUB)
 		if dam:
@@ -1199,6 +1220,79 @@ func _sheep(real: float) -> void:
 					_event("flock", 0)
 			elif vn < 0.0:
 				b.v -= 1.5 * vn * n
+
+
+## The kangaroo (spec.roo): a round post that kicks a little, but a ball shot at it from below lands in its pouch. It
+## leaps up the table with it, over ramps and all, tosses it down one of the top lanes and comes home. Every ROO_TRIPS
+## balls pay a bonus. A ball in the pouch has the state "pouch": nothing else touches it.
+func _roo(real: float) -> void:
+	if roo_ball != null and (roo_ball not in balls or roo_ball.state != "pouch"):
+		roo_ball = null
+		if roo_go in [1, 2]:
+			roo_go = 3
+	var last := roo_way.size() - 1
+	if roo_go == 1:
+		var was := roo_t
+		roo_t = minf(last, roo_t + real / HOP)
+		if int(roo_t) > int(was):
+			_event("hop", int(roo_t))
+		roo_ball.p = roo_p()
+		if roo_t >= last:
+			roo_go = 2
+			roo_toss = 0.0
+			var l: Dictionary = table.spec.lanes
+			var k := rng.randi_range(0, l.guides.size() - 2)
+			roo_lane = Vector2((l.guides[k] + l.guides[k + 1]) * 0.5, l.y1 + 1.5)
+	elif roo_go == 2:
+		roo_toss += real / TOSS
+		roo_ball.p = roo_p().lerp(roo_lane, minf(1.0, roo_toss))
+		if roo_toss >= 1.0:
+			roo_ball.state = "play"
+			roo_ball.layer = 0
+			roo_ball.v = Vector2(0, -25.0)
+			roo_ball = null
+			roo_go = 3
+			_event("toss", 0)
+	elif roo_go == 3:
+		# the last leap home waits until there is room to land
+		var home := Vector2(roo_way[0].x, roo_way[0].y)
+		if roo_t > 1.0 or roo_t < 1.0 or balls.all(func(b): return b.state != "play" or b.layer != 0 or b.p.distance_to(home) > ROO_R + Table.BALL_R + 4.0):
+			var was := roo_t
+			roo_t = maxf(0.0 if roo_t <= 1.0 else 1.0, roo_t - real / HOP)
+			if roo_t <= 0.0 or (roo_t == 1.0 and was > 1.0):
+				_event("hop", 0)
+			if roo_t <= 0.0:
+				roo_go = 0
+	if roo_go != 0:
+		return
+	for b in balls:
+		if b.state != "play" or b.layer != 0:
+			continue
+		var home := Vector2(roo_way[0].x, roo_way[0].y)
+		var d := b.p - home
+		var reach := ROO_R + Table.BALL_R
+		if d.length_squared() >= reach * reach:
+			continue
+		var n := d.normalized() if d != Vector2.ZERO else Vector2.DOWN
+		if n.y < -0.35 and b.v.dot(n) < -ROO_CATCH:
+			roo_ball = b
+			b.state = "pouch"
+			b.v = Vector2.ZERO
+			roo_go = 1
+			_event("pouch", 0)
+			return
+		b.p = home + n * reach
+		if b.v.dot(n) < 0.0:
+			b.v -= 1.5 * b.v.dot(n) * n
+		if n.y > 0.9 and b.v.length() < 30.0:
+			b.v.x += 40.0 if n.x > 0.0 or (n.x == 0.0 and b.id % 2 == 0) else -40.0     # it shakes a ball off its back
+
+
+## Where the kangaroo is, seen from above.
+func roo_p() -> Vector2:
+	var i := mini(int(roo_t), roo_way.size() - 2)
+	var q := roo_way[i].lerp(roo_way[i + 1], roo_t - i)
+	return Vector2(q.x, q.y)
 
 
 ## The whale (spec.whale): it swallows a ball that gets into its mouth, one at a time, and blows it out of its
@@ -2148,6 +2242,16 @@ func _on(kind: String, id: int, value: float) -> void:
 			add_score(SCORES.flock)
 			_count("flock")
 			say("20 MOUTONS... DODO !", _fmt(SCORES.flock), 2.0)
+		"pouch":
+			add_score(SCORES.pouch)
+			_count("pouch")
+			roo_n += 1
+			if roo_n >= ROO_TRIPS:
+				roo_n = 0
+				add_score(SCORES.leaps)
+				_count("leaps")
+				say("EN TROIS BONDS !", _fmt(SCORES.leaps), 2.0)
+				_event("leaps", 0)
 		"gulp":
 			add_score(SCORES.gulp)
 			_count("gulp")

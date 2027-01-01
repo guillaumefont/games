@@ -138,6 +138,8 @@ func _init() -> void:
 		if spec.has("web"):
 			check(events.get("web", 0) > 0, "the web catches balls (%d), bonuses (%d)" % [events.get("web", 0), events.get("webs", 0)])
 			_web_rules(spec)
+		if spec.has("roo"):
+			_roo_rules(spec)
 		if spec.has("sheep"):
 			_sheep_rules(spec)
 		if spec.has("whale"):
@@ -796,6 +798,63 @@ func _scoop_lost(spec: Dictionary) -> int:
 				lost += int(b.state == "play" and b.p.x > 22.0 and b.p.x < 26.0 and absf(b.v.y) > 60.0)
 				break
 	return lost
+
+
+## The kangaroo (LE KANGOUROU): a ball shot up at it goes into the pouch and comes down one of the top lanes, a slow
+## one or one from above does not; every third pays the bonus; it goes home and does not land on a ball.
+func _roo_rules(spec: Dictionary) -> void:
+	var sim := Sim.new(1, spec)
+	sim.start_game()
+	var b: Sim.Ball = sim.balls[0]
+	var home := Vector2(spec.roo.at[0], spec.roo.at[1])
+	var reach := Sim.ROO_R + Table.BALL_R + 0.3
+	var lanes := {}
+	var rode := 0
+	var bonus := 0
+	for k in 12:
+		b.state = "play"
+		b.layer = 0
+		b.p = home + Vector2(0.4 * (k % 3 - 1), -reach)
+		b.v = Vector2(0, 150)
+		var there := false
+		for i in 400:
+			sim.step()
+			bonus += sim.events.filter(func(e): return e[0] == "leaps").size()
+			for e in sim.events:
+				if e[0] == "lane" and not there:
+					lanes[e[1]] = true
+					there = true
+			if b.state == "play" and b.p.y < 96.0 and sim.roo_go != 1:
+				break
+		rode += int(there)
+		for i in 200:
+			b.p = Vector2(24, 45)
+			b.v = Vector2.ZERO
+			sim.step()
+	check(rode >= 11, "the kangaroo brings the ball to a top lane (%d of 12)" % rode)
+	check(lanes.size() >= 3, "not always the same lane (%d of 4)" % lanes.size())
+	check(bonus == 4, "every third ride pays the bonus (%d)" % bonus)
+	var refused := 0
+	for way in [[Vector2(0, -reach), Vector2(0, 30)], [Vector2(0.3, reach), Vector2(0, -150)], [Vector2(reach, 0.5), Vector2(-150, 0)]]:
+		b.p = home + way[0]
+		b.v = way[1]
+		for i in 10:
+			sim.step()
+		refused += int(b.state == "play")
+	check(refused == 3, "a slow ball or one from above or beside stays out (%d of 3)" % refused)
+	# a ball lies where it wants to land
+	sim.roo_go = 3
+	sim.roo_t = 1.0
+	for i in 120:
+		b.p = home
+		b.v = Vector2.ZERO
+		sim.step()
+	check(sim.roo_go == 3, "it waits until there is room to land")
+	for i in 120:
+		b.p = Vector2(24, 45)
+		b.v = Vector2.ZERO
+		sim.step()
+	check(sim.roo_go == 0, "then it comes home")
 
 
 ## The sheep (LE MOUTON): one that is hit kicks the ball and walks on to the next spot; no two ever come closer than
