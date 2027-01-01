@@ -62,7 +62,7 @@ static func is_carbon() -> bool:
 ## The first row and the row marks: the paint as it is, or the page's ink for a white or black car.
 func row_col() -> Color:
 	var c := Ui.button_fill()
-	return c if c == Ui.accent or not carbon else Ui.button_on_page()
+	return c if c == Ui.accent or not carbon else Ui.accent_on_page()
 
 
 ## Text on the page.
@@ -199,7 +199,7 @@ func _build() -> void:
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT if j == 0 else HORIZONTAL_ALIGNMENT_CENTER
 		if j == 1:
 			b.position.x -= b.size.x / 2.0
-	var vb := _text_button(build_text, build_act, (fs if build_hot else 11.0 * k), Ui.accent if build_hot else Color(fg(), 0.55), 0.5 * k)
+	var vb := _text_button(build_text, build_act, (fs if build_hot else 11.0 * k), row_col() if build_hot else Color(fg(), 0.55), 0.5 * k)
 	# only the room right of SETTINGS (Guillaume, 2026-12-19: a long note ran over it): a long
 	# line breaks in two, the build on top and the note under it
 	var v_room := _col.size.x * (1.0 - 0.5 - 0.33 / 2.0) - 8.0 * k

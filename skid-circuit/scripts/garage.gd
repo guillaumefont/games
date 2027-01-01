@@ -221,7 +221,7 @@ static func paint() -> Color:
 	return PAINTS[paint_index()].color
 
 
-## The HUD and menu accent for a paint: white and black paints keep the orange.
+## The race HUD's accent for a paint: white and black paints keep the orange.
 static func accent_for(c: Color) -> Color:
 	if c.s < 0.25:
 		return PAINTS[0].color
@@ -229,7 +229,8 @@ static func accent_for(c: Color) -> Color:
 
 
 ## The menus' stripe behind the car: its paint, but dark grey behind a white car and light grey behind a
-## black one (Guillaume, 2027-01-01). The rest of the accent stays orange for those two.
+## black one (Guillaume, 2027-01-01). Every menu highlight follows it (`Ui.accent_mark` and
+## co.); only the race HUD stays orange for those two.
 const STRIPE_DARK := Color("#5c626d")
 const STRIPE_LIGHT := Color("#aeb4be")
 
