@@ -66,7 +66,7 @@ const SCORES := {
 	"bumper": 1000, "sling": 110, "lane": 500, "lane_lit": 5000, "spin": 100, "standup": 1500,
 	"drop": 2500, "bank": 25000, "ramp": 10000, "orbit": 5000, "inlane": 500, "outlane": 5000,
 	"scoop": 5000, "skill": 50000, "jackpot": 100000, "burst": 100000, "blast": 50000, "cellar": 150000, "stage": 75000, "loop": 15000, "disc": 1000, "cuplane": 5000, "tournee": 500000,
-	"deck": 20000, "bottle": 3000, "pin": 1000, "strike": 50000, "sail": 500, "gale": 50000, "duck": 5000, "ducks": 50000, "plate": 3000, "meal": 50000, "web": 5000, "webs": 50000, "flock": 50000, "puff": 1000, "croak": 50000, "ant": 5000, "picnic": 10000, "cuckoo": 10000, "noon": 50000, "splash": 3000, "podium": 50000, "pouch": 5000, "leaps": 50000, "gulp": 5000, "jonas": 50000, "log": 3000, "flood": 25000, "ride": 20000, "lodge": 500, "monkey": 1000, "banana": 5000, "feast": 50000, "mole": 5000, "moles": 50000, "hole": 3000, "holes": 50000, "captive": 1000, "bell": 50000, "champagne": 50000, "deckloop": 25000, "door": 250000,
+	"deck": 20000, "bottle": 3000, "pin": 1000, "strike": 50000, "sail": 500, "gale": 50000, "duck": 5000, "ducks": 50000, "plate": 3000, "meal": 50000, "web": 5000, "webs": 50000, "flock": 50000, "bat": 2000, "lives": 50000, "puff": 1000, "croak": 50000, "ant": 5000, "picnic": 10000, "cuckoo": 10000, "noon": 50000, "splash": 3000, "podium": 50000, "pouch": 5000, "leaps": 50000, "gulp": 5000, "jonas": 50000, "log": 3000, "flood": 25000, "ride": 20000, "lodge": 500, "monkey": 1000, "banana": 5000, "feast": 50000, "mole": 5000, "moles": 50000, "hole": 3000, "holes": 50000, "captive": 1000, "bell": 50000, "champagne": 50000, "deckloop": 25000, "door": 250000,
 }
 ## La caisse bursts every few visits in a ball and opens the secret door for a while.
 const CAISSE_BURST_EVERY := 3
@@ -230,6 +230,12 @@ var web_n := 0                 # catches towards the next bonus
 var sheep := []                # bumpers that walk (spec.sheep): {p, from, to (spots), t (0 to 1 on its way), rest (seconds)}
 var sheep_at := PackedVector2Array()
 var sheep_n := 0
+var cat := false               # a cat before the scoop (spec.cat)
+var cat_at := Vector2.ZERO
+var cat_r := 3.0
+var cat_nap := 0.0             # seconds it still sleeps
+var cat_n := 0                 # balls batted away since the last bonus
+var cat_side := 1.0            # the paw it used last
 var puff := false              # a bumper that swells (spec.puff)
 var puff_at := Vector2.ZERO
 var puff_lo := 2.0
@@ -339,6 +345,9 @@ const WEBS := 6                # so many catches pay the bonus
 const SHEEP_R := 2.0
 const SHEEP_WALK := 0.9        # seconds from one spot to the next
 const FLOCK := 20              # so many hits pay the bonus
+const CAT_NAP := 14.0           # seconds
+const CAT_V := Vector2(110.0, -20.0)   # how it bats, to the right
+const LIVES := 5
 const PUFFS := 5               # hits until it croaks
 const PUFF_LEAK := 25.0
 const PUFF_V := 6.0            # cm/s its edge moves
@@ -450,6 +459,10 @@ func _init(seed_value: int = 1, board: Dictionary = {}) -> void:
 			sheep.append({"p": sheep_at[k], "from": k, "to": k, "t": 1.0, "rest": 3.0 + 2.0 * i})
 		bumper_flash.resize(maxi(bumper_flash.size(), sheep.size()))
 		bumper_flash.fill(0.0)
+	cat = table.spec.has("cat")
+	if cat:
+		cat_at = Board.v2(table.spec.cat.at)
+		cat_r = table.spec.cat.r
 	puff = table.spec.has("puff")
 	if puff:
 		puff_at = Board.v2(table.spec.puff.at)
@@ -636,6 +649,8 @@ func _grid_add(lo: Vector2, hi: Vector2, which: int, i: int) -> void:
 # ---------------------------------------------------------------- game flow
 
 func start_game() -> void:
+	cat_nap = 0.0
+	cat_n = 0
 	puff_n = 0
 	puff_wait = 0.0
 	food = FOOD
@@ -810,6 +825,8 @@ func step(input: Dictionary = {}) -> void:
 			_zip(dt / SUB)
 		if not sheep.is_empty():
 			_sheep(dt / SUB)
+		if cat:
+			_cat(dt / SUB)
 		if puff:
 			_throat(dt / SUB)
 		if ants:
@@ -1317,6 +1334,26 @@ func _sheep(real: float) -> void:
 					_event("flock", 0)
 			elif vn < 0.0:
 				b.v -= 1.5 * vn * n
+
+
+## The cat (spec.cat): awake, it bats a ball that comes near its bowl up and away to the side it came from, and then naps for CAT_NAP
+## seconds. While it sleeps the way to the scoop is free. A ball that leaves the scoop is let go.
+func _cat(real: float) -> void:
+	if cat_nap > 0.0:
+		cat_nap -= real
+		return
+	for b in balls:
+		if b.state != "play" or b.layer != 0 or b.p.distance_squared_to(cat_at) > cat_r * cat_r or b.v.y < -60.0:
+			continue
+		cat_side = -1.0 if b.p.x < cat_at.x else 1.0
+		b.v = Vector2(cat_side * CAT_V.x, CAT_V.y)
+		cat_nap = CAT_NAP
+		cat_n += 1
+		_event("bat", cat_n)
+		if cat_n >= LIVES:
+			cat_n = 0
+			_event("lives", 0)
+		return
 
 
 ## The frog's throat (spec.puff): a bumper that grows with every hit. After PUFFS hits it croaks and lets its air out; left alone it
@@ -2529,6 +2566,13 @@ func _on(kind: String, id: int, value: float) -> void:
 			add_score(SCORES.flock)
 			_count("flock")
 			say("20 MOUTONS... DODO !", _fmt(SCORES.flock), 2.0)
+		"bat":
+			add_score(SCORES.bat)
+			_count("bat")
+		"lives":
+			add_score(SCORES.lives)
+			_count("lives")
+			say("PATTE DE VELOURS !", _fmt(SCORES.lives), 2.0)
 		"puff":
 			add_score(SCORES.puff * id)
 			_count("puff")

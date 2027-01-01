@@ -450,6 +450,8 @@ def compile_board(desc, lenient=False):
         part("moles", _moles, desc["moles"])
     if "sheep" in desc:
         part("sheep", _sheep, desc["sheep"])
+    if "cat" in desc:
+        part("cat", _cat, desc["cat"])
     if "puff" in desc:
         part("puff", _puff, desc["puff"])
     if "ants" in desc:
@@ -1219,6 +1221,14 @@ def _sheep(b, k):
         b.must(dist(p, q) >= 2 * SHEEP_R + POP_GAP_MIN, "Sheep spots", f"{i + 1} and {(i + 1) % len(at) + 1}: {dist(p, q) - 2 * SHEEP_R:.1f} cm between two sheep (>= {POP_GAP_MIN:.1f})")
     b.spec["sheep"] = {"spots": [list(p) for p in at], "count": n}
     b.solid("target", "sheep", at + [at[0]], SHEEP_R)
+
+
+def _cat(b, k):
+    """LE CHAT (2027-01-01): a cat on a block bats away what comes within `r` of `at`, in front of the scoop."""
+    at, r = cell(k["at"]), float(k["r"])
+    b.must("scoop" in b.d, "Cat's bowl", "the cat guards the scoop")
+    b.must(1.5 <= r <= 5.0, "Cat's reach", f"{r} cm")
+    b.spec["cat"] = {"at": [round(at[0], 2), round(at[1], 2)], "r": r}
 
 
 def _puff(b, k):
