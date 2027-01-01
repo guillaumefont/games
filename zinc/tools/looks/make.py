@@ -1081,6 +1081,34 @@ def singe(spec):
     return a, tops("#1f4a3a", ink, "#1f4a3a", "#2b5f4b"), ((.95, .98, .92), (1.42, 1.43, 1.36), (.34, .44, .38), (.58, .7, .6))
 
 
+def castor(spec):
+    """a stream in autumn: it runs under the real dam down to the right, with a red canoe on its bank and firs a shade apart"""
+    a, ink, cream, red, fir, water = Art(), "#2a2a33", "#fff6e2", "#b02a1f", "#e59a3e", "#8fd0e6"
+    a.shape(rect(0, 0, W, H), "#f2a94e")
+    for x, y, s in ((7.5, 70.5, .95), (40.5, 47.5, .8), (8.6, 47.5, .7), (31.5, 69.5, 1.05), (37.5, 66.5, .7)):           # firs
+        t = f"translate({x} {y}) scale({s})"
+        a.shape("M0,-9.5L3.0,-4.6L1.7,-4.6L4.3,-.4L2.6,-.4L5.6,4.4L.8,4.4L.8,6.6L-.8,6.6L-.8,4.4L-5.6,4.4L-2.6,-.4L-4.3,-.4L-1.7,-4.6L-3.0,-4.6Z", fir, tf=t)
+    c = [(x, H - y) for x, y in spec["dam"]["stream"]]
+    w = spec["dam"]["w"]
+    a.shape(blob(18.6, 22.2, 7.0, 4.6, 5, .07), water)                                                               # the pond
+    n, left, right = len(c), [], []
+    for i, (x, y) in enumerate(c):
+        q, o = c[min(i + 1, n - 1)], c[max(i - 1, 0)]
+        dx, dy = q[0] - o[0], q[1] - o[1]
+        l, k = math.hypot(dx, dy) or 1, w * (1 + .07 * math.sin(i * 1.3)) * max(.1, 1 - (i / (n - 1)) ** 10)
+        left.append((x - dy / l * k, y + dx / l * k)); right.append((x + dy / l * k, y - dx / l * k))
+    a.shape(poly(left + right[::-1]), water, water, .5)
+    for x, y, r in ((18.8, 36.5, 95), (20.6, 43.2, 60), (36.3, 61.6, 52), (33.0, 57.0, 40)):                                  # ripples
+        a.shape("M-1.5,0C-.9,-.6 -.5,-.6 0,0C.5,.6 .9,.6 1.5,0", "none", "#d9f1f8", .3, tf=f"translate({x} {y}) rotate({r})")
+    t = "translate(16.2 59.2) rotate(-27) scale(1.0)"                                                                   # the canoe, drawn up on the bank
+    a.shape("M0,-7.2C2.2,-4.6 2.6,-2.2 2.6,0C2.6,2.2 2.2,4.6 0,7.2C-2.2,4.6 -2.6,2.2 -2.6,0C-2.6,-2.2 -2.2,-4.6 0,-7.2Z", red, tf=t)
+    a.shape("M0,-5.7C1.5,-3.8 1.85,-1.9 1.85,0C1.85,1.9 1.5,3.8 0,5.7C-1.5,3.8 -1.85,1.9 -1.85,0C-1.85,-1.9 -1.5,-3.8 0,-5.7Z", "#e9bd7c", tf=t)
+    for y, k in ((-3, 1.5), (0, 1.9), (3, 1.5)): a.shape(rect(-k, y - .32, 2 * k, .64), red, tf=t)
+    a.shape("M-.22,-4.4L.22,-4.4L.22,2.4C.95,2.9 .95,5.0 0,5.4C-.95,5.0 -.95,2.9 -.22,2.4Z", cream, tf=t + " translate(-4.1 .9) rotate(-9) scale(1)")
+    marks(a, spec, red, red, cream, ink, "#2f4a3c")
+    return a, tops("#2f4a3c", ink, "#2f4a3c", "#3c5b4b"), ((1.0, .96, .9), (1.45, 1.4, 1.32), (.42, .4, .38), (.68, .64, .58))
+
+
 # ---------------------------------------------------------------- files
 
 def studio(path, top, box, horizon, floor, w=256, h=128):
@@ -1118,7 +1146,7 @@ const {chromium} = require('playwright'), fs = require('fs');
 })();
 """
 
-BOARDS = {f.__name__: f for f in (ensemble, carrefour, eventail, kiosque, relais, velodrome, swing, slalom, toucan, ballon, phare, voltige, aimant, vague, cobra, corsaire, chevalier, manoir, stade, escargot, volcan, papillon, tournesol, paquebot, renard, rapide, hippodrome, piano, bowling, costaud, gruyere, canard, moulin, taupe, jean, sushi, araignee, singe)}
+BOARDS = {f.__name__: f for f in (ensemble, carrefour, eventail, kiosque, relais, velodrome, swing, slalom, toucan, ballon, phare, voltige, aimant, vague, cobra, corsaire, chevalier, manoir, stade, escargot, volcan, papillon, tournesol, paquebot, renard, rapide, hippodrome, piano, bowling, costaud, gruyere, canard, moulin, taupe, jean, sushi, araignee, singe, castor)}
 
 
 def main(ids):

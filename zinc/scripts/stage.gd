@@ -37,6 +37,12 @@ var zip_at := 0.0
 var zipper: Node3D                 # the slider of the zip on the floor (spec.zip)
 var spider: Node3D                 # it hangs over its web, higher than a ball (spec.web)
 var spider_p := Vector2.ZERO
+var beaver: Node3D                 # on its lodge (spec.dam)
+var beaver_tail: Node3D
+var log_nodes := []
+var water: Node3D
+var foam_nodes := []
+var stream_len := 0.0
 var monkey: Node3D                 # on its vine (spec.vine)
 var vine: Node3D
 var banana_nodes := [[], []]
@@ -238,6 +244,7 @@ func setup(s: Sim) -> void:
 	_belt()
 	_spider()
 	_monkey()
+	_beaver()
 	_mill()
 
 
@@ -504,6 +511,9 @@ func moving_parts() -> Array:
 	out.append_array(plate_nodes)
 	if spider != null:
 		out.append(spider)
+	if beaver != null:
+		out.append_array([beaver, beaver_tail, water])
+		out.append_array(log_nodes + foam_nodes)
 	if monkey != null:
 		out.append(monkey)
 		out.append(vine)
@@ -1328,6 +1338,107 @@ func _moles() -> void:
 			ball.call(Vector3(0.62 * x, 3.1, 0.95), Vector3(0.2, 0.24, 0.2), black)
 			ball.call(Vector3(1.25 * x, 0.75, 1.35), Vector3(0.55, 0.3, 0.5), pink)   # a paw
 			prism(PackedVector2Array([Vector2(0.2 * x - 0.16, -1.9), Vector2(0.2 * x + 0.16, -1.9), Vector2(0.2 * x + 0.16, -1.7), Vector2(0.2 * x - 0.16, -1.7)]), 1.25, 1.75, tooth, n)
+
+
+## Where a point of the way (0 to 1) along the stream is.
+func _along_stream(at: float) -> Vector2:
+	var left := at * stream_len
+	for i in sim.stream.size() - 1:
+		var l := sim.stream[i].distance_to(sim.stream[i + 1])
+		if left <= l:
+			return sim.stream[i].lerp(sim.stream[i + 1], left / l)
+		left -= l
+	return sim.stream[-1]
+
+
+## The dam (spec.dam): three logs one on the other, the lodge of sticks with the beaver on it, and the water, which
+## shows only while it runs.
+func _beaver() -> void:
+	if not sim.dam:
+		return
+	var bark := own_mat(Color("8a5a3a"))
+	var cut := own_mat(Color("f2d3a0"))
+	var stick := own_mat(Color("6b4329"))
+	var fur := own_mat(Color("74452a"))
+	var belly := own_mat(Color("c08a5c"))
+	var dark := own_mat(Color("2b1a12"))
+	dark.roughness = 0.25
+	var white := own_mat(Color("fffdf4"))
+	var ball := func(pos: Vector3, size: Vector3, m: Material, parent: Node3D) -> void:
+		var sp := SphereMesh.new()
+		sp.radius = 1.0
+		sp.height = 2.0
+		sp.radial_segments = 24
+		sp.rings = 12
+		add_mesh(sp, m, pos, parent).scale = size
+	var rod := func(a: Vector3, b: Vector3, r: float, m: Material, parent: Node3D) -> void:
+		var c := CylinderMesh.new()
+		c.top_radius = r
+		c.bottom_radius = r
+		c.height = a.distance_to(b)
+		c.radial_segments = 16
+		c.rings = 0
+		var n := add_mesh(c, m, (a + b) / 2.0, parent)
+		n.quaternion = Quaternion(Vector3.UP, (b - a).normalized())
+	var u := (sim.dam_b - sim.dam_a).normalized()
+	for i in Sim.LOGS:
+		var one := Node3D.new()
+		add_child(one)
+		log_nodes.append(one)
+		var slip: float = [0.0, 0.25, -0.1][i]
+		var a := v3(sim.dam_a + u * slip, 0.68 + 1.15 * i)
+		var b := v3(sim.dam_b + u * 0.9, 0.68 + 1.15 * i)
+		var end := (b - a).normalized()
+		rod.call(a, b, 0.68 - 0.05 * i, bark, one)
+		rod.call(a - end * 0.04, a, 0.56 - 0.05 * i, cut, one)
+		rod.call(a - end * 0.07, a, 0.26, bark, one)
+	ball.call(v3(sim.lodge, 0.0), Vector3(2.1, 2.0, 2.1), stick, self)
+	for i in 14:                                                               # the sticks it is built of
+		var t := TAU * i / 14.0
+		var out := Vector2.from_angle(t)
+		rod.call(v3(sim.lodge + out * 2.05, 0.25), v3(sim.lodge + out.rotated(0.9 if i % 2 == 0 else -0.8) * 0.9, 1.95), 0.16, [bark, belly, cut][i % 3], self)
+	beaver = Node3D.new()
+	add_child(beaver)
+	ball.call(Vector3(0, 0.95, 0.0), Vector3(1.05, 1.1, 0.95), fur, beaver)
+	ball.call(Vector3(0, 0.95, 0.35), Vector3(0.72, 0.82, 0.7), belly, beaver)
+	ball.call(Vector3(0, 2.35, 0.25), Vector3(0.98, 0.85, 0.88), fur, beaver)
+	ball.call(Vector3(0, 2.2, 0.95), Vector3(0.58, 0.42, 0.42), belly, beaver)
+	ball.call(Vector3(0, 2.5, 1.3), Vector3(0.24, 0.17, 0.16), dark, beaver)
+	var teeth := BoxMesh.new()
+	teeth.size = Vector3(0.4, 0.42, 0.12)
+	add_mesh(teeth, white, Vector3(0, 1.83, 1.24), beaver)
+	for x in [-1.0, 1.0]:
+		ball.call(Vector3(0.45 * x, 2.75, 0.88), Vector3(0.17, 0.2, 0.14), dark, beaver)
+		ball.call(Vector3(0.72 * x, 3.05, -0.05), Vector3(0.28, 0.28, 0.18), fur, beaver)
+		ball.call(Vector3(0.85 * x, 1.2, 0.6), Vector3(0.28, 0.5, 0.35), fur, beaver)
+		ball.call(Vector3(0.55 * x, 0.15, 0.85), Vector3(0.38, 0.22, 0.5), dark, beaver)
+	beaver_tail = Node3D.new()
+	add_child(beaver_tail)
+	ball.call(Vector3(1.0, 0.35, -0.9), Vector3(0.75, 0.16, 1.3), dark, beaver_tail)
+	for i in sim.stream.size() - 1:
+		stream_len += sim.stream[i].distance_to(sim.stream[i + 1])
+	var bank := PackedVector2Array()
+	var other := PackedVector2Array()
+	for i in 49:
+		var p := _along_stream(i / 48.0)
+		var w := (_along_stream(minf(1.0, i / 48.0 + 0.02)) - _along_stream(maxf(0.0, i / 48.0 - 0.02))).orthogonal().normalized()
+		var wide := (sim.stream_w - 0.25) * smoothstep(-0.08, 0.06, i / 48.0) * sqrt(maxf(0.02, 1.0 - pow(i / 48.0, 14.0)))
+		bank.append(p + w * wide)
+		other.append(p - w * wide)
+	other.reverse()
+	bank.append_array(other)
+	water = Node3D.new()
+	add_child(water)
+	var wet := own_mat(Color(0.09, 0.47, 0.71, 0.72))
+	wet.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	wet.roughness = 0.12
+	prism(bank, 0.01, 0.05, wet, water)
+	var froth := own_mat(Color("f4fbff"))
+	for i in 12:
+		var f := Node3D.new()
+		add_child(f)
+		foam_nodes.append(f)
+		prism(PackedVector2Array([Vector2(-1.3, 0), Vector2(-0.7, 0.16), Vector2(0.8, 0.13), Vector2(1.3, 0), Vector2(0.8, -0.13), Vector2(-0.7, -0.16)]), 0.0, 0.02, froth, f)
 
 
 ## The monkey (spec.vine): a branch above the balls, the vine, the monkey with both hands on it, and a bunch of
@@ -2698,6 +2809,26 @@ func _process(delta: float) -> void:
 		plate_nodes[i].visible = left > 0.0
 		plate_nodes[i].position = v3(sim.belt_point(sim.belt_s + i * sim.belt_len / sim.plates.size(), 1.2), 2.42 + (0.0 if on else 5.0 * (1.0 - left)))
 		plate_nodes[i].scale = Vector3.ONE * maxf(left, 0.01)
+	if beaver != null:
+		for i in log_nodes.size():
+			log_nodes[i].visible = i < sim.logs
+		var runs := sim.flow > 0.0
+		water.visible = runs
+		for i in foam_nodes.size():
+			var f: Node3D = foam_nodes[i]
+			f.visible = runs
+			if runs:
+				var at := fposmod(float(i) / foam_nodes.size() - sim.flow * 14.0 / stream_len, 1.0)
+				var p := _along_stream(at)
+				var q := _along_stream(minf(1.0, at + 0.02))
+				f.position = v3(p + (q - p).orthogonal().normalized() * (fmod(i * 1.7, 3.0) - 1.5), 0.07)
+				f.rotation.y = (q - p).angle()
+				f.scale.x = smoothstep(0.0, 0.08, at) * smoothstep(1.0, 0.92, at) + 0.01
+		# dry, it sits and keeps watch; when its dam is gone it jumps about and slaps its tail
+		var hop := absf(sin(sim.flow * 7.0)) if runs else 0.0
+		beaver.position = v3(sim.lodge, 1.75 + hop * 0.5)
+		beaver_tail.position = v3(sim.lodge + Vector2(0.0, 1.0), 1.9)
+		beaver_tail.rotation.x = hop * 0.7
 	if monkey != null:
 		var hang := sim.monkey_p - sim.vine_at
 		monkey.position = v3(sim.monkey_p)

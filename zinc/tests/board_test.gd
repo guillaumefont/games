@@ -135,6 +135,9 @@ func _init() -> void:
 		if spec.has("web"):
 			check(events.get("web", 0) > 0, "the web catches balls (%d), bonuses (%d)" % [events.get("web", 0), events.get("webs", 0)])
 			_web_rules(spec)
+		if spec.has("dam"):
+			check(events.get("flood", 0) > 0 and events.get("ride", 0) > 0, "the dam breaks (%d) and the stream carries balls (%d)" % [events.get("flood", 0), events.get("ride", 0)])
+			_dam_rules(spec)
 		if spec.has("vine"):
 			check(events.get("banana", 0) > 0, "the monkey gets bananas (%d), feasts (%d)" % [events.get("banana", 0), events.get("feast", 0)])
 			_vine_rules(spec)
@@ -761,6 +764,61 @@ func _web_rules(spec: Dictionary) -> void:
 		ends[end] = ends.get(end, 0) + 1
 		ways[snappedf(c.p.x, 0.1)] = true
 	check(ends.get("flipper", 0) == 40 and ways.size() > 8, "every ball it holds is thrown at a flipper (%s, %d ways)" % [ends, ways.size()])
+
+
+## The dam (LE CASTOR): a soft touch takes no log, three knocks break it; then a slow ball is carried down to the
+## end of the stream and a fast one crosses it; with a ball in the way it is not built again, without one it is.
+func _dam_rules(spec: Dictionary) -> void:
+	var sim := Sim.new(1, spec)
+	sim.start_game()
+	var mid := sim.dam_a.lerp(sim.dam_b, 0.5)
+	var down := (sim.dam_b - sim.dam_a).normalized().orthogonal()
+	if down.y > 0.0:
+		down = -down
+	var b: Sim.Ball = sim.balls[0]
+	b.state = "play"
+	b.layer = 0
+	var knock := func(speed: float) -> void:
+		b.p = mid + down * (Sim.LOG_R + Table.BALL_R + 0.1)
+		b.v = -down * speed
+		sim.step()
+		b.p = Vector2(10, 45)
+		b.v = Vector2.ZERO
+		for i in 40:
+			sim.step()
+			b.p = Vector2(10, 45)
+			b.v = Vector2.ZERO
+	knock.call(20.0)
+	check(sim.logs == Sim.LOGS, "a soft touch takes no log")
+	for i in Sim.LOGS:
+		knock.call(150.0)
+	check(sim.logs == 0 and sim.flow > 0.0, "three knocks break the dam (%d logs)" % sim.logs)
+	var rides := 0
+	b.p = sim.stream[2]
+	b.v = Vector2(0, -20)
+	var low := 999.0
+	for i in 200:
+		sim.step()
+		rides += sim.events.filter(func(e): return e[0] == "ride").size()
+		low = minf(low, b.p.distance_to(sim.stream[-1]))
+		if rides > 0:
+			break
+	check(rides == 1 and low < Table.BALL_R * 2.5, "a slow ball rides the stream to its end (%.1f cm from it)" % low)
+	b.p = sim.stream[sim.stream.size() / 2] - Vector2(0, 5.0)
+	b.v = Vector2(0, 330)
+	for i in 2:
+		sim.step()
+	check(b.v.y > 280.0 and absf(b.v.x) < 10.0, "a fast ball crosses it (%.0f)" % b.v.y)
+	sim.flow = 0.01
+	for i in 30:
+		b.p = mid
+		b.v = Vector2.ZERO
+		sim.step()
+	check(sim.flow == 0.0 and sim.logs == 0, "it is not built on top of a ball")
+	b.p = Vector2(10, 45)
+	b.v = Vector2.ZERO
+	sim.step()
+	check(sim.logs == Sim.LOGS, "the way is free: the dam stands again")
 
 
 ## The monkey (LE SINGE): left alone it hangs still; hit, it swings and stays on its vine and within its arc; it

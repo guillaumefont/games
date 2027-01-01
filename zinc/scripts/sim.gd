@@ -66,7 +66,7 @@ const SCORES := {
 	"bumper": 1000, "sling": 110, "lane": 500, "lane_lit": 5000, "spin": 100, "standup": 1500,
 	"drop": 2500, "bank": 25000, "ramp": 10000, "orbit": 5000, "inlane": 500, "outlane": 5000,
 	"scoop": 5000, "skill": 50000, "jackpot": 100000, "burst": 100000, "blast": 50000, "cellar": 150000, "stage": 75000, "loop": 15000, "disc": 1000, "cuplane": 5000, "tournee": 500000,
-	"deck": 20000, "bottle": 3000, "pin": 1000, "strike": 50000, "sail": 500, "gale": 50000, "duck": 5000, "ducks": 50000, "plate": 3000, "meal": 50000, "web": 5000, "webs": 50000, "monkey": 1000, "banana": 5000, "feast": 50000, "mole": 5000, "moles": 50000, "hole": 3000, "holes": 50000, "captive": 1000, "bell": 50000, "champagne": 50000, "deckloop": 25000, "door": 250000,
+	"deck": 20000, "bottle": 3000, "pin": 1000, "strike": 50000, "sail": 500, "gale": 50000, "duck": 5000, "ducks": 50000, "plate": 3000, "meal": 50000, "web": 5000, "webs": 50000, "log": 3000, "flood": 25000, "ride": 20000, "lodge": 500, "monkey": 1000, "banana": 5000, "feast": 50000, "mole": 5000, "moles": 50000, "hole": 3000, "holes": 50000, "captive": 1000, "bell": 50000, "champagne": 50000, "deckloop": 25000, "door": 250000,
 }
 ## La caisse bursts every few visits in a ball and opens the secret door for a while.
 const CAISSE_BURST_EVERY := 3
@@ -227,6 +227,15 @@ var web_p := Vector2.ZERO      # where
 var web_t := 0.0               # since when
 var web_free := {}             # ball id -> seconds it can't be caught again
 var web_n := 0                 # catches towards the next bonus
+var dam := false               # a dam of logs and the stream below it (spec.dam)
+var dam_a := Vector2.ZERO
+var dam_b := Vector2.ZERO
+var lodge := Vector2.ZERO
+var logs := 3                  # still standing
+var flow := 0.0                # seconds the water still runs
+var stream := PackedVector2Array()
+var stream_w := 3.0
+var riders := {}               # ball id -> where along the stream (0 to 1) the water took it
 var vine := false              # a monkey swinging on a vine (spec.vine)
 var vine_at := Vector2.ZERO
 var vine_len := 10.0
@@ -274,6 +283,13 @@ const WEB_CATCH := 70.0        # a ball slower than this sticks
 const WEB_HOLD := 1.3          # seconds until the spider has reached it and throws it
 const WEB_THROW := 230.0
 const WEBS := 6                # so many catches pay the bonus
+const LOGS := 3
+const LOG_R := 0.7
+const LODGE_R := 2.1
+const LOG_HIT := 50.0          # a knock this hard takes a log
+const FLOW := 20.0
+const STREAM_V := 75.0
+const STREAM_FAST := 190.0
 const MONKEY_R := 1.9
 const MONKEY_M := 1.6          # a ball is 1
 const VINE_MAX := 62.0         # degrees to each side
@@ -337,6 +353,15 @@ func _init(seed_value: int = 1, board: Dictionary = {}) -> void:
 	pin_flash.fill(0.0)
 	holes.resize(table.spec.get("holes", []).size())
 	holes.fill(false)
+	dam = table.spec.has("dam")
+	if dam:
+		dam_a = Board.v2(table.spec.dam.a)
+		dam_b = Board.v2(table.spec.dam.b)
+		lodge = Board.v2(table.spec.dam.lodge)
+		stream_w = float(table.spec.dam.w)
+		stream = PackedVector2Array()
+		for p in table.spec.dam.stream:
+			stream.append(Board.v2(p))
 	vine = table.spec.has("vine")
 	if vine:
 		vine_at = Board.v2(table.spec.vine.at)
@@ -644,6 +669,8 @@ func step(input: Dictionary = {}) -> void:
 			_mill(h)
 		if zip_time > 0.0:
 			_zip(dt / SUB)
+		if dam:
+			_dam(h, dt / SUB)
 		if vine:
 			_vine(h)
 		if web:
@@ -1094,6 +1121,86 @@ func _zip(h: float) -> void:
 	zip_shut = move_toward(zip_shut, 1.0 if zip_t > 0.0 else 0.0, h / ZIP_MOVE)
 	for i in 2:
 		flippers[i].pivot = _zip_home[i] + Vector2(ZIP_SHIFT * zip_shut * (1.0 if i == 0 else -1.0), 0.0)
+
+
+## The dam (spec.dam): three hits take its logs away, then the water runs for FLOW seconds and carries slow balls
+## down the stream, fast ones cross it. When it is dry and no ball is near, the beaver has built the dam again.
+func _dam(h: float, real: float) -> void:
+	if flow > 0.0:
+		flow = maxf(0.0, flow - real)
+		if flow == 0.0:
+			riders.clear()
+			_event("dry", 0)
+	elif logs == 0:
+		var free := true
+		for b in balls:
+			free = free and Geometry2D.get_closest_point_to_segment(b.p, dam_a, lodge).distance_to(b.p) > LOG_R + Table.BALL_R + 1.0
+		if free:
+			logs = LOGS
+			_event("built", 0)
+	for b in balls:
+		if b.state != "play" or b.layer != 0:
+			riders.erase(b.id)
+			continue
+		var hit := _bounce_off(b, lodge, LODGE_R)
+		if hit > 60.0 and _ready("lodge", 0.25):
+			_event("lodge", 0)
+		if logs > 0:
+			hit = _bounce_off(b, Geometry2D.get_closest_point_to_segment(b.p, dam_a, dam_b), LOG_R)
+			if hit > LOG_HIT and _ready("log", 0.3):
+				logs -= 1
+				_event("log", logs)
+				if logs == 0:
+					flow = FLOW
+					_event("flood", 0)
+		if flow > 0.0:
+			_ride(b, h)
+
+
+## Bounces a ball off a round thing at c; how fast it came in (0: no touch).
+func _bounce_off(b: Ball, c: Vector2, r: float) -> float:
+	var e := b.p - c
+	var gap := e.length()
+	if gap >= r + Table.BALL_R or gap < 1e-6:
+		return 0.0
+	var m := e / gap
+	b.p = c + m * (r + Table.BALL_R)
+	var vn := b.v.dot(m)
+	if vn >= 0.0:
+		return 0.0
+	b.v -= 1.4 * vn * m
+	return -vn
+
+
+## The running water: the slower a ball, the more of it is taken along, and kept in the middle of the stream.
+func _ride(b: Ball, h: float) -> void:
+	var whole := 0.0
+	var done := 0.0
+	var near := INF
+	var at := Vector2.ZERO
+	var way := Vector2.ZERO
+	for i in stream.size() - 1:
+		var q := Geometry2D.get_closest_point_to_segment(b.p, stream[i], stream[i + 1])
+		if q.distance_to(b.p) < near:
+			near = q.distance_to(b.p)
+			at = q
+			way = (stream[i + 1] - stream[i]).normalized()
+			done = whole + stream[i].distance_to(q)
+		whole += stream[i].distance_to(stream[i + 1])
+	if near > stream_w or done >= whole - 0.5:
+		if riders.has(b.id) and done >= whole - 2.0 and done / whole - riders[b.id] > 0.4:
+			_event("ride", 0)
+		riders.erase(b.id)
+		return
+	var speed := b.v.length()
+	if speed > STREAM_FAST:
+		return
+	if not riders.has(b.id):
+		riders[b.id] = done / whole
+	var hold := 1.0 - 0.6 * speed / STREAM_FAST
+	var want := way * STREAM_V + (at - b.p) * 14.0
+	b.v.y += G * h * hold                                     # the water bears it
+	b.v += (want - b.v) * minf(1.0, 9.0 * hold * h)
 
 
 ## The monkey on its vine (spec.vine): it hangs, swings and is knocked about like a ball on a string that gives a
@@ -1932,6 +2039,19 @@ func _on(kind: String, id: int, value: float) -> void:
 				_count("meal")
 				say("BON APPÉTIT", _fmt(SCORES.meal), 2.0)
 				_event("meal", 0)
+		"log":
+			add_score(SCORES.log)
+			_count("log")
+		"flood":
+			add_score(SCORES.flood)
+			_count("flood")
+			say("LE BARRAGE CÈDE !", _fmt(SCORES.flood), 2.0)
+		"ride":
+			add_score(SCORES.ride)
+			_count("ride")
+			say("BELLE DESCENTE !", _fmt(SCORES.ride), 2.0)
+		"lodge":
+			add_score(SCORES.lodge)
 		"monkey":
 			add_score(SCORES.monkey)
 			_count("monkey")
