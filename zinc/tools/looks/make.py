@@ -1005,15 +1005,21 @@ def jean(spec):
     for k in range(int((bot - top) / .62)):
         a.shape(rect(x - (.62 if k % 2 else .1), top + .2 + k * .62, .72, .36), brass)
     a.shape(rect(x - 1.0, bot - .5, 2.0, .7), brass, brass, .2)
-    for r in (4.1, 4.9): st(f"M{x + r},{top}L{x + r},{bot - 5}C{x + r},{bot - 1.5} {x + r - 2},{bot + .9 + (r - 4.1)} {x + .4},{bot + 1.3 + (r - 4.1)}")
-    bx, by = x, top - 3.4                                                                                      # the button
-    a.shape(disc(bx, by, 1.9), "#b98a30"); a.shape(disc(bx, by, 1.55), brass); a.shape(disc(bx, by, .7), "#b98a30")
+    for r in (4.1, 4.9): st(f"M{x + r},{top + 7}L{x + r},{bot - 5}C{x + r},{bot - 1.5} {x + r - 2},{bot + .9 + (r - 4.1)} {x + .4},{bot + 1.3 + (r - 4.1)}")
     g = "translate(12.6 61.5) rotate(5)"                                                                       # a pocket
     a.shape("M-4.9,-5L4.9,-5L4.9,3.6L0,6.8L-4.9,3.6Z", dark, dark, .6, tf=g)
     for d in ("M-4.5,-3.6L4.5,-3.6", "M-4.5,-4.6L-4.5,3.35L0,6.3L4.5,3.35L4.5,-4.6"): a.shape(d, "none", thread, .3, tf=g, more='stroke-dasharray="1.1 .75"')
     for s in (-1, 1): a.shape(disc(4.6 * s, -4.7, .5), "#c9793a", tf=g)                                        # rivets
     marks(a, spec, thread, "#d5641c", cream, cream, "#2f4f73")
-    return a, tops("#a9683a", ink, "#2f4f73", "#3c6088"), ((.9, .94, 1), (1.45, 1.45, 1.42), (.25, .32, .45), (.45, .54, .68))
+    top = tops("#2b4a70", ink, "#2f4f73", "#3c6088")                                                            # the block is a pair of jeans: waistband, fly, seams, hems
+    ts = lambda d, w=.3: top.shape(d, "none", thread, w, more='stroke-dasharray="1.1 .75"')
+    T = lambda *q: "M" + "L".join(f"{u},{H - v}" for u, v in q)
+    ts(T((4.9, 81.6), (13.3, 85.1), (22.2, 81.8))); ts(T((4.7, 80.6), (13.3, 84.1), (22.3, 80.8)))
+    ts(T((13.3, 84.1), (13.3, 75.0))); ts(f"M15.1,{H - 83.4}L15.1,{H - 78.6}C15.1,{H - 76.8} 14.6,{H - 76.0} 13.5,{H - 75.6}")
+    ts(T((4.1, 65.2), (7.3, 65.2))); ts(T((4.1, 65.9), (7.3, 65.9)))
+    top.shape(disc(13.3, H - 86.3, .75), brass)
+    for d in (f"M5.0,{H - 77.4}C7.6,{H - 77.0} 9.4,{H - 78.6} 9.7,{H - 82.2}",): ts(d)
+    return a, top, ((.9, .94, 1), (1.45, 1.45, 1.42), (.25, .32, .45), (.45, .54, .68))
 
 
 def sushi(spec):
