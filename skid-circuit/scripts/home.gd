@@ -310,7 +310,7 @@ func gust() -> void:
 
 
 func _draw_hero() -> void:
-	var a := Ui.accent
+	var a := Garage.stripe_for(Garage.paint())
 	# the stripes follow the hero box; the car sits on the main one
 	var hc := _hero.get_center()
 	var s := _hero_scale()

@@ -342,6 +342,9 @@ func _process(_d: float) -> bool:
 	g._on_action("garage_paint", 5)
 	var box := Garage.MODELS.map(func(m): return m.id).find("box")
 	check(Garage.model_index() == box and Ui.accent == Garage.PAINTS[5].color, "garage: model and paint saved, the HUD takes the paint")
+	check(Garage.stripe_for(Garage.PAINTS[5].color) == Garage.PAINTS[5].color, "menu stripe: the car's paint")
+	check(Garage.stripe_for(Garage.PAINTS[8].color) == Garage.STRIPE_DARK and Garage.stripe_for(Garage.PAINTS[9].color) == Garage.STRIPE_LIGHT,
+		"menu stripe: dark grey behind a white car, light grey behind a black one")
 	g.pick_class = ""
 	g._on_action("drift_race", "harbourhook")
 	check(g.player.model == box and g.player.color == Garage.PAINTS[5].color, "the player races the chosen car")

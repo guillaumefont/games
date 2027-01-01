@@ -228,6 +228,18 @@ static func accent_for(c: Color) -> Color:
 	return c
 
 
+## The menus' stripe behind the car: its paint, but dark grey behind a white car and light grey behind a
+## black one (Guillaume, 2027-01-01). The rest of the accent stays orange for those two.
+const STRIPE_DARK := Color("#5c626d")
+const STRIPE_LIGHT := Color("#aeb4be")
+
+
+static func stripe_for(c: Color) -> Color:
+	if c.s < 0.25:
+		return STRIPE_DARK if c.get_luminance() > 0.5 else STRIPE_LIGHT
+	return c
+
+
 # ---------------------------------------------------------------------------------------
 # Drawing (Guillaume, 2026-12-06: "Build them as very detailed 3d model, then project as a 2d
 # image"), then, after the 3D models looked too basic: "Ok draw the top down 2d version". Each model
