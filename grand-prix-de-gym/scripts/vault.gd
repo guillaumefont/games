@@ -2,6 +2,9 @@ class_name VaultEvent
 extends GymEvent
 ## Saut de cheval: tap to run, swipe up on the springboard, swipe up to push off the table,
 ## then the figures in the air (drawn: a loop for the double salto), then swipe down to land.
+## The run-up is free, on a drum roll; the take-off starts the music, and from there everything is on
+## the beat: the push on beat 1, the figures every two beats (a beat and a half after a slow run),
+## the landing on the last one.
 
 const BOARD_X := 405.0
 const TABLE_X := 520.0
@@ -12,11 +15,10 @@ const START_X := 40.0
 
 var x := START_X
 var v := 0.0
-var phase_t := 0.0
 var board_q := 1.0
 var speed_q := 0.0
 var push_q := 1.0
-var land_q := 1.0
+var flight_from := 0.0      ## clock at the push
 var flight_dur := 1.0
 var arc_h := 100.0
 var u := 0.0
@@ -38,26 +40,52 @@ func _init(level: int, difficulty: int) -> void:
 		c.key = k
 		cards.append(c)
 	cards.append(card({"name": "Réception", "dir": "D", "kind": "land"}))
+	beat = 0.44 / spd()
+	_plan()
 
 
 func board_window() -> float:
 	return 34.0 * tm()
 
 
+func musical() -> bool:
+	return phase in ["pre", "push", "flight"]
+
+
+## The figures' beats. A faster run and a good push give more time in the air for each of them.
+func _plan() -> void:
+	var q := (0.78 + 0.32 * speed_q) * (1.0 if push_q == 1.0 else 0.9) * (0.92 + 0.08 * board_q)
+	var gap := 2.0 if q >= 0.85 or phase in ["ready", "run"] else 1.5
+	var at := 1.0
+	for c: Dictionary in cards:
+		match c.kind:
+			"board":
+				c.time = 0.0
+			"push":
+				c.time = beat
+				at += gap
+			"skill":
+				c.time = at * beat
+				at += gap + (1.0 if c.key == "double" else 0.0)     # a loop takes longer to draw
+			"land":
+				c.time = ceilf(at) * beat
+
+
+func timed_cards() -> int:
+	return cards.size() - 1
+
+
 func in_window() -> bool:
-	var cd := current()
-	if cd.is_empty():
-		return false
-	match cd.kind:
-		"board":
-			return phase == "run" and absf(x - BOARD_X) < board_window()
-		"push":
-			return phase == "push"
-		"skill":
-			return phase == "flight" and anim.is_empty()
-		"land":
-			return phase == "flight" and (1.0 - u) * flight_dur < 0.38 * tm()
-	return false
+	return phase == "run" and absf(x - BOARD_X) < board_window()
+
+
+func timing_ok() -> bool:
+	if not musical():
+		return in_window()
+	if current().get("kind", "") == "skill":
+		# a late figure can still be caught up in the air
+		return phase == "flight" and anim.is_empty() and clock >= float(current().time) - window()
+	return near_beat()
 
 
 func can_arm() -> bool:
@@ -71,10 +99,8 @@ func perfect_now() -> bool:
 	if cd.kind == "board":
 		return phase == "run" and absf(x - BOARD_X) < 10.0 * tm()
 	if cd.kind == "skill":
-		return in_window() and u > 0.12
-	if cd.kind == "land":
-		return in_window() and (1.0 - u) * flight_dur < 0.15 * tm()
-	return in_window()
+		return phase == "flight" and anim.is_empty() and clock >= cd.time - 0.01
+	return super.perfect_now()
 
 
 func tap(_lx: float) -> void:
@@ -111,56 +137,54 @@ func gesture(dir: String) -> void:
 			cd.done = true
 			idx += 1
 			phase = "pre"
-			phase_t = 0.0
+			clock = 0.0
+			last_beat = 0
+			music_clock = -1.0
+			song_cue = true
+			_plan()
 		"push":
-			if phase != "push":
+			if not near_beat():
 				wrong(cd, "Trop tôt")
 				return
-			push_q = 1.0 if phase_t < 0.28 * tm() else 0.8
-			if push_q < 1.0:
-				penalty(0.1, "Poussée un peu tard")
-			say("Super poussée !" if push_q == 1.0 else "Poussée", Rules.GOOD)
-			sound("good")
+			var perfect := judge()
+			push_q = 1.0 if perfect or auto else 0.8
+			cheer("Poussée", perfect)
 			cd.done = true
 			idx += 1
-			_start_flight()
+			if phase == "push":
+				_start_flight()         # else as soon as her hands are on the table
 		"skill":
 			if not anim.is_empty():
 				return
-			if phase != "flight":
+			if phase != "flight" or not (timing_ok() or stroke_in):
 				wrong(cd, "Trop tôt")
 				return
+			var perfect := judge()
 			cd.done = true
 			idx += 1
 			d_score += float(cd.val)
 			var turns := 2.0 if cd.key == "double" else 1.0
 			anim = {"type": "vrille" if cd.key.begins_with("vrille") else "salto", "t": 0.0, "dur": 0.38 * turns, "turns": turns}
-			good(cd.name + " !")
+			cheer(cd.name, perfect)
 		"land":
 			if phase != "flight":
 				return
-			var left := (1.0 - u) * flight_dur
-			if left > 0.38 * tm():
+			if not near_beat() and not stroke_in:
 				wrong(cd, "Réception trop tôt")
 				return
+			var perfect := judge()
 			cd.done = true
 			idx += 1
-			land_q = 1.0 if left < 0.22 * tm() else 0.8
-			say("Réception parfaite !" if land_q == 1.0 else "Réception", Rules.GOOD)
-			sound("good")
+			cheer("Réception", perfect)
 
 
 func _start_flight() -> void:
 	phase = "flight"
 	u = 0.0
 	rot = 0.0
-	var n := 0
-	for c: Dictionary in cards:
-		if c.kind == "skill":
-			n += 2 if c.key == "double" else 1     # a loop takes longer to draw
-	# faster run and a good push give more time in the air for the figures
-	flight_dur = (0.6 * n + 0.75) * (0.78 + 0.32 * speed_q) * (1.0 if push_q == 1.0 else 0.9) * (0.92 + 0.08 * board_q)
-	flight_dur /= spd()
+	_plan()
+	flight_from = clock
+	flight_dur = maxf(0.1, float(cards[-1].time) - clock)
 	arc_h = 80.0 + 70.0 * speed_q + 25.0 * push_q
 
 
@@ -175,14 +199,14 @@ func _step(dt: float) -> void:
 				sound("bad")
 				finish(0.8)
 		"pre":
-			phase_t += dt
-			if phase_t >= 0.3:
+			if clock >= beat:
 				phase = "push"
-				phase_t = 0.0
+				if cards[1].done:
+					_start_flight()
 		"push":
-			phase_t += dt
-			if phase_t > 0.5 * tm():
+			if clock > cards[1].time + window():
 				push_q = 0.6
+				streak = 0
 				penalty(0.5, "Pas de poussée")
 				say("Pousse sur le cheval !", Rules.BAD)
 				sound("bad")
@@ -199,10 +223,9 @@ func _step(dt: float) -> void:
 					if anim.type == "salto":
 						rot = roundf(rot / TAU) * TAU
 					anim = {}
-			u += dt / flight_dur
+			u = (clock - flight_from) / flight_dur
 			if u >= 1.0:
 				u = 1.0
-				anim = {}
 				var missing := 0
 				for c: Dictionary in cards:
 					if c.kind == "skill" and not c.done:
@@ -212,11 +235,13 @@ func _step(dt: float) -> void:
 					penalty(1.0, "Chute (figures pas finies)")
 					say("Chute !", Rules.BAD)
 					sound("bad")
+				elif not cards[-1].done and (clock <= cards[-1].time + window() or stroke_in):
+					return              # on the mat: the landing's beat is now
 				elif not cards[-1].done:
+					streak = 0
 					penalty(0.5, "Réception pas tenue")
 					say("Réception pas tenue", Rules.BAD)
-				elif land_q < 1.0:
-					penalty(0.1, "Réception un peu tard")
+				anim = {}
 				phase = "landed"
 				finish(1.4)
 
@@ -226,7 +251,7 @@ func pose() -> Dictionary:
 		return {"type": "feet", "x": x, "y": Rules.GROUND, "run": phase == "run", "speed": v,
 			"arms": "swing" if phase == "run" else "down"}
 	if phase == "pre":
-		var k := clampf(phase_t / 0.3, 0.0, 1.0)
+		var k := clampf(clock / beat, 0.0, 1.0)
 		return {"type": "center", "x": lerpf(BOARD_X, TABLE_X, k),
 			"y": lerpf(Rules.GROUND - 39.0, TABLE_TOP - 39.0, k) - sin(k * PI) * 30.0, "a": PI * k}
 	if phase == "push":

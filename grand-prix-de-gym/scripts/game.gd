@@ -63,7 +63,7 @@ func _ready() -> void:
 		music.set_enabled(not music.enabled)
 		hud.set_sound(music.enabled)
 		if music.enabled and state == "play" and ev != null:
-			music.start_song(ev.kind, (ev as FloorEvent).beat if ev is FloorEvent else 0.0))
+			music.start_song(ev.kind if ev.musical() else "run", ev.beat))
 	hud.choice_changed.connect(_on_choice)
 	hud.update_pressed.connect(refresh_game)
 	hud.update_check_pressed.connect(version_tap)
@@ -115,7 +115,7 @@ func begin() -> void:
 	trails.clear()
 	state = "play"
 	hud.show_play()
-	music.start_song(ev.kind, (ev as FloorEvent).beat if ev is FloorEvent else 0.0)
+	music.start_song(ev.kind if ev.musical() else "run", ev.beat)
 
 
 func to_menu() -> void:
@@ -154,10 +154,13 @@ func show_result() -> void:
 			goal = "Niveau %d déjà ouvert (objectif %s)" % [level + 2, Rules.fmt1(need)]
 		else:
 			goal = "Il te faut %s pour débloquer le niveau %d." % [Rules.fmt1(need), level + 2]
+	var rhythm := PackedStringArray()
+	if ev.fail == "":
+		rhythm.append("En rythme : %d parfait%s sur %d" % [ev.perfects, "s" if ev.perfects > 1 else "", ev.timed_cards()])
 	hud.show_result(title, "—" if ev.fail != "" else Rules.fmt(tot),
 		"" if ev.fail != "" else "Difficulté " + Rules.fmt(ev.d_score),
 		"" if ev.fail != "" else "Exécution " + Rules.fmt(ev.e_score),
-		medal_text, medal_col, ev.notes, can_next, goal, opens)
+		medal_text, medal_col, rhythm + ev.notes, can_next, goal, opens)
 	if medal != "":
 		music.sfx("fanfare")
 
@@ -165,15 +168,18 @@ func show_result() -> void:
 func _process(dt: float) -> void:
 	t += dt
 	if state == "play" and ev != null:
-		if ev is FloorEvent:
-			(ev as FloorEvent).music_clock = music.song_time() if music.song else -1.0
-		# slow motion right when a gesture is due (eases in and out; the floor keeps the music's tempo)
+		ev.music_clock = music.song_time() if music.song and ev.musical() else -1.0
+		# slow motion on the vault's springboard (eases in and out); never in the music, which keeps its tempo
 		var want: float = Rules.DIFFS[ev.diff].slowmo if ev.in_window() else 1.0
-		# drawing a shape on time: almost frozen until the finger lifts
-		if drawing and ev.stroke_in and not ev is FloorEvent:
-			want = Rules.DIFFS[ev.diff].slowmo * 0.5
 		time_scale = lerpf(time_scale, want, 1.0 - exp(-dt * 12.0))
+		if ev.musical():
+			time_scale = 1.0
 		ev.update(dt * time_scale)
+		if ev.song_cue:
+			ev.song_cue = false
+			if music.song:
+				music.start_song(ev.kind, ev.beat)
+		music.layer = 2 if ev.streak >= 4 else (1 if ev.streak >= 2 else 0)
 		for s: Dictionary in ev.said:
 			hud.say(s.text, s.color)
 		ev.said.clear()

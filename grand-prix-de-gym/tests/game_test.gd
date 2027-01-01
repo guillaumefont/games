@@ -29,23 +29,8 @@ func play_well(ev: GymEvent) -> void:
 				v.tap(400.0)
 				if v.phase == "run" and absf(v.x - VaultEvent.BOARD_X) < 3.0:
 					v.gesture("U")
-			elif v.phase == "push":
-				v.gesture("U")
-			elif v.phase == "flight" and not cd.is_empty():
-				if cd.kind == "skill" and v.anim.is_empty():
-					v.gesture(cd.dir)
-				elif cd.kind == "land" and (1.0 - v.u) * v.flight_dur < 0.12 * v.tm():
-					v.gesture("D")
-		elif ev is BarsEvent:
-			var b := ev as BarsEvent
-			if b.phase == "swing" and not cd.is_empty() and Rules.ang_diff(b.theta, float(cd.zone_a)) < 0.05:
-				b.gesture(cd.dir)
-		elif ev is FloorEvent:
-			if not cd.is_empty() and absf((ev as FloorEvent).clock - cd.time) < 0.006:
-				ev.gesture(cd.dir)
-		elif ev is BeamEvent:
-			if not cd.is_empty() and absf((ev as BeamEvent).s - cd.s) < 2.0:
-				ev.gesture(cd.dir)
+		if ev.musical() and not cd.is_empty() and not cd.done and absf(ev.clock - cd.time) < 0.006:
+			ev.gesture(cd.dir)
 		ev.update(DT)
 
 
@@ -85,7 +70,7 @@ var _window_seen := false
 
 
 func check_once_window(ev: GymEvent) -> void:
-	_window_seen = _window_seen or ev.in_window()
+	_window_seen = _window_seen or ev.timing_ok()
 
 
 func _init() -> void:
@@ -109,6 +94,7 @@ func _init() -> void:
 				check(ev.fail == "" and not ev.fell, tag + ": no fall")
 				check(is_equal_approx(ev.d_score, ev.best_d), tag + ": every figure counted (D %.1f)" % ev.d_score)
 				check(is_equal_approx(ev.e_score, 10.0), tag + ": no deduction (E %.2f %s)" % [ev.e_score, ", ".join(ev.notes)])
+				check(ev.perfects == ev.timed_cards(), tag + ": every move perfectly in rhythm (%d of %d)" % [ev.perfects, ev.timed_cards()])
 				check(Rules.medal(ev.total(), ev.best_d + 10.0) == "or", tag + ": gold")
 
 	print("next move drawn in advance")
@@ -120,6 +106,7 @@ func _init() -> void:
 			var tag2 := "%s level %d" % [app, lv + 1]
 			check(_armed_seen * 2 >= ea.cards.size(), tag2 + ": moves can be drawn early (%d of %d)" % [_armed_seen, ea.cards.size()])
 			check(ea.fail == "" and not ea.fell and is_equal_approx(ea.d_score, ea.best_d), tag2 + ": every early move is done (D %.1f / %.1f)" % [ea.d_score, ea.best_d])
+			check(ea.perfects == 0 or ea is VaultEvent, tag2 + ": but only a move done on the beat is called perfect")
 			check(is_equal_approx(ea.e_score, 10.0), tag2 + ": on time, no deduction (E %.2f %s)" % [ea.e_score, ", ".join(ea.notes)])
 	var ew := Game.make_event("beam", 0, 1)
 	ew.input("D" if ew.current().dir != "D" else "U")
@@ -205,7 +192,7 @@ func _init() -> void:
 	print("beam: one pass for short routines, a drawn half-turn for long ones")
 	var short := Game.make_event("beam", 0, 1) as BeamEvent
 	check(short.passes == 1, "level 1 is a single pass")
-	check(short.cards[0].s / short.speed < 1.0, "and the first figure comes within a second (%.1f s)" % (short.cards[0].s / short.speed))
+	check(short.cards[0].time < 1.6, "and the first figure comes after three beats (%.1f s)" % short.cards[0].time)
 	var five := Game.make_event("beam", 4, 1) as BeamEvent
 	check(five.passes == 1, "three figures still fit in one pass")
 	var long_ := Game.make_event("beam", 9, 1) as BeamEvent
@@ -221,7 +208,7 @@ func _init() -> void:
 	while lazy.idx < lazy.cards.size() and lazy.current().key != "demitour" and guard < 120 * 60:
 		guard += 1
 		var c5 := lazy.current()
-		if absf(lazy.s - c5.s) < 2.0:
+		if absf(lazy.clock - c5.time) < 0.006:
 			lazy.gesture(c5.dir)
 		lazy.update(DT)
 	var hold := lazy.cards[lazy.idx]
@@ -232,7 +219,7 @@ func _init() -> void:
 		check_once_window(lazy)
 		lazy.update(DT)
 	check(waited and hold.missed and lazy.notes[-1].begins_with("Demi-tour"), "no U at the end: she waits, then turns by herself (−0,1)")
-	check(_window_seen, "and the half-turn is due (slow motion) while she waits")
+	check(_window_seen, "and the half-turn can be drawn while she waits")
 
 	print("bars: gestures come quickly")
 	var fast_b := Game.make_event("bars", 1, 1) as BarsEvent      # tour, tour, sortie
@@ -241,21 +228,24 @@ func _init() -> void:
 	while fast_b.idx < 2 and guard < 120 * 20:
 		guard += 1
 		var c6 := fast_b.current()
-		if fast_b.phase == "swing" and Rules.ang_diff(fast_b.theta, float(c6.zone_a)) < 0.05:
+		if absf(fast_b.clock - c6.time) < 0.006:
 			fast_b.gesture(c6.dir)
+			if fast_b.idx == 1:
+				a0 = fast_b.theta
 		fast_b.update(DT)
-	check(fast_b.theta - a0 < TAU, "two moves in less than one turn (%.0f°)" % rad_to_deg(fast_b.theta - a0))
+	check(fast_b.theta - a0 < PI + 0.1, "the next move comes half a turn later (%.0f°)" % rad_to_deg(fast_b.theta - a0))
 
 	print("drawing a shape takes time")
 	var sb2 := Game.make_event("bars", 9, 1) as BarsEvent       # starts with a loop (Soleil)
 	check(sb2.current().dir == "shape_o", "bars level 10 starts with a loop")
-	sb2.theta = float(sb2.current().zone_a)
+	sb2.clock = sb2.cards[0].time
 	sb2.stroke_begin()
-	sb2.theta += 1.5
+	for _i in 90:
+		sb2.update(DT)
 	sb2.gesture("shape_o")
 	check(sb2.idx == 1 and sb2.e_score == 10.0, "bars: a loop started in the arc counts even if it ends after")
 	var late := Game.make_event("bars", 9, 1) as BarsEvent
-	late.theta = float(late.current().zone_a) + 1.5
+	late.clock = late.cards[0].time + 0.5
 	late.stroke_begin()
 	late.gesture("shape_o")
 	check(late.idx == 0 and late.e_score < 10.0, "but one started outside is not on time")
@@ -273,16 +263,64 @@ func _init() -> void:
 	fl.gesture("shape_o")
 	check(fl.cards[ci].done and not fl.cards[ci].missed and is_equal_approx(fl.e_score, 10.0), "floor: a loop started on the beat is on the beat")
 
+	print("rhythm")
+	for app: String in ["vault", "bars", "floor", "beam"]:
+		for diff: int in 4:
+			for lv: int in 10:
+				var ry := Game.make_event(app, lv, diff)
+				var on_beat := true
+				var ordered := true
+				play_well(ry)
+				var n2 := 0
+				for c7: Dictionary in ry.cards:
+					if app == "vault" and c7.kind == "board":
+						continue
+					on_beat = on_beat and absf(c7.time / ry.beat - roundf(c7.time / ry.beat)) < 0.001
+					if n2 > 0:
+						ordered = ordered and c7.time - ry.cards[ry.cards.find(c7) - 1].time >= ry.beat * 1.99
+					n2 += 1
+				if not (on_beat and ordered and is_equal_approx(ry.e_score, 10.0) and is_equal_approx(ry.d_score, ry.best_d)):
+					check(false, "%s level %d, %s: on whole beats, two apart at least, playable (E %.1f)" % [app, lv + 1, Rules.DIFFS[diff].name, ry.e_score])
+	check(true, "all 160 routines checked: every move on a whole beat, two beats apart at least")
+	for app: String in ["bars", "floor", "beam"]:
+		var off := Game.make_event(app, 1, 1)
+		while off.clock < off.cards[0].time + off.perfect_window() + 0.03:
+			off.update(DT)
+		off.gesture(off.cards[0].dir)
+		check(off.idx == 1 and is_equal_approx(off.e_score, 9.9) and off.streak == 0, app + ": a little late counts, for −0,1")
+	var bs := Game.make_event("beam", 9, 1) as BeamEvent
+	var far := 0.0
+	var seen := 0
+	while bs.idx < bs.cards.size() and not bs.is_done():
+		var c8 := bs.current()
+		if absf(bs.clock - c8.time) < 0.006:
+			far = maxf(far, absf(bs.s - c8.s))
+			seen += 1
+			bs.gesture(c8.dir)
+		bs.update(DT)
+	check(seen == bs.cards.size() and far < 3.0, "beam: she is on each spot on its beat (%.1f off at most)" % far)
+	var sr := Game.make_event("vault", 9, 1) as VaultEvent
+	sr.tap(400.0)
+	while not sr.musical():
+		sr.v = 130.0
+		if absf(sr.x - VaultEvent.BOARD_X) < 3.0:
+			sr.gesture("U")
+		sr.update(DT)
+	check(sr.song_cue and sr.clock < 0.02, "vault: the take-off starts the song")
+	check(is_equal_approx(sr.cards[3].time - sr.cards[2].time, 1.5 * sr.beat), "a slow run leaves less time for each figure")
+	play_well(sr)
+	check(is_equal_approx(sr.d_score, sr.best_d) and not sr.fell, "but it can still be done")
+
 	print("slow motion")
 	var sv := Game.make_event("vault", 0, 1) as VaultEvent
 	sv.tap(400.0)
 	check(not sv.in_window(), "vault: no slow motion during the run-up")
 	sv.x = VaultEvent.BOARD_X
 	check(sv.in_window(), "vault: slow motion on the springboard")
-	var sbars := Game.make_event("bars", 0, 1) as BarsEvent
-	sbars.theta = float(sbars.current().zone_a)
-	check(sbars.in_window(), "bars: slow motion in the green arc")
-	check(not Game.make_event("floor", 0, 1).in_window(), "floor: no slow motion (it follows the music)")
+	for app: String in ["bars", "beam", "floor"]:
+		var sm := Game.make_event(app, 0, 1)
+		sm.clock = sm.cards[0].time
+		check(sm.timing_ok() and not sm.in_window(), app + ": none on the beat (it follows the music)")
 	check(Rules.DIFFS[0].slowmo < Rules.DIFFS[3].slowmo, "more slow motion in Facile than in Très difficile")
 
 	print("saves")

@@ -28,20 +28,7 @@ func bot() -> void:
 			v.tap(400.0)
 			if v.phase == "run" and absf(v.x - VaultEvent.BOARD_X) < 8.0:
 				v.gesture("U")
-		elif v.phase == "push":
-			v.gesture("U")
-		elif v.phase == "flight" and not cd.is_empty():
-			if cd.kind == "skill" and v.anim.is_empty() and v.u > 0.15:
-				v.gesture(cd.dir)
-			elif cd.kind == "land" and (1.0 - v.u) * v.flight_dur < 0.15:
-				v.gesture("D")
-	elif ev is BarsEvent:
-		if (ev as BarsEvent).phase == "swing" and (ev as BarsEvent).in_zone() and Rules.ang_diff((ev as BarsEvent).theta, float(cd.zone_a)) < 0.12:
-			ev.gesture(cd.dir)
-	elif ev is FloorEvent:
-		if not cd.is_empty() and absf((ev as FloorEvent).clock - cd.time) < 0.03:
-			ev.gesture(cd.dir)
-	elif not cd.is_empty() and absf((ev as BeamEvent).s - cd.s) < 4.0:
+	if ev.musical() and not cd.is_empty() and not cd.done and ev.timing_ok() and ev.clock >= cd.time - 0.02:
 		ev.gesture(cd.dir)
 
 
@@ -86,7 +73,7 @@ func _initialize() -> void:
 	game.level = 9
 	game.begin()
 	var t0 := 0.0
-	while t0 < 10.0 and not (game.ev.in_window() and game.hud.shown_t > 0.4):
+	while t0 < 10.0 and not (game.ev.timing_ok() and game.hud.shown_t > 0.4):
 		await process_frame
 		t0 += 1.0 / 60.0
 	var sz := game.get_viewport().get_visible_rect().size
@@ -117,7 +104,7 @@ func _initialize() -> void:
 	game.app = "beam"
 	game.level = 9
 	game.begin()
-	await play_until(func(e: GymEvent) -> bool: return e.current().get("key", "") == "demitour" and e.in_window() and game.hud.shown_t > 0.3, "beam_halfturn_card", 30.0)
+	await play_until(func(e: GymEvent) -> bool: return e.current().get("key", "") == "demitour" and e.timing_ok() and game.hud.shown_t > 0.3, "beam_halfturn_card", 30.0)
 	await play_until(func(e: GymEvent) -> bool: return not (e as BeamEvent).anim.is_empty() and (e as BeamEvent).anim.type == "pivot" and (e as BeamEvent).anim.t > 0.25, "beam_pivot")
 
 	game.app = "vault"
