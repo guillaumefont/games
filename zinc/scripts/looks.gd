@@ -251,6 +251,18 @@ const ALL := {
 			"wire": {"color": "f0f0f4", "rough": 0.25, "metal": 0.8},
 		},
 	},
+	"tournesol": {
+		"word": "SEED",
+		"target": "f0762b",
+		"palette": {"cream": "8b9142", "paper": "989e4f", "green": "fbf3dc", "green_dark": "f0e7cc", "red": "ffc62e", "amber": "fff0c2", "navy": "fbf3dc", "sand": "50571f"},
+		"label": "fbf3dc", "lane_letters": "4a2c1c", "sign": "f0e7cc",
+		"caps": ["f0762b", "ffc62e"], "rings": ["fbf3dc", "fbf3dc", "fbf3dc"],
+		"floor": {"rough": 0.8, "spec": 0.12}, "tops": {"rough": 0.6, "spec": 0.2},
+		"mats": {
+			"wall": {"color": "ece5d2", "rough": 0.45, "spec": 0.35}, "cabinet": {"color": "50571f"}, "wood": {"color": "ece5d2"}, "lip": {"color": "f0e9d6", "rough": 0.45}, "drain": {"color": "3a2416"},
+			"wire": {"color": "f2efe6", "rough": 0.25, "metal": 0.8}, "disc": {"color": "5d3822", "rough": 0.6}, "groove": {"color": "a8713c", "rough": 0.6},
+		},
+	},
 }
 
 ## Parts drawn the same on every board that has a look.

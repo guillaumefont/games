@@ -703,6 +703,29 @@ def papillon(spec):
     return a, tops("#30478f", ink, "#2b3f86", "#30478f"), ((.86, .9, 1), (1.5, 1.5, 1.48), (.22, .28, .5), (.42, .5, .72))
 
 
+def tournesol(spec):
+    """a sunflower whose heart is the turning disc, and a bee on its way to it"""
+    a, ink, cream, yellow, deep, orange = Art(), "#4a2c1c", "#fbf3dc", "#ffc62e", "#f2a81f", "#f0762b"
+    a.shape(rect(0, 0, W, H), "#8b9142")
+    (x, y), r = spec["disc"]["c"], spec["disc"]["r"]
+    a.shape(disc(x, H - y, r + .9), yellow)
+    for n0, inner, outer, w, c in ((.5, r - .5, 13.2, 2.1, deep), (0, r - .5, 11.6, 1.9, yellow)):
+        for k in range(15):
+            m = inner + (outer - inner) * .55
+            a.shape(f"M0,{-inner}C{-w},{-inner - 1} {-w * 1.25},{-m} 0,{-outer}C{w * 1.25},{-m} {w},{-inner - 1} 0,{-inner}Z", c,
+                    tf=f"translate({x} {H - y}) rotate({(k + n0) * 24})")
+    bee = "translate(22.6 53.2) rotate(24) scale(1.12)"
+    for tf in (" rotate(-32)", " rotate(18)"): a.shape("M0,-1.6C-3.6,-4.4 -3.2,-8.8 0,-9C3.2,-8.8 3.6,-4.4 0,-1.6Z", cream, tf=bee + tf)
+    a.shape(disc(5.0, .2, 1.75), ink, tf=bee)
+    body = disc(0, 0, 5.0, 3.1)
+    a.defs.append(f'<clipPath id="bee"><path d="{body}"/></clipPath>')
+    a.body.append(f'<g transform="{bee}"><g clip-path="url(#bee)"><path d="{rect(-6, -4, 12, 8)}" fill="{yellow}"/>' + "".join(f'<path d="{rect(q, -4, 1.45, 8)}" fill="{ink}"/>' for q in (-3.7, -.9, 1.9)) + "</g></g>")
+    a.shape("M5.9,-1.1C6.4,-2.3 7.2,-2.9 8.1,-3M6.3,-.8C7,-1.5 7.9,-1.8 8.8,-1.6", "none", ink, .32, tf=bee)
+    a.shape(disc(5.6, -.2, .36), cream, tf=bee)
+    marks(a, spec, yellow, yellow, cream, cream, "#50571f")
+    return a, tops("#5c6a2a", ink, "#50571f", "#5c6a2a"), ((.96, .95, .84), (1.5, 1.49, 1.42), (.38, .38, .22), (.66, .66, .42))
+
+
 # ---------------------------------------------------------------- files
 
 def studio(path, top, box, horizon, floor, w=256, h=128):
@@ -740,7 +763,7 @@ const {chromium} = require('playwright'), fs = require('fs');
 })();
 """
 
-BOARDS = {f.__name__: f for f in (ensemble, carrefour, eventail, kiosque, relais, velodrome, swing, slalom, toucan, ballon, phare, voltige, aimant, vague, cobra, corsaire, chevalier, manoir, stade, escargot, volcan, papillon)}
+BOARDS = {f.__name__: f for f in (ensemble, carrefour, eventail, kiosque, relais, velodrome, swing, slalom, toucan, ballon, phare, voltige, aimant, vague, cobra, corsaire, chevalier, manoir, stade, escargot, volcan, papillon, tournesol)}
 
 
 def main(ids):

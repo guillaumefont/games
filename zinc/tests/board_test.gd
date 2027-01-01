@@ -250,7 +250,8 @@ func _lock_rules(spec: Dictionary) -> void:
 			if b.state == "locked" and b.hold < 0.0:
 				zs.append(snappedf((b.z - float(spec.lock.z)) / cos(deg_to_rad(float(spec.lock.get("tilt", 0.0)))), 0.01))
 		zs.sort()
-		check(zs == [0.0, snappedf(2.0 * Table.BALL_R, 0.01)], "upright tube: the balls stack from the foot up (%s)" % str(zs))
+		var want := range(places - 1).map(func(k): return snappedf(2.0 * k * Table.BALL_R, 0.01))
+		check(zs == want, "upright tube: the balls stack from the foot up (%s)" % str(zs))
 	_sink(sim)
 	var out := 0
 	for i in int(4.0 * Sim.HZ):
