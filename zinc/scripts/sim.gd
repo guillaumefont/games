@@ -66,7 +66,7 @@ const SCORES := {
 	"bumper": 1000, "sling": 110, "lane": 500, "lane_lit": 5000, "spin": 100, "standup": 1500,
 	"drop": 2500, "bank": 25000, "ramp": 10000, "orbit": 5000, "inlane": 500, "outlane": 5000,
 	"scoop": 5000, "skill": 50000, "jackpot": 100000, "burst": 100000, "blast": 50000, "cellar": 150000, "stage": 75000, "loop": 15000, "disc": 1000, "cuplane": 5000, "tournee": 500000,
-	"deck": 20000, "bottle": 3000, "pin": 1000, "strike": 50000, "sail": 500, "gale": 50000, "duck": 5000, "ducks": 50000, "mole": 5000, "moles": 50000, "hole": 3000, "holes": 50000, "captive": 1000, "bell": 50000, "champagne": 50000, "deckloop": 25000, "door": 250000,
+	"deck": 20000, "bottle": 3000, "pin": 1000, "strike": 50000, "sail": 500, "gale": 50000, "duck": 5000, "ducks": 50000, "plate": 3000, "meal": 50000, "mole": 5000, "moles": 50000, "hole": 3000, "holes": 50000, "captive": 1000, "bell": 50000, "champagne": 50000, "deckloop": 25000, "door": 250000,
 }
 ## La caisse bursts every few visits in a ball and opens the secret door for a while.
 const CAISSE_BURST_EVERY := 3
@@ -210,6 +210,15 @@ var zip_time := 0.0            # how long a finished row keeps the flippers zipp
 var zip_t := 0.0               # seconds left of it
 var zip_shut := 0.0            # how far shut they are, 0 to 1
 var _zip_home := [Vector2.ZERO, Vector2.ZERO]
+var belt := false              # an oval counter with plates going round on it (spec.belt)
+var belt_a := Vector2.ZERO
+var belt_b := Vector2.ZERO
+var belt_r := 4.0
+var belt_len := 1.0            # once round its edge
+var belt_s := 0.0              # how far the belt has gone round, cm
+var belt_v := 1.0              # cm/s
+var plates: Array[bool] = []   # which places on the belt have a plate
+var plate_n := 0               # plates taken towards the next bonus
 var moles: Array[Vector2] = []  # targets that take turns to come up (spec.moles)
 var mole := -1                 # the one that is up, or -1 between two
 var mole_t := 1.5              # seconds until it goes down, or until the next comes up
@@ -243,6 +252,8 @@ const SAIL_R := 0.35
 const SLING_LOOP := 12         # after so many a ball may be going round for ever (LE JEAN): the kicks start to vary
 const ZIP_SHIFT := 1.2         # cm each flipper moves towards the other: 0.8 cm is left between them
 const ZIP_MOVE := 0.25         # seconds to shut or open
+const PLATE_REACH := 1.9        # a plate this far along the edge from the hit is taken
+const MEAL := 8                # so many plates pay the bonus
 const MOLE_R := 1.9
 const MOLE_UP := Vector2(3.0, 5.0)    # seconds a mole stays up
 const MOLE_GAP := Vector2(0.5, 1.2)   # and until the next
@@ -301,6 +312,16 @@ func _init(seed_value: int = 1, board: Dictionary = {}) -> void:
 	pin_flash.fill(0.0)
 	holes.resize(table.spec.get("holes", []).size())
 	holes.fill(false)
+	belt = table.spec.has("belt")
+	if belt:
+		var k: Dictionary = table.spec.belt
+		belt_a = Board.v2(k.a)
+		belt_b = Board.v2(k.b)
+		belt_r = float(k.r)
+		belt_len = 2.0 * belt_a.distance_to(belt_b) + TAU * belt_r
+		belt_v = belt_len / float(k.lap)
+		plates.resize(int(k.plates))
+		plates.fill(true)
 	for q in table.spec.get("moles", []):
 		moles.append(Board.v2(q))
 	duck = table.spec.has("duck")
@@ -589,6 +610,8 @@ func step(input: Dictionary = {}) -> void:
 			_mill(h)
 		if zip_time > 0.0:
 			_zip(dt / SUB)
+		if belt:
+			_belt(dt / SUB)
 		if moles:
 			_moles(dt / SUB)
 		if duck:
@@ -1033,6 +1056,84 @@ func _zip(h: float) -> void:
 	zip_shut = move_toward(zip_shut, 1.0 if zip_t > 0.0 else 0.0, h / ZIP_MOVE)
 	for i in 2:
 		flippers[i].pivot = _zip_home[i] + Vector2(ZIP_SHIFT * zip_shut * (1.0 if i == 0 else -1.0), 0.0)
+
+
+## The belt (spec.belt): the counter is solid, its plates go round on the edge (the sense of a clock). A knock on
+## the counter takes the plate that is passing there; the kitchen, at the far end, fills the empty places again.
+func _belt(h: float) -> void:
+	var was := belt_s
+	belt_s = fposmod(belt_s + belt_v * h, belt_len)
+	var step := belt_len / plates.size()
+	var kitchen := belt_a.distance_to(belt_b) + PI * belt_r * 0.5
+	for i in plates.size():
+		if not plates[i] and fposmod(was + i * step - kitchen, belt_len) > belt_len * 0.5 and fposmod(belt_s + i * step - kitchen, belt_len) < belt_len * 0.5:
+			plates[i] = true
+	for b in balls:
+		if b.state != "play" or b.layer != 0:
+			continue
+		var c := Geometry2D.get_closest_point_to_segment(b.p, belt_a, belt_b)
+		var d := b.p - c
+		var dist := d.length()
+		var reach := Table.BALL_R + belt_r
+		if dist >= reach or dist < 1e-6:
+			continue
+		var n := d / dist
+		b.p = c + n * reach
+		var vn := b.v.dot(n)
+		if vn >= 0.0:
+			continue
+		b.v -= 1.5 * vn * n
+		# the moving edge drags a ball that lies on it along, so none can rest on its round top
+		b.v += Vector2(n.y, -n.x) * minf(-vn, 20.0) * 0.3
+		if -vn > 45.0 and _ready("plate", 0.15):
+			_take_plate(belt_at(b.p))
+
+
+## How far round the belt the point nearest to `p` is: from the foot of its left side, up, over and down.
+func belt_at(p: Vector2) -> float:
+	var ax := belt_b - belt_a
+	var l := ax.length()
+	var u := ax / l
+	var left := Vector2(-u.y, u.x)
+	var t := (p - belt_a).dot(u)
+	var side := (p - belt_a).dot(left)
+	if t > l:
+		return l + belt_r * Vector2(left).angle_to(p - belt_b) * -1.0
+	if t < 0.0:
+		return 2.0 * l + PI * belt_r + belt_r * fposmod(-(-left).angle_to(p - belt_a), TAU)
+	return t if side > 0.0 else 2.0 * l + PI * belt_r - t
+
+
+## The point `inner` cm in from the edge at `s` cm round the belt.
+func belt_point(s: float, inner := 0.0) -> Vector2:
+	var ax := belt_b - belt_a
+	var l := ax.length()
+	var u := ax / l
+	var left := Vector2(-u.y, u.x)
+	var r := belt_r - inner
+	s = fposmod(s, belt_len)
+	if s < l:
+		return belt_a + u * s + left * r
+	s -= l
+	if s < PI * belt_r:
+		return belt_b + left.rotated(-s / belt_r) * r
+	s -= PI * belt_r
+	if s < l:
+		return belt_b - u * s - left * r
+	return belt_a + (-left).rotated(-(s - l) / belt_r) * r
+
+
+func _take_plate(at: float) -> void:
+	var best := -1
+	var gap := PLATE_REACH
+	for i in plates.size():
+		var d := absf(wrapf(belt_s + i * belt_len / plates.size() - at, -belt_len * 0.5, belt_len * 0.5))
+		if plates[i] and d < gap:
+			gap = d
+			best = i
+	if best >= 0:
+		plates[best] = false
+		_event("plate", best)
 
 
 ## The moles (spec.moles): one comes up at a time, never the same twice running and never under a ball, looks
@@ -1699,6 +1800,16 @@ func _on(kind: String, id: int, value: float) -> void:
 				_count("gale")
 				say("GRAND VENT", _fmt(SCORES.gale), 2.0)
 				_event("gale", 0)
+		"plate":
+			add_score(SCORES.plate * (1 + id % 3))     # the dearer the plate's colour
+			_count("plate")
+			plate_n += 1
+			if plate_n >= MEAL:
+				plate_n = 0
+				add_score(SCORES.meal)
+				_count("meal")
+				say("BON APPÉTIT", _fmt(SCORES.meal), 2.0)
+				_event("meal", 0)
 		"mole":
 			add_score(SCORES.mole)
 			_count("mole")

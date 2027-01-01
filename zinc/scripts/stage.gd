@@ -35,6 +35,10 @@ var mill: Node3D                   # the turning sails (spec.mill)
 var moles: Array[Node3D] = []       # the ones that come up out of the floor (spec.moles)
 var zip_at := 0.0
 var zipper: Node3D                 # the slider of the zip on the floor (spec.zip)
+var plate_nodes: Array[Node3D] = []   # the plates going round (spec.belt)
+var plate_up: Array[float] = []
+var cat_paw: Node3D                # the cat on the counter waves it when a plate is taken
+var cat_wave := 0.0
 var duck: Node3D                   # the gliding rubber duck (spec.duck)
 var cap_ball: MeshInstance3D       # the captive ball (spec.captive), the marks up its lane and the bell
 var cap_marks: Array = []          # [material, colour off, colour lit] of each
@@ -226,6 +230,7 @@ func setup(s: Sim) -> void:
 	_duck()
 	_moles()
 	_zipper()
+	_belt()
 	_mill()
 
 
@@ -489,6 +494,9 @@ func moving_parts() -> Array:
 		out.append(m)
 	if zipper != null:
 		out.append(zipper)
+	out.append_array(plate_nodes)
+	if cat_paw != null:
+		out.append(cat_paw)
 	if mill != null:
 		out.append(mill)
 	if cap_ball != null:
@@ -1307,6 +1315,82 @@ func _moles() -> void:
 			ball.call(Vector3(0.62 * x, 3.1, 0.95), Vector3(0.2, 0.24, 0.2), black)
 			ball.call(Vector3(1.25 * x, 0.75, 1.35), Vector3(0.55, 0.3, 0.5), pink)   # a paw
 			prism(PackedVector2Array([Vector2(0.2 * x - 0.16, -1.9), Vector2(0.2 * x + 0.16, -1.9), Vector2(0.2 * x + 0.16, -1.7), Vector2(0.2 * x - 0.16, -1.7)]), 1.25, 1.75, tooth, n)
+
+
+## The belt (spec.belt): an oval counter, plates of three colours on its edge, and a lucky cat in the middle.
+func _belt() -> void:
+	if not sim.belt:
+		return
+	var ring := func(inner: float) -> PackedVector2Array:
+		var out := PackedVector2Array()
+		for i in 72:
+			out.append(sim.belt_point(sim.belt_len * i / 72.0, inner))
+		return out
+	var wood := own_mat(Color("e9c48d"))
+	wood.roughness = 0.5
+	var steel := own_mat(Color("3a3236"))
+	steel.roughness = 0.45
+	var board := own_mat(Color("f3d9ae"))
+	board.roughness = 0.6
+	prism(ring.call(0.12), 0.0, 1.0, steel)
+	prism(ring.call(0.0), 1.0, 2.2, wood)
+	prism(ring.call(0.18), 2.2, 2.3, steel)          # the belt
+	prism(ring.call(2.25), 2.3, 2.5, board)
+	var ball := func(pos: Vector3, size: Vector3, m: Material, parent: Node3D) -> void:
+		var sp := SphereMesh.new()
+		sp.radius = 1.0
+		sp.height = 2.0
+		sp.radial_segments = 24
+		sp.rings = 12
+		add_mesh(sp, m, pos, parent).scale = size
+	var rice := own_mat(Color("fffdf6"))
+	var salmon := own_mat(Color("ff8a5c"))
+	salmon.roughness = 0.4
+	var nori := own_mat(Color("27302b"))
+	var egg := own_mat(Color("ffd257"))
+	var green := own_mat(Color("7fb552"))
+	for i in sim.plates.size():
+		var n := Node3D.new()
+		add_child(n)
+		plate_nodes.append(n)
+		plate_up.append(1.0)
+		var china := own_mat([Color("fffaf0"), Color("5aa7b8"), Color("86b85a")][i % 3])
+		china.roughness = 0.25
+		cyl(1.12, 0.75, 0.22, Vector3.ZERO, china, 32, n)
+		match i % 3:
+			0:       # salmon on rice
+				ball.call(Vector3(0, 0.45, 0), Vector3(0.72, 0.34, 0.42), rice, n)
+				ball.call(Vector3(0, 0.68, 0), Vector3(0.82, 0.24, 0.46), salmon, n)
+			1:       # two rolls
+				for x in [-0.42, 0.42]:
+					cyl(0.38, 0.38, 0.55, Vector3(x, 0.22, 0), nori, 20, n)
+					cyl(0.31, 0.31, 0.03, Vector3(x, 0.77, 0), rice, 20, n)
+					cyl(0.14, 0.14, 0.03, Vector3(x, 0.8, 0), salmon if x < 0 else green, 12, n)
+			2:       # egg with its band
+				ball.call(Vector3(0, 0.45, 0), Vector3(0.72, 0.34, 0.42), rice, n)
+				ball.call(Vector3(0, 0.7, 0), Vector3(0.78, 0.22, 0.44), egg, n)
+				ball.call(Vector3(0, 0.58, 0), Vector3(0.18, 0.44, 0.52), nori, n)
+	var cat := Node3D.new()
+	cat.position = v3((sim.belt_a + sim.belt_b) * 0.5, 2.5)
+	add_child(cat)
+	var pink := own_mat(Color("f29a92"))
+	var gold := own_mat(Color("f2b632"))
+	gold.roughness = 0.3
+	var red := own_mat(Color("d8453a"))
+	ball.call(Vector3(0, 0.9, 0.1), Vector3(1.0, 1.1, 0.9), rice, cat)
+	ball.call(Vector3(0, 2.35, 0.1), Vector3(1.02, 0.85, 0.85), rice, cat)
+	cyl(0.72, 0.78, 0.22, Vector3(0, 1.6, 0.1), red, 24, cat)
+	ball.call(Vector3(0, 1.45, 0.95), Vector3(0.24, 0.24, 0.2), gold, cat)
+	for x in [-1.0, 1.0]:
+		cyl(0.02, 0.36, 0.6, Vector3(0.58 * x, 2.85, 0.0), rice, 4, cat)
+		ball.call(Vector3(0.38 * x, 2.55, 0.86), Vector3(0.12, 0.15, 0.1), nori, cat)
+		ball.call(Vector3(0.62 * x, 2.25, 0.74), Vector3(0.16, 0.1, 0.1), pink, cat)
+	ball.call(Vector3(0, 2.3, 0.95), Vector3(0.1, 0.07, 0.08), pink, cat)
+	cat_paw = Node3D.new()
+	cat_paw.position = v3((sim.belt_a + sim.belt_b) * 0.5, 2.5) + Vector3(1.0, 1.3, 0.2)
+	add_child(cat_paw)
+	ball.call(Vector3(0.1, 0.65, 0.1), Vector3(0.3, 0.85, 0.3), rice, cat_paw)
+	ball.call(Vector3(0.1, 1.45, 0.2), Vector3(0.38, 0.34, 0.36), rice, cat_paw)
 
 
 ## The zip's slider (spec.zip): flat brass on the floor, balls roll over it. Its teeth are painted.
@@ -2489,6 +2573,18 @@ func _process(delta: float) -> void:
 		moles[i].position.y = lerpf(-3.9, 0.0, up)
 		moles[i].scale.y = 0.75 if sim.mole < 0 and sim.mole_hit else 1.0
 		moles[i].rotation.y = 0.5 * sin(sim.mole_t * 2.6) if i == sim.mole else 0.0
+	for i in plate_nodes.size():
+		var on: bool = sim.plates[i]
+		if not on and plate_up[i] == 1.0:
+			cat_wave = 1.2
+		plate_up[i] = move_toward(plate_up[i], 1.0 if on else 0.0, delta * 4.0)
+		var left := plate_up[i]
+		plate_nodes[i].visible = left > 0.0
+		plate_nodes[i].position = v3(sim.belt_point(sim.belt_s + i * sim.belt_len / sim.plates.size(), 1.2), 2.42 + (0.0 if on else 5.0 * (1.0 - left)))
+		plate_nodes[i].scale = Vector3.ONE * maxf(left, 0.01)
+	if cat_paw != null:
+		cat_wave = maxf(0.0, cat_wave - delta)
+		cat_paw.rotation.x = 0.55 * sin(cat_wave * 18.0) * minf(1.0, cat_wave * 2.0)
 	if zipper != null:
 		# up at the top when the flippers zip together, then down as their time runs out
 		var to := sim.zip_t / sim.zip_time

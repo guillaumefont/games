@@ -1016,6 +1016,28 @@ def jean(spec):
     return a, tops("#a9683a", ink, "#2f4f73", "#3c6088"), ((.9, .94, 1), (1.45, 1.45, 1.42), (.25, .32, .45), (.45, .54, .68))
 
 
+def sushi(spec):
+    """red lacquer with a pale wave pattern, and a piece of salmon sushi that is glad to see you"""
+    a, ink, cream, gold, salmon = Art(), "#2c2226", "#fff4e2", "#f0a92e", "#ff8a5c"
+    a.shape(rect(0, 0, W, H), "#c4473b")
+    for j in range(0, 37):                                                                                     # waves, a shade apart from the lacquer
+        for i in range(-1, 9):
+            x, y = i * 6 + (3 if j % 2 else 0), j * 3
+            for r in (2.7, 1.7, .7): a.shape(f"M{x - r},{y}A{r},{r} 0 0 1 {x + r},{y}", "none", "#bd4136", .3)
+    g = "translate(24 62)"
+    a.shape("M-10.4,3.6C-10.4,1.4 10.4,1.4 10.4,3.6C10.4,6.6 5.4,7.9 0,7.9C-5.4,7.9 -10.4,6.6 -10.4,3.6Z", "#8f2f29", tf=g)       # its plate
+    a.shape("M-10.4,2.6C-10.4,.4 10.4,.4 10.4,2.6C10.4,5.6 5.4,6.9 0,6.9C-5.4,6.9 -10.4,5.6 -10.4,2.6Z", "#f3dfbd", tf=g)
+    a.shape("M-6.9,-1.0C-7.4,2.6 -6.0,4.4 -3.4,4.5L3.4,4.5C6.0,4.4 7.4,2.6 6.9,-1.0Z", cream, tf=g)            # rice
+    a.shape("M-8.2,.2C-8.6,-4.2 -4.6,-6.6 0,-6.6C4.6,-6.6 8.6,-4.2 8.2,.2C7.8,1.6 6.6,1.0 5.4,.3C2.0,-.7 -2.0,-.7 -5.4,.3C-6.6,1.0 -7.8,1.6 -8.2,.2Z", salmon, tf=g)
+    for d in ("M-5.9,-3.9C-5.2,-2.9 -5.0,-1.8 -5.1,-.8", "M-2.5,-5.6C-1.9,-4.2 -1.7,-2.8 -1.8,-1.6", "M1.3,-5.8C1.9,-4.4 2.1,-2.9 2.0,-1.6", "M4.8,-4.7C5.3,-3.6 5.5,-2.4 5.3,-1.1"): a.shape(d, "none", "#ffc2a3", .55, tf=g)
+    for s in (-1, 1):
+        a.shape(disc(2.3 * s, 1.5, .52), ink, tf=g); a.shape(disc(2.3 * s + .17, 1.32, .16), "#ffffff", tf=g)
+        a.shape(disc(3.9 * s, 2.5, .62), "#f9b9a4", tf=g)
+    a.shape("M-.8,2.1C-.5,2.9 .5,2.9 .8,2.1", "none", ink, .36, tf=g)
+    marks(a, spec, gold, gold, cream, cream, "#2c2226")
+    return a, tops("#3a3236", ink, "#2c2226", "#4a4044"), ((1, .95, .9), (1.45, 1.42, 1.38), (.4, .2, .18), (.68, .42, .38))
+
+
 # ---------------------------------------------------------------- files
 
 def studio(path, top, box, horizon, floor, w=256, h=128):
@@ -1053,7 +1075,7 @@ const {chromium} = require('playwright'), fs = require('fs');
 })();
 """
 
-BOARDS = {f.__name__: f for f in (ensemble, carrefour, eventail, kiosque, relais, velodrome, swing, slalom, toucan, ballon, phare, voltige, aimant, vague, cobra, corsaire, chevalier, manoir, stade, escargot, volcan, papillon, tournesol, paquebot, renard, rapide, hippodrome, piano, bowling, costaud, gruyere, canard, moulin, taupe, jean)}
+BOARDS = {f.__name__: f for f in (ensemble, carrefour, eventail, kiosque, relais, velodrome, swing, slalom, toucan, ballon, phare, voltige, aimant, vague, cobra, corsaire, chevalier, manoir, stade, escargot, volcan, papillon, tournesol, paquebot, renard, rapide, hippodrome, piano, bowling, costaud, gruyere, canard, moulin, taupe, jean, sushi)}
 
 
 def main(ids):

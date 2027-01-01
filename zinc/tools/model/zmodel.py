@@ -447,6 +447,8 @@ def compile_board(desc, lenient=False):
         part("duck", _duck, desc["duck"])
     if "moles" in desc:
         part("moles", _moles, desc["moles"])
+    if "belt" in desc:
+        part("belt", _belt, desc["belt"])
     if "zip" in desc:
         b.must(bool(desc.get("banks")), "Zip", "a row of falling targets to close it")
         part("zip", _zip, desc["zip"])
@@ -1179,6 +1181,18 @@ def _moles(b, k):
     b.spec["moles"] = [list(p) for p in at]
     for i, p in enumerate(at):
         b.solid("target", f"mole {i + 1}", [p], MOLE_R)
+
+
+def _belt(b, k):
+    """LE SUSHI (2027-01-01): an oval counter on the floor, `at` its two centres, `r` its radius, with `plates` going
+    round on its rim once in `lap` seconds. A ball that hits the counter takes the plate that is passing there."""
+    p, q = (cell(c) for c in k["at"])
+    r, n = float(k.get("r", 4.0)), int(k.get("plates", 8))
+    way = 2 * dist(p, q) + 2 * math.pi * r
+    b.must(3.0 <= r <= 6.0, "Belt", f"radius {r:.1f} cm (3 to 6)")
+    b.must(way / n >= 3.4, "Belt", f"a plate every {way / n:.1f} cm (at least 3.4)")
+    b.spec["belt"] = {"a": list(p), "b": list(q), "r": r, "plates": n, "lap": float(k.get("lap", 16))}
+    b.solid("target", "belt", [p, q], r)
 
 
 def _zip(b, k):

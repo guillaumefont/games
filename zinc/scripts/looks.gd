@@ -408,6 +408,18 @@ const ALL := {
 			"wire": {"color": "e6c27a", "rough": 0.25, "metal": 0.8},
 		},
 	},
+	"sushi": {
+		"word": "MAKI",
+		"target": "ffc857",
+		"palette": {"cream": "c4473b", "paper": "d25a4c", "green": "fff4e2", "green_dark": "f6e6cc", "red": "e8922a", "amber": "fff0c2", "navy": "fff4e2", "sand": "93302a"},
+		"label": "fff4e2", "lane_letters": "3a2024", "sign": "f6e6cc",
+		"caps": ["2c2a2e", "2c2a2e"], "rings": ["fffdf6", "ff8a5c", "7fb552"],
+		"floor": {"rough": 0.35, "spec": 0.45}, "tops": {"rough": 0.35, "spec": 0.45},
+		"mats": {
+			"wall": {"color": "3a3236", "rough": 0.35, "spec": 0.45}, "cabinet": {"color": "2c2226"}, "wood": {"color": "3a3236"}, "lip": {"color": "4a4044", "rough": 0.4}, "drain": {"color": "2c2226"},
+			"wire": {"color": "f0d9a8", "rough": 0.25, "metal": 0.8},
+		},
+	},
 }
 
 ## Parts drawn the same on every board that has a look.
