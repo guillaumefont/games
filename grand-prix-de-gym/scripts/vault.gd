@@ -60,6 +60,10 @@ func in_window() -> bool:
 	return false
 
 
+func air_k() -> float:
+	return clampf(anim.t / anim.dur, 0.0, 1.0) if phase == "flight" and not anim.is_empty() else -1.0
+
+
 func can_arm() -> bool:
 	return phase in ["ready", "run", "pre", "push", "flight"]
 
