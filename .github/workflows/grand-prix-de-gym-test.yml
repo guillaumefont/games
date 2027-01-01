@@ -31,6 +31,8 @@ jobs:
         run: ./godot --headless --path . --script tests/game_test.gd
       - name: The gymnast and the arena (poses, landings, ragdoll fall, beam spots, music)
         run: ./godot --headless --path . --script tests/body_test.gd
+      - name: Juice (slow motion on beautiful moves, crowd, hall sounds)
+        run: ./godot --headless --path . --fixed-fps 60 --script tests/juice_test.gd
       - name: Self-update (pack download, checks, APK offer)
         run: ./godot --headless --path . --script tests/update_test.gd
       - name: Drawn gestures (loop, U, L, J, Z recognised, not mixed up)

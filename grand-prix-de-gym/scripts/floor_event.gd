@@ -78,6 +78,17 @@ func gesture(dir: String) -> void:
 		"from": wp, "to": (wp + 1) % PATH.size()}
 
 
+func air_k() -> float:
+	if anim.is_empty() or anim.type not in ["high", "twist", "double"]:
+		return -1.0
+	return clampf(anim.t / anim.dur, 0.0, 1.0)
+
+
+## Only the last move: before it, the routine follows the music.
+func can_slow() -> bool:
+	return idx >= cards.size()
+
+
 func can_arm() -> bool:
 	return phase == "play"
 

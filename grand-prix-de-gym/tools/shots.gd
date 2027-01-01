@@ -120,6 +120,13 @@ func _initialize() -> void:
 	await play_until(func(e: GymEvent) -> bool: return e.current().get("key", "") == "demitour" and e.in_window() and game.hud.shown_t > 0.3, "beam_halfturn_card", 30.0)
 	await play_until(func(e: GymEvent) -> bool: return not (e as BeamEvent).anim.is_empty() and (e as BeamEvent).anim.type == "pivot" and (e as BeamEvent).anim.t > 0.25, "beam_pivot")
 
+	# the slow motion, ribbons and stars of a beautiful dismount, then the crowd and the confetti
+	game.app = "beam"
+	game.level = 5
+	game.begin()
+	await play_until(func(e: GymEvent) -> bool: return e.idx >= e.cards.size() and game.juice.speed() < 1.0 and e.air_k() > 0.45, "juice_slow", 40.0)
+	await play_until(func(e: GymEvent) -> bool: return e.is_done() and e.result_in < 0.95, "juice_landing", 40.0)
+
 	game.app = "vault"
 	game.level = 9
 	game.begin()

@@ -17,6 +17,7 @@ var gymnast: Gymnast
 var camera := Camera3D.new()
 var music: Music
 var hud: Hud
+var juice := Juice.new()            ## slow motion on beautiful moves, crowd, stars, hall sounds
 var cam_pos := Vector3(0, 2, 6)
 var cam_look := Vector3(0, 1, 0)
 var _cam_set := false
@@ -53,6 +54,10 @@ func _ready() -> void:
 	hud = Hud.new()
 	hud.game = self
 	add_child(hud)
+	juice.arena = arena
+	juice.gymnast = gymnast
+	juice.hud = hud
+	add_child(juice)
 	hud.start_pressed.connect(begin)
 	hud.again_pressed.connect(begin)
 	hud.next_pressed.connect(func() -> void:
@@ -61,6 +66,7 @@ func _ready() -> void:
 	hud.menu_pressed.connect(to_menu)
 	hud.sound_pressed.connect(func() -> void:
 		music.set_enabled(not music.enabled)
+		juice.sounds.set_enabled(music.enabled)
 		hud.set_sound(music.enabled)
 		if music.enabled and state == "play" and ev != null:
 			music.start_song(ev.kind, (ev as FloorEvent).beat if ev is FloorEvent else 0.0))
@@ -115,6 +121,7 @@ func begin() -> void:
 	trails.clear()
 	state = "play"
 	hud.show_play()
+	juice.start(ev)
 	music.start_song(ev.kind, (ev as FloorEvent).beat if ev is FloorEvent else 0.0)
 
 
@@ -122,6 +129,7 @@ func to_menu() -> void:
 	music.stop_song()
 	state = "menu"
 	ev = null
+	juice.start(null)
 	hud.show_menu(save, app, level)
 
 
@@ -160,6 +168,7 @@ func show_result() -> void:
 		medal_text, medal_col, ev.notes, can_next, goal, opens)
 	if medal != "":
 		music.sfx("fanfare")
+	juice.medal(medal)
 
 
 func _process(dt: float) -> void:
@@ -172,6 +181,7 @@ func _process(dt: float) -> void:
 		# drawing a shape on time: almost frozen until the finger lifts
 		if drawing and ev.stroke_in and not ev is FloorEvent:
 			want = Rules.DIFFS[ev.diff].slowmo * 0.5
+		want = minf(want, juice.speed())
 		time_scale = lerpf(time_scale, want, 1.0 - exp(-dt * 12.0))
 		ev.update(dt * time_scale)
 		for s: Dictionary in ev.said:
@@ -180,6 +190,7 @@ func _process(dt: float) -> void:
 		for s: String in ev.sounds:
 			music.sfx(s)
 		ev.sounds.clear()
+		juice.watch(dt)
 		if ev.is_done() and ev.result_in <= 0.0:
 			show_result()
 	var kind := _kind()
@@ -191,7 +202,9 @@ func _process(dt: float) -> void:
 		# the badge's photo: a close-up of the gymnast
 		var p := gymnast.pelvis_pos()
 		hud.menu.photo_cam.look_at_from_position(p + Vector3(0.8, 0.5, 1.25), p + Vector3(0, 0.32, 0))
+	juice.tick(dt, state == "play", Color(save.color))
 	_update_camera(dt, kind)
+	juice.move_camera(camera)
 	_tick_strokes(dt)
 	hud.tick(dt)
 
