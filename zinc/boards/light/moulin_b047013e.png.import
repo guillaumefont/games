@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cnnalhuconjab"
-path="res://.godot/imported/moulin_ebf83619.png-55e8f7986ad765da76787074d08ad48d.ctex"
+uid="uid://duwxgbxhlb65s"
+path="res://.godot/imported/moulin_b047013e.png-4e2cfc24dc9497c44a9f4ffa2540c7db.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://boards/light/moulin_ebf83619.png"
-dest_files=["res://.godot/imported/moulin_ebf83619.png-55e8f7986ad765da76787074d08ad48d.ctex"]
+source_file="res://boards/light/moulin_b047013e.png"
+dest_files=["res://.godot/imported/moulin_b047013e.png-4e2cfc24dc9497c44a9f4ffa2540c7db.ctex"]
 
 [params]
 
