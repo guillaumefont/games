@@ -441,6 +441,8 @@ def compile_board(desc, lenient=False):
     part("pops", _pops, desc.get("pops", []))
     if "pins" in desc:
         part("pins", _pins, desc["pins"])
+    if "holes" in desc:
+        part("holes", _holes, desc["holes"])
     if "captive" in desc:
         part("captive", _captive, desc["captive"])
     if "lanes" in desc:
@@ -1136,6 +1138,16 @@ def _pins(b, pins):
     b.spec["pins"] = [list(cell(p)) for p in pins]
     for i, p in enumerate(pins):
         b.solid("pin", f"pin {i + 1}", [cell(p)], PIN_R)
+
+
+def _holes(b, holes):
+    """LE GRUYERE (2027-01-01): shallow holes in the open floor, `holes: [{at: [x, y], kick: [vx, vy]}, ...]`. A slow
+    ball drops in, scores and is kicked out again; a fast one skips over. They are no obstacle, so nothing solid."""
+    b.spec["holes"] = [{"p": list(cell(h["at"])), "kick": [float(v) for v in h["kick"]]} for h in holes]
+    ps = [cell(h["at"]) for h in holes]
+    for i, p in enumerate(ps):
+        near = min([dist(p, q) for j, q in enumerate(ps) if j != i] or [99.0])
+        b.must(near >= 2 * BALL, "Holes apart", f"hole {i + 1}: {near:.1f} cm from the next one (>= {2 * BALL:.1f})")
 
 
 def _captive(b, c):
