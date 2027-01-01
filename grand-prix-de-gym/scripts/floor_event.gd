@@ -75,6 +75,12 @@ func _start_move(cd: Dictionary) -> void:
 		"from": wp, "to": (wp + 1) % PATH.size()}
 
 
+func air_k() -> float:
+	if anim.is_empty() or anim.type not in ["high", "twist", "double"]:
+		return -1.0
+	return clampf(anim.t / anim.dur, 0.0, 1.0)
+
+
 func can_arm() -> bool:
 	return phase == "play"
 

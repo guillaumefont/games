@@ -13,6 +13,26 @@ var marks_root := Node3D.new()
 var marks: Array = []               ## beam spots: {node, pad, col, sign, label}
 var marks_for: GymEvent
 var _arrows := {}
+var seats: Array[Vector3] = []      ## where the crowd sits
+var crowd_mat: ShaderMaterial
+
+## The crowd jumps on its seats, each one in their own time (on the graphics chip: it costs nothing).
+const CROWD_SHADER := """
+shader_type spatial;
+uniform float hype = 0.0;
+uniform float clock = 0.0;
+void vertex() {
+	float id = float(INSTANCE_ID);
+	float own = fract(sin(id * 12.9898) * 43758.5453);
+	float jump = abs(sin(clock * (5.0 + 2.5 * own) + own * 6.2832));
+	VERTEX.y += jump * hype * (0.16 + 0.22 * own);
+	VERTEX.x += sin(clock * 1.3 + own * 6.2832) * 0.02;
+}
+void fragment() {
+	ALBEDO = COLOR.rgb;
+	ROUGHNESS = 0.8;
+}
+"""
 
 
 static func mat(c: String, rough := 0.7, metal := 0.0) -> StandardMaterial3D:
@@ -101,7 +121,6 @@ func _build_hall() -> void:
 
 	# stands with the crowd, behind and on both sides
 	var tier := mat("#26357a")
-	var seats: Array[Vector3] = []
 	for k in 6:
 		var h := (k + 1) * 0.45
 		box(Vector3(34, h, 1.1), tier, self, Vector3(0, h / 2.0, -6.0 - k * 1.1))
@@ -122,10 +141,11 @@ func _build_hall() -> void:
 		mm.set_instance_color(i, Color(cols[(i * 7) % 6]))
 	var crowd := MultiMeshInstance3D.new()
 	crowd.multimesh = mm
-	var cm := StandardMaterial3D.new()
-	cm.vertex_color_use_as_albedo = true
-	cm.roughness = 0.8
-	crowd.material_override = cm
+	var sh := Shader.new()
+	sh.code = CROWD_SHADER
+	crowd_mat = ShaderMaterial.new()
+	crowd_mat.shader = sh
+	crowd.material_override = crowd_mat
 	crowd.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(crowd)
 
@@ -256,6 +276,12 @@ func arrow_texture(dir: String) -> ImageTexture:
 
 
 # ------------------------------------------------------------------ per frame
+
+## hype: 0 (sitting) to 1 (jumping); clock: seconds.
+func set_crowd(hype: float, clock: float) -> void:
+	crowd_mat.set_shader_parameter("hype", hype)
+	crowd_mat.set_shader_parameter("clock", clock)
+
 
 func update(ev: GymEvent, t: float) -> void:
 	# vault: the springboard lights up during the take-off window

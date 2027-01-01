@@ -138,6 +138,12 @@ func timing_ok() -> bool:
 	return phase == "walk" and anim.is_empty() and near_beat()
 
 
+func air_k() -> float:
+	if anim.is_empty() or anim.type not in ["tuckjump", "stag", "cat", "flip", "dismount"]:
+		return -1.0
+	return clampf(anim.t / anim.dur, 0.0, 1.0)
+
+
 func can_arm() -> bool:
 	return phase == "walk"
 

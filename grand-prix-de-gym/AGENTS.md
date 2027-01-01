@@ -13,7 +13,7 @@ French text, big shapes, short words.
   shapes (`Gestures`: a loop, U, L, J, Z), recognised generously (it is a child's game). The cards
   ("pancartes") come down a column on the right: only the next one waits above a frame, small, so
   you see what is coming (Guillaume, 2026-12-01: the next one, not all of them), and the current one drops into the frame when the
-  gesture is due, as the slow motion starts; on the floor they come down with the music and reach
+  gesture is due: they come down with the music and reach
   the frame on the beat. The finger's line is drawn on screen
   (green when it counted, red when not). A shape started on time keeps its timing until the finger
   lifts, and time almost freezes while it is drawn. The next move can also be drawn early, as soon as its card is shown: it is kept ("Prête !", green tick on the card) and she does it by herself at its best moment (`GymEvent.input`, `armed`, `perfect_now()`; only the next move, order unchanged; a wrong gesture still costs points). Guillaume, 2026-12-13. Taps only for the vault's run-up. Keyboard:
@@ -116,6 +116,16 @@ Per apparatus (`scripts/vault.gd`, `bars.gd`, `floor_event.gd`, `beam.gd`, all `
   portrait on Android. A landscape window (computer browser) still works: `Game._fit_window()` switches
   the base size to 1280 x 640 and the camera uses its landscape framing. In portrait
   `Game._portrait_camera()` uses a taller lens and follows her closer on every apparatus.
+- `juice.gd` (+ `crowd_sounds.gd`): the excitement (Guillaume, 2027-01-01). It watches the routine and
+  never changes its rules or score. A clean move: stars, claps, the crowd jumps. The beautiful ones
+  (`Juice.is_beautiful`: the hardest of the routine and the last; in the vault only the last figure): slow
+  motion at the top (`speed()`, only if `GymEvent.can_slow()`: the last move only, never on the vault, the
+  rest follows the music), camera closer, ribbons behind her feet. Clean moves in a row: "3 de suite !".
+  Landings: chalk, a small shake, applause; no fault at all: confetti and "Sans faute !". A fall: "oh". Free training has
+  no cards: stars on every figure in the air, slow motion on the dismounts and the doubles.
+  An apparatus says how far she is through a figure in the air with `air_k()`. The crowd moves in a
+  shader (`Arena.CROWD_SHADER`). Hall sounds are synthesised once, into their own players, apart from
+  the music's stream and clock. Tested in `tests/juice_test.gd`.
 - `game.gd`: states, camera, input. `music.gd`: everything synthesised in an
   AudioStreamGenerator (one loop per apparatus, effects), no audio files.
 

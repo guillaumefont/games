@@ -78,6 +78,10 @@ func timing_ok() -> bool:
 	return in_zone()
 
 
+func air_k() -> float:
+	return clampf(fly.t / fly.dur, 0.0, 1.0) if phase in ["fly", "dismount"] else -1.0
+
+
 func can_arm() -> bool:
 	return phase in ["swing", "fly"]
 
