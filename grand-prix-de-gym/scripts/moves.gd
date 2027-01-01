@@ -289,6 +289,21 @@ static func sample(name: String, k: float) -> Dictionary:
 	return out
 
 
+## How far she is through the (last) flight of a figure: 0 until she leaves the ground, then 0 -> 1,
+## and -1 once her feet are down again (the stars, the landing's dust and the slow motion follow it).
+static func air_k(name: String, k: float) -> float:
+	var rows: Array = MOVES[name]
+	var b := rows.size() - 1
+	while rows[b - 1][5] != "A":
+		b -= 1
+	var a := b - 1
+	while rows[a - 1][5] == "A":
+		a -= 1
+	if k >= float(rows[b][0]) and b < rows.size() - 1:
+		return -1.0
+	return clampf((k - float(rows[a][0])) / (float(rows[b][0]) - float(rows[a][0])), 0.0, 1.0)
+
+
 ## Where a figure stands on the ground: from (x0, z0) to (x1, z1), in metres, going toward yaw.
 static func ground(name: String, k: float, from: Vector2, to: Vector2, yaw: float) -> Dictionary:
 	var p := sample(name, k)

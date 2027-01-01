@@ -121,6 +121,12 @@ func in_window() -> bool:
 	return phase == "walk" and anim.is_empty() and not cd.is_empty() and on_mark(cd)
 
 
+func air_k() -> float:
+	if anim.is_empty() or anim.type not in ["tuckjump", "stag", "cat", "flip", "dismount"]:
+		return -1.0
+	return Moves.air_k(_figure(), anim.t / anim.dur)
+
+
 func can_arm() -> bool:
 	return phase == "walk"
 
@@ -247,6 +253,12 @@ const FIGURE := {"tuckjump": "tuckjump", "stag": "stag", "cat": "cat", "wheel": 
 	"spin": "spin", "pivot": "pivot", "turn": "turn"}
 
 
+func _figure() -> String:
+	if anim.type == "dismount":
+		return "off_plain" if anim.plain else "off_" + str(anim.style)
+	return FIGURE[anim.type]
+
+
 func pose() -> Dictionary:
 	var px := Gymnast.x3(x)
 	if not anim.is_empty():
@@ -254,11 +266,11 @@ func pose() -> Dictionary:
 		var d: int = anim.dir
 		var x0 := Vector2(Gymnast.x3(anim.x0), 0.0)
 		if anim.type == "dismount":
-			var p := Moves.ground("off_plain" if anim.plain else "off_" + str(anim.style), k, x0, Vector2(Gymnast.x3(LAND_X), 0.0), 0.0)
+			var p := Moves.ground(_figure(), k, x0, Vector2(Gymnast.x3(LAND_X), 0.0), 0.0)
 			p.land_y = Gymnast.y3(Rules.GROUND - 12.0)
 			return p
 		var x1 := x0 + Vector2(float(MOVE.get(anim.type, 0.0)) * Gymnast.S3 * d, 0.0)
-		return Moves.ground(FIGURE[anim.type], k, x0, x1, yaw_for(d))
+		return Moves.ground(_figure(), k, x0, x1, yaw_for(d))
 	if phase != "walk":
 		var at := Vector2(Gymnast.x3(LAND_X), 0.0)
 		return Moves.ground("stick", land_t / 1.2, at, at, 0.0)

@@ -112,6 +112,16 @@ Per apparatus (`scripts/vault.gd`, `bars.gd`, `floor_event.gd`, `beam.gd`, all `
   portrait on Android. A landscape window (computer browser) still works: `Game._fit_window()` switches
   the base size to 1280 x 640 and the camera uses its landscape framing. In portrait
   `Game._portrait_camera()` uses a taller lens and follows her closer on every apparatus.
+- `juice.gd` (+ `crowd_sounds.gd`): the excitement (Guillaume, 2027-01-01). It watches the routine and
+  never changes its rules or score. A clean move: stars, claps, the crowd jumps. The beautiful ones
+  (`Juice.is_beautiful`: the hardest of the routine and the last; in the vault only the last figure): slow
+  motion at the top (`speed()`, only if `GymEvent.can_slow()`: on the floor, the last move only, the
+  rest follows the music), camera closer, ribbons behind her feet. Clean moves in a row: "3 de suite !".
+  Landings: chalk, a small shake, applause; no fault at all: confetti and "Sans faute !". A fall: "oh". Free training has
+  no cards: stars on every figure in the air, slow motion on the dismounts and the doubles.
+  An apparatus says how far she is through a figure in the air with `air_k()`. The crowd moves in a
+  shader (`Arena.CROWD_SHADER`). Hall sounds are synthesised once, into their own players, apart from
+  the music's stream and clock. Tested in `tests/juice_test.gd`.
 - `game.gd`: states, camera, input. `music.gd`: everything synthesised in an
   AudioStreamGenerator (one loop per apparatus, effects), no audio files.
 

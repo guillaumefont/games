@@ -174,6 +174,17 @@ func _idle_spot(cd: Dictionary) -> Vector2:
 	return pos.lerp(cd.at, clampf((clock - t0) / maxf(0.05, cd.time - t0), 0.0, 1.0))
 
 
+func air_k() -> float:
+	if anim.is_empty() or anim.type not in ["high", "twist", "double"]:
+		return -1.0
+	return Moves.air_k(anim.figure, anim.t / anim.dur)
+
+
+## Only the last move: before it, the routine follows the music.
+func can_slow() -> bool:
+	return idx >= cards.size()
+
+
 func can_arm() -> bool:
 	return phase == "play"
 
