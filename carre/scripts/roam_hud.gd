@@ -491,6 +491,9 @@ func refresh(dt: float) -> void:
 		var by := roam.game.cam.unproject_position(roam.rider.pos + Vector3(0, 1.4, 0))
 		var room := _root.size.x - 24.0 - maxf(_trick.size.x, _trick_what.size.x)
 		_trick.position = Vector2(minf(by.x + 70.0, room), by.y - 110.0 - 26.0 * (1.7 - _trick_t))
+		if roam.rider.kit == Rider.WING:             # under them, clear of the canopy
+			var wide := _trick.get_minimum_size().x
+			_trick.position = Vector2(clampf(by.x - wide * 0.5, 24.0, maxf(_root.size.x - 24.0 - wide, 24.0)), by.y + 120.0)
 		_trick_what.position = _trick.position + Vector2(2, 66)
 	_trick.pivot_offset = _trick.size * 0.5
 	_trick.scale = Vector2.ONE * (1.0 + 0.5 * smoothstep(1.5, 1.7, _trick_t))
@@ -532,10 +535,10 @@ func _say() -> String:
 		return "Swing your thumb to push"
 	if roam.learnt > 2 and not r.air and r.down <= 0.0 and r.steps < 0.2 and r.speed < 5.0 and r.normal().y < 0.975 and Rider._along(r.dir, r.normal()).y > 0.06:
 		return "Swing your thumb left and right to climb"
-	if r.kit == Rider.WING and roam.flights < 3:
+	if r.kit == Rider.WING and roam.floats < 3:
 		if r.flying:
-			return "Pull down to land sooner" if r.loft < 0.2 and r.thrown else ""
-		if roam.flights > 0 and r.speed > Rider.LOFT_WIND[1]:
+			return ("Let go to drop" if r.float_ else "Put your thumb down to float") if r.loft < 0.2 and r.thrown else ""
+		if roam.floats > 0 and r.speed > Rider.LOFT_WIND[1]:
 			return "Turn hard and the wing lifts your skis"
 		return "Lift your thumb on a ramp and the wing carries you" if r.speed > Rider.WIND and not r.air else ("Get some speed to fill the wing" if r.speed > 1.0 and not r.air else "")
 	match roam.learnt:

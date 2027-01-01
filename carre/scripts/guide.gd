@@ -8,6 +8,7 @@ const ARC := 11.0                     # what a full thumb is taken to turn in (m
 var line := PackedVector2Array()
 var press := 0.0                      # a thumb pulled down, and one lifted: who flies sets them
 var pop := false
+var hold := true                     # and a thumb kept down under the wing
 var swing := 6.0                     # m either side
 var ease := 1.0                      # above 1: slower, wider awake
 var at := 0                          # the point it is next to

@@ -465,6 +465,7 @@ func _kits() -> void:
 	slow.step(DT, 0.0, true)
 	check(not slow.flying, "but not without wind in it")
 	_loft(run)
+	_floating()
 	_climb()
 
 
@@ -498,6 +499,58 @@ func _loft(run: Dictionary) -> void:
 	var easy: Dictionary = turn.call(Rider.WING, 0.45, 17.0)
 	var slow: Dictionary = turn.call(Rider.WING, 1.0, 3.0)
 	check(easy.up == 0.0 and slow.up == 0.0, "not in an easy turn, nor in a slow one (%.2f, %.2f s)" % [easy.up, slow.up])
+
+
+## Plain snow all the way down at one slope, to measure on.
+class Even extends Mountain:
+	var tilt := 0.35
+	func height(_x: float, z: float) -> float:
+		return tan(tilt) * z
+	func normal(_x: float, _z: float) -> Vector3:
+		return Vector3(0, cos(tilt), -sin(tilt))
+	func ground(_x: float, _z: float) -> Color:
+		return Color(0, 0, 1, 0)
+	func tarmac(_x: float, _z: float) -> float:
+		return 0.0
+	func stands(_x: float, _z: float, _r: float) -> Vector3:
+		return Vector3.INF
+
+
+## The thumb decides how far a jump under the wing goes, and neither way nor the snow is the fast one (Guillaume, 2027-01-01).
+func _floating() -> void:
+	var even := Even.new()
+	for deg: float in [15.0, 20.0, 30.0]:
+		even.tilt = deg_to_rad(deg)
+		var new := func(v: float) -> Rider:
+			var r := Rider.new(even)
+			r.kit = Rider.WING
+			r.put(Vector3(1e5, 0, 1e5), 0.0, v)
+			return r
+		var snow: Rider = new.call(20.0)
+		for k in 2400:
+			snow.step(DT, 0.0)
+		var far := []
+		var late := []
+		for hold: bool in [true, false]:
+			var r: Rider = new.call(snow.speed)
+			r.step(DT, 0.0, true)
+			r.float_ = hold
+			var n := 0
+			while r.air and n < 1200:
+				r.step(DT, 0.0)
+				n += 1
+			check(not r.air and r.hit == "", "down again on %.0f degrees after %.1f s, %.1f m/s into the snow" % [deg, n * DT, r.landed])
+			far.append(r.landed_far)
+			late.append(r.speed)
+		check(far[0] > far[1] * 1.5, "held it goes %.0f m, let go %.0f" % far)
+		check(late.all(func(v: float) -> bool: return absf(v / snow.speed - 1.0) < 0.10), "at about the speed of the snow, %.0f km/h: %.0f held, %.0f let go" % [snow.speed * 3.6, late[0] * 3.6, late[1] * 3.6])
+		var turning: Rider = new.call(snow.speed)
+		var side := 1.0
+		for k in 1200:
+			if turning.dir * side > 0.5:
+				side = -side
+			turning.step(DT, side)
+		check(turning.speed < snow.speed * 0.98, "hard turns cost speed: %.0f km/h" % (turning.speed * 3.6))
 
 
 ## Up the mountain on foot (Guillaume, 2026-12-29: "I would like to be able to crawl up the mountain even if it's a lot of work").

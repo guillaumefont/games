@@ -81,8 +81,13 @@ const SKI_HOLD := 1.06                # hold a little better,
 const SKI_TIGHT := 1.12               # draw longer arcs,
 const SKI_SKID := 0.75                # and drift less
 const WIND := 6.5                     # m/s that fill the wing: from here it carries a jump
-const WING_HOLD := 0.50               # how much of their weight it carries in the air at speed: a jump goes up and on as if on the moon
-const WING_DIVE := 0.12               # and with the thumb pulled all the way down
+const WING_LIFT := 0.0167              # of the wing with the thumb down (m/s2 for each (m/s)2): 0.3 of what its 10 m2 make of the wind, for 90 kg,
+const WING_DROP := 0.0040              # and with the thumb off it, or pulled down: hardly any
+const WING_MOST := [0.88, 0.60]       # of what would hold them over the slope for good: near the snow, where they come in softly, and high up.
+const WING_HIGH := [2.0, 9.0]         # m. So every flight comes down by itself
+const WING_DRAG := 0.0061             # what the two of them cost in the air, the same as on the snow without its friction,
+const WING_PAY := 2.2                 # and what the lift costs on top: the slower, the more
+const WING_PAY_TURN := 0.6            # the same for the pull to a side
 const WING_TURN := 9.0                # m/s2 to a side with the thumb there
 const WING_JUMP := 3.6                # m/s up from a lifted thumb,
 const WING_BIG := 4.9                 # and off a ramp
@@ -91,11 +96,11 @@ const LOFT := [0.60, 0.88]            # how hard a turn on the snow has to be fo
 const LOFT_WIND := [8.5, 13.0]        # and how fast (m/s)
 const LOFT_HIGH := 1.15               # m their skis are off the snow then
 const LOFT_TURN := 14.0               # m/s2 of the turn they go on with: as sharp as the one on the skis
-const LOFT_DRAG := 1.4                # what it costs (m/s2)
 const LOFT_RISE := 2.4                # m/s up as they swing back under it out of a long one
 
 var kit := BOARD
 var flying := false                   # on the wing
+var float_ := true                   # the thumb is down: the wing carries them; let go, and it drops them
 var loft := 0.0                       # how much it is holding them up in a hard turn, 0 .. 1
 var bank := 0.0                       # rad, right +
 var mountain: Mountain
@@ -158,6 +163,7 @@ var _reach := 0.0                     # how long after a lip only ridden over th
 var _long := 0.0                      # and the time in the air they make of it
 var _sprung := 0.0                    # m/s of the jump that left the snow, if it was one
 var _sink_v := 0.0
+var _carry := 1.0                     # how much of its lift the wing gives just now
 var rails: Rails                      # what there is to slide on
 var rail: Rails.One                   # and the one underfoot
 var slid := 0.0                       # m of a slide that ended in this step
@@ -559,6 +565,7 @@ static func _whirl(v: float, ask: float, fast: float, dt: float) -> float:
 func _take_off() -> void:
 	flying = kit == WING and speed > WIND
 	bank = 0.0
+	_carry = 1.0
 
 
 ## A hard turn lays the wing over, and then it pulls harder than they weigh: it picks them up off the snow, and they swing
@@ -583,39 +590,45 @@ func _lofted(dt: float) -> void:
 		_reach = 0.0
 
 
-## A jump under the wing: it carries more than half of them, so that every one goes far higher and further, and comes down
-## on the run again by itself (Guillaume, 2026-12-29: "the para ski should be a 'normal' slope descent, but jumps are much
-## higher"). The thumb to a side pulls them that way, pulled down it brings them back to the snow sooner.
+## A jump under the wing. With the thumb down it carries them far and sets them down gently; let go, and they drop back to the snow
+## early. Neither is faster: its lift stands square to the way they fly and costs about what the snow would have (Guillaume,
+## 2027-01-01, on and off the ground "almost equal", "the thumb decides"). To a side it pulls them that way.
 func _soar(steer: float, dt: float) -> void:
 	air_time += dt
 	slip = lerpf(slip, 0.0, 1.0 - exp(-4.0 * dt))
 	bank = lerpf(bank, steer * BANK, 1.0 - exp(-4.5 * dt))
+	_carry = lerpf(_carry, (1.0 - press) if float_ else 0.0, 1.0 - exp(-6.0 * dt))
 	var flat := Vector3(vel.x, 0, vel.z)
+	var v := maxf(vel.length(), 1.0)
 	var wind := smoothstep(WIND * 0.6, 14.0, flat.length())
-	var held := lerpf(WING_HOLD, WING_DIVE, press) * wind
-	vel.y -= G * (1.0 - held) * (1.0 - loft) * dt
-	vel += flat.normalized().cross(Vector3.UP) * sin(bank) / sin(BANK) * lerpf(WING_TURN, LOFT_TURN, loft) * wind * dt
+	var n := mountain.normal(pos.x, pos.z)
+	var over := pos.y - mountain.height(pos.x, pos.z)
+	var most := G * n.y * lerpf(WING_MOST[0], WING_MOST[1], smoothstep(WING_HIGH[0], WING_HIGH[1], over))
+	var held := minf(lerpf(WING_DROP, WING_LIFT, _carry) * v * v, most) * (1.0 - loft)
+	var along := vel / v
+	vel.y -= G * (1.0 - loft) * dt
+	vel += (Vector3.UP - along * along.y).normalized() * held * dt
+	var aside := sin(bank) / sin(BANK) * lerpf(WING_TURN, LOFT_TURN, loft) * wind
+	vel += flat.normalized().cross(Vector3.UP) * aside * dt
 	if loft > 0.01:
 		# along the snow, just clear of it: down with the slope, which still pulls them on
 		var ahead := pos + flat * 0.12
 		var falls_ := (mountain.height(ahead.x, ahead.z) - mountain.height(pos.x, pos.z)) / 0.12
-		var over := pos.y - mountain.height(pos.x, pos.z)
 		vel.y = lerpf(vel.y, falls_ + clampf((LOFT_HIGH * loft - over) * 4.0, -3.0, 3.0), (1.0 - exp(-9.0 * dt)) * loft)
-		var v := maxf(flat.length(), 1.0)
-		var n := mountain.normal(pos.x, pos.z)
-		vel += (Vector3(n.x, 0, n.z) * G * n.y - flat / v * LOFT_DRAG) * loft * dt
+		vel += Vector3(n.x, 0, n.z) * G * n.y * loft * dt
+		held += G * n.y * loft * 0.6                     # close to the snow the air under it helps
 		charge = minf(charge + 1.1 * loft * dt, 1.0)
 	if charge > 0.25 and loft < 0.5:                 # and out of it they swing under it again: up
 		vel.y += LOFT_RISE * charge
 		charge = 0.0
 	elif loft < 0.05:
 		charge = 0.0
-	vel *= 1.0 - AIR * vel.length() * dt
+	vel -= vel.normalized() * (WING_DRAG * v * v + (WING_PAY * held * held + WING_PAY_TURN * aside * aside) / (v * v)) * dt
 	pos += vel * dt
 	speed = vel.length()
 	if flat.length() > 0.5:
 		dir = atan2(vel.x, -vel.z)
-	load = held
+	load = held / G
 	_touch()
 
 
@@ -669,7 +682,7 @@ func _touch() -> void:
 	_level()
 	if halves % 2 != 0:
 		_other_way()
-	if landed > HARD + SOFT * snow.g + 1.5 * press + (READY if _reach > 0.0 else 0.0) + (3.0 if flew > 0.0 else 0.0) or off > 1.0 or snow.r > 0.7 and landed > 5.0:
+	if landed > HARD + SOFT * snow.g + 1.5 * press + (READY if _reach > 0.0 else 0.0) + (4.5 if flew > 0.0 else 0.0) or off > 1.0 or snow.r > 0.7 and landed > 5.0:
 		_crash("landing")
 		slip = askew
 		return

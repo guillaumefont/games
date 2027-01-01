@@ -194,6 +194,9 @@ What Guillaume asked for, mostly on a voice call:
 - Under the wing a hard turn lifts the skis (Guillaume, 2026-12-31: "when you turn really hard, your ski should lift up"): `Rider._lofted` takes them off
   the snow (`loft`, about a metre up, still turning as sharply), lets them down when the thumb eases, with a rise as they swing back under it. The wing banks
   first and the body follows like a weight on a string (`Wing.pose`, `RiderBody._lean_v`).
+- Under the wing the thumb decides a jump (Guillaume, 2027-01-01): held, it floats far; let go or pulled down, it drops early. `Rider._soar` has real lift, square
+  to the flight, and a drag that makes the air about as fast as the snow (a little faster when steep); hard turns cost speed. The lift never quite carries
+  them, less so high up, so every flight ends. `_floating` in the tests measures it on a plain slope.
 - The best run of each timed challenge is ridden again by a faint blue rider (`scripts/best_line.gd`; 2026-12-31: "like a ghost"). White smoke in its place
   was "too distracting"; of a line on the snow, a shadow, a faint rider and a time bar they chose the rider. It has the rider's own kit and stance, casts no shadow,
   fades out when level with them, and goes by the race clock, missed gates included, so it agrees with the gaps. Lean and jumps are read from the places alone.

@@ -55,6 +55,7 @@ var airs := 0
 var _uphill := 0.0
 var _down := 0.0                      # how far the camera has come down with the speed
 var _high := 0.0                      # m over the snow at most, on the wing
+var floats := 0                       # and of those since the thumb decides how far (2027-01-01): told how the first few times
 var flights := 0                      # landed on their feet from
 
 var _acc := 0.0
@@ -282,6 +283,7 @@ func step() -> void:
 	rider.twist = turn.x
 	rider.tumble = turn.y
 	rider.scoot = held or game.keyed()
+	rider.float_ = (autoplay.hold if autoplay else held) or game.keyed() or Input.is_physical_key_pressed(KEY_SPACE)
 	rider.crawl = Rider.CRAWL if tasks.near(rider.pos, 45.0) or Vector2(rider.pos.x, rider.pos.z).distance_to(HOME) < 60.0 else 2.0 * Rider.CRAWL
 	game._settle_thumb(DT)
 	rider.trod = 0.0 if rider.air else clampf(-game.snow.dent_at(rider.pos.x + sin(rider.dir) * 0.8, rider.pos.z - cos(rider.dir) * 0.8) / maxf(rider.depth() * 0.5, 0.03), 0.0, 1.0)
@@ -404,6 +406,7 @@ func _landing() -> void:
 	if rider.flew > 0.0:
 		if rider.flew > 2.0 and rider.thrown:
 			flights += 1
+			floats += 1
 			hud.trick("%d m far, %d m up" % [roundi(rider.landed_far), roundi(_high)])
 		_high = 0.0
 		return
