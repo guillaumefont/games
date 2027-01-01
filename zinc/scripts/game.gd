@@ -241,17 +241,17 @@ func _fit_camera() -> void:
 	if ht.z > lt.z:
 		_pose_high = _pose_low
 	if sim != null and sim.table.has_up:
-		# the second table across the full width of the screen, so nearer than the big one; its arch at the screen's top
+		# the second table across the full width of the screen, so nearer than the big one, its rounded edge whole
 		var c := sim.table.up_c
-		var r := sim.table.up_r + 1.2
+		var r := sim.table.up_r + 2.5
 		var uwide := [Vector3(c.x - r, 2, -Table.L - 8.0), Vector3(c.x + r, 2, -Table.L - 8.0), Vector3(c.x - r, 2, -c.y), Vector3(c.x + r, 2, -c.y)]
-		var up_edge := Vector3(c.x, 2, -Table.TOP - 0.5)
+		var up_edge := Vector3(c.x, 2.6, -Table.TOP - 2.6)
 		var ut := Vector3(c.x, 0, -(Table.L + Table.TOP) * 0.5)
 		var ud := 100.0
 		for round in 4:
 			ud = _fit_distance(ut, lfwd, uwide, size, true)
 			ut.z = _slide(ut, lfwd, ud, func() -> bool:
-				return cam.unproject_position(up_edge).y < size.y * 0.004)
+				return cam.unproject_position(up_edge).y < size.y * 0.012)
 		_aim(ut, lfwd, ud)
 		_pose_up = cam.transform
 	# follow when the play view is really closer than the whole table
@@ -306,6 +306,7 @@ func _place_camera() -> void:
 	var follow := _pose_low.interpolate_with(_pose_high, _cam_t)
 	var at := follow.interpolate_with(_pose_full, _cam_full)
 	cam.transform = at.interpolate_with(_pose_up, smoothstep(0.0, 1.0, _cam_up)) if sim.table.has_up else at
+	stage.veil_up(1.0 - smoothstep(0.0, 0.5, _cam_up))
 
 
 ## The table y (cm up the playfield) seen at a screen height, through the middle of the screen.
