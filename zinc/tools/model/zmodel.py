@@ -450,6 +450,8 @@ def compile_board(desc, lenient=False):
         part("moles", _moles, desc["moles"])
     if "sheep" in desc:
         part("sheep", _sheep, desc["sheep"])
+    if "clock" in desc:
+        part("clock", _clock, desc["clock"])
     if "dive" in desc:
         part("dive", _dive, desc["dive"])
     if "roo" in desc:
@@ -1213,6 +1215,16 @@ def _sheep(b, k):
         b.must(dist(p, q) >= 2 * SHEEP_R + POP_GAP_MIN, "Sheep spots", f"{i + 1} and {(i + 1) % len(at) + 1}: {dist(p, q) - 2 * SHEEP_R:.1f} cm between two sheep (>= {POP_GAP_MIN:.1f})")
     b.spec["sheep"] = {"spots": [list(p) for p in at], "count": n}
     b.solid("target", "sheep", at + [at[0]], SHEEP_R)
+
+
+def _clock(b, k):
+    """LE COUCOU (2027-01-01): a clock on the floor (`face`: x, y, radius) that every hit moves on. On the hour a cuckoo
+    comes out of `door`, inside a block, and stands at `bird` for a while, a round target."""
+    x, y, r = (float(v) for v in k["face"])
+    bird, door = cell(k["bird"]), cell(k["door"])
+    b.must(5.0 <= r <= 12.0 and r < x < 48.0 - r, "Clock face", f"radius {r:.1f} cm, on the board")
+    b.must(2.0 <= dist(bird, door) <= 7.0, "Cuckoo", f"comes out {dist(bird, door):.1f} cm")
+    b.spec["clock"] = {"face": [x, y, r], "bird": list(bird), "door": list(door)}
 
 
 def _dive(b, k):

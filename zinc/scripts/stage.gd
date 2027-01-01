@@ -37,6 +37,10 @@ var zip_at := 0.0
 var zipper: Node3D                 # the slider of the zip on the floor (spec.zip)
 var spider: Node3D                 # it hangs over its web, higher than a ball (spec.web)
 var spider_p := Vector2.ZERO
+var clock_hands: Array[Node3D] = []   # hour and minute hand (spec.clock)
+var clock_shown := -1.0
+var cuckoo: Node3D
+var cuckoo_arm: Node3D
 var dive_plank: Node3D             # the diving board (spec.dive): it bends and swings after a jump
 var dive_splash: Node3D
 var dive_swing := 0.0
@@ -256,6 +260,7 @@ func setup(s: Sim) -> void:
 	_sheep()
 	_kangaroo()
 	_diving_board()
+	_cuckoo_clock()
 	_mill()
 
 
@@ -525,6 +530,8 @@ func moving_parts() -> Array:
 	out.append_array(sheep_nodes)
 	if kangaroo != null:
 		out.append(kangaroo)
+	if cuckoo != null:
+		out.append_array([cuckoo, cuckoo_arm] + clock_hands)
 	if dive_plank != null:
 		out.append_array([dive_plank, dive_splash])
 	if whale != null:
@@ -1356,6 +1363,117 @@ func _moles() -> void:
 			ball.call(Vector3(0.62 * x, 3.1, 0.95), Vector3(0.2, 0.24, 0.2), black)
 			ball.call(Vector3(1.25 * x, 0.75, 1.35), Vector3(0.55, 0.3, 0.5), pink)   # a paw
 			prism(PackedVector2Array([Vector2(0.2 * x - 0.16, -1.9), Vector2(0.2 * x + 0.16, -1.9), Vector2(0.2 * x + 0.16, -1.7), Vector2(0.2 * x - 0.16, -1.7)]), 1.25, 1.75, tooth, n)
+
+
+## The cuckoo clock (spec.clock): two hands that turn on the painted face, a small house on the block's roof, and the
+## cuckoo on its arm behind a round door in the wall.
+func _cuckoo_clock() -> void:
+	if not sim.clock:
+		return
+	var face: Array = sim.table.spec.clock.face
+	var red := own_mat(Color("d4503a"))
+	var ink := own_mat(Color("2c2a2e"))
+	var cream := own_mat(Color("fbf3e0"))
+	var wood := own_mat(Color("8a5a3c"))
+	var blue := own_mat(Color("4d9fd0"))
+	var yellow := own_mat(Color("ffc53d"))
+	var r: float = face[2]
+	for k in 2:                                                   # a tapered hand with a round tail, just over the floor
+		var hand := Node3D.new()
+		hand.position = v3(Vector2(face[0], face[1]), 0.0)
+		add_child(hand)
+		clock_hands.append(hand)
+		var l := r * (0.5 if k == 0 else 0.78)
+		var w := 0.5 if k == 0 else 0.36
+		prism(PackedVector2Array([Vector2(-w, -1.3), Vector2(w, -1.3), Vector2(w * 0.8, l - 1.0), Vector2(0, l), Vector2(-w * 0.8, l - 1.0)]), 0.02, 0.06 + 0.03 * k, ink if k == 0 else red, hand)
+	var hub := CylinderMesh.new()
+	hub.top_radius = 0.75
+	hub.bottom_radius = 0.75
+	hub.height = 0.12
+	add_mesh(hub, red, v3(Vector2(face[0], face[1]), 0.08))
+	# the door: a dark round hole with a wooden frame, on the wall where the arm comes out
+	var dir := (sim.bird_at - sim.bird_in).normalized()
+	var wall := sim.bird_in + dir * 1.05
+	for k in 2:
+		var disc := CylinderMesh.new()
+		disc.top_radius = 1.65 - 0.35 * k
+		disc.bottom_radius = disc.top_radius
+		disc.height = 0.5 + 0.1 * k
+		var n := add_mesh(disc, wood if k == 0 else ink, v3(wall, 1.7))
+		n.rotation = Vector3(PI / 2.0, dir.angle() + PI / 2.0, 0)
+	# a chalet on the roof of the block
+	var at := v3(Vector2(sim.table.spec.clock.door[0] + 7.4, sim.table.spec.clock.door[1] + 6.6), 3.0)
+	var house := Node3D.new()
+	house.position = at
+	add_child(house)
+	var box := func(size: Vector3, pos: Vector3, m: Material, turn := 0.0) -> void:
+		var mesh := BoxMesh.new()
+		mesh.size = size
+		add_mesh(mesh, m, pos, house).rotation.z = turn
+	box.call(Vector3(4.2, 2.2, 3.2), Vector3(0, 1.1, 0), cream)
+	var gable := PrismMesh.new()
+	gable.size = Vector3(4.2, 1.9, 3.2)
+	add_mesh(gable, cream, Vector3(0, 3.15, 0), house)
+	for x in [-1.0, 1.0]:
+		box.call(Vector3(3.5, 0.3, 4.2), Vector3(1.28 * x, 3.35, 0), red, -0.735 * x)
+		box.call(Vector3(0.5, 1.1, 0.14), Vector3(1.15 * x, 1.1, 1.65), red)     # shutters
+	box.call(Vector3(1.3, 1.1, 0.1), Vector3(0, 1.1, 1.62), ink)
+	box.call(Vector3(3.4, 0.3, 0.7), Vector3(0, 0.3, 1.85), wood)                 # a balcony
+	# the arm and the bird
+	cuckoo_arm = Node3D.new()
+	add_child(cuckoo_arm)
+	var rod := BoxMesh.new()
+	rod.size = Vector3(0.5, 0.3, 1.0)
+	add_mesh(rod, wood, Vector3(0, 0, -0.5), cuckoo_arm)
+	var sp := SphereMesh.new()
+	sp.radius = 1.0
+	sp.height = 2.0
+	sp.radial_segments = 18
+	sp.rings = 9
+	var parts := {}
+	var ball := func(pos: Vector3, size: Vector3, m: Material, turn := Vector3.ZERO) -> void:
+		if not parts.has(m):
+			parts[m] = SurfaceTool.new()
+		parts[m].append_from(sp, 0, Transform3D(Basis.from_euler(turn) * Basis.from_scale(size), pos))
+	ball.call(Vector3(0, 1.75, 0), Vector3(1.25, 1.2, 1.5), blue)
+	ball.call(Vector3(0, 1.5, 0.45), Vector3(1.0, 0.95, 1.2), cream)
+	ball.call(Vector3(0, 3.1, 0.55), Vector3(1.05, 1.0, 1.0), blue)
+	ball.call(Vector3(0, 3.0, 1.65), Vector3(0.34, 0.26, 0.62), yellow)
+	ball.call(Vector3(0, 4.15, 0.3), Vector3(0.2, 0.5, 0.42), red, Vector3(-0.4, 0, 0))     # a crest
+	ball.call(Vector3(0, 2.1, -1.7), Vector3(0.6, 0.22, 1.1), blue, Vector3(0.45, 0, 0))    # the tail
+	for x in [-1.0, 1.0]:
+		ball.call(Vector3(1.2 * x, 1.95, -0.25), Vector3(0.3, 0.75, 1.15), red, Vector3(0.25, 0, 0))
+		ball.call(Vector3(0.5 * x, 3.4, 1.3), Vector3(0.3, 0.32, 0.22), cream)
+		ball.call(Vector3(0.52 * x, 3.42, 1.48), Vector3(0.15, 0.17, 0.1), ink)
+	var mesh := ArrayMesh.new()
+	for m in parts:
+		parts[m].commit(mesh)
+		mesh.surface_set_material(mesh.get_surface_count() - 1, m)
+	var one := MeshInstance3D.new()
+	one.mesh = mesh
+	add_child(one)
+	cuckoo = one
+
+
+func _clockwork(delta: float) -> void:
+	# the hands follow the clock without jumping, and never run backwards
+	if clock_shown < 0.0 or clock_shown > sim.clock_min:
+		clock_shown = sim.clock_min
+	clock_shown = minf(sim.clock_min, lerpf(clock_shown, sim.clock_min, 1.0 - exp(-5.0 * delta)) + 2.0 * delta)
+	clock_hands[0].rotation.y = -TAU * fposmod(clock_shown / 720.0, 1.0)
+	clock_hands[1].rotation.y = -TAU * fposmod(clock_shown / 60.0, 1.0)
+	var out := sim.bird
+	var at := sim.bird_p()
+	cuckoo.visible = out > 0.05
+	cuckoo_arm.visible = cuckoo.visible
+	var calls := absf(sin(sim.bird_time * 5.0)) if sim.bird_time > 0.0 else 0.0
+	cuckoo.position = v3(at, 0.15)
+	# it faces the player, a little towards the way it came out, and bows as it calls
+	cuckoo.rotation = Vector3(0.28 * calls + 0.5 * sim.bird_flash, lerp_angle(0.0, (sim.bird_at - sim.bird_in).angle() + PI / 2.0, 0.45), 0)
+	cuckoo.scale = Vector3.ONE * lerpf(0.5, 1.0, out)
+	cuckoo_arm.position = v3(at, 1.5)
+	cuckoo_arm.rotation.y = (sim.bird_at - sim.bird_in).angle() + PI / 2.0
+	cuckoo_arm.scale.z = maxf(0.01, at.distance_to(sim.bird_in))
 
 
 const DIVE_S0 := 1.4    # how far into the tower the ball is taken (tools/model: `at` lies this far behind its front)
@@ -3101,6 +3219,8 @@ func _process(delta: float) -> void:
 		plate_nodes[i].scale = Vector3.ONE * maxf(left, 0.01)
 	if kangaroo != null:
 		_leap(delta)
+	if cuckoo != null:
+		_clockwork(delta)
 	if dive_plank != null:
 		_jump(delta)
 	for i in sheep_nodes.size():

@@ -1209,6 +1209,29 @@ def plongeoir(spec):
     return a, tops("#1f5f95", ink, "#1f5f95", "#2b72ad"), ((1, .99, .95), (1.44, 1.43, 1.4), (.4, .42, .48), (.66, .68, .72))
 
 
+def coucou(spec):
+    """a Black Forest clock: a cream face with a wooden rim and a wreath of fir, the real hands turn on it; edelweiss a shade apart"""
+    a, ink, cream, red, wood, shade = Art(), "#2c2a2e", "#fbf3e0", "#d4503a", "#8a5a3c", "#427f6d"
+    a.shape(rect(0, 0, W, H), "#35705f")
+    for x, y, s in ((10.5, 77, .9), (36.5, 74.5, .95), (24, 76.5, .8), (24.3, 33, .9), (15.5, 21.5, .85), (41.5, 55, .8), (40.5, 27.5, .75), (8.5, 44.5, .7)):   # edelweiss
+        t = f"translate({x} {y}) scale({s})"
+        for r in range(0, 360, 45): a.shape("M0,-.5C1.0,-1.4 .8,-3.0 0,-3.9C-.8,-3.0 -1.0,-1.4 0,-.5Z", shade, tf=t + f" rotate({r + 10})")
+        a.shape(disc(0, 0, .85), "#35705f", tf=t); a.shape(disc(0, 0, .55), shade, tf=t)
+    x, y, r = spec["clock"]["face"]; y = H - y
+    for k in range(24):                                                                                             # the wreath
+        t = f"translate({x} {y}) rotate({15 * k}) translate(0 {-(r + .7)})"
+        a.shape("M0,1.2C.9,.2 .8,-1.4 0,-2.3C-.8,-1.4 -.9,.2 0,1.2Z", "#1f4c40", tf=t + " rotate(38)")
+    a.shape(disc(x, y, r), wood); a.shape(disc(x, y, r - .9), cream)
+    for k in range(12):
+        t = f"translate({x} {y}) rotate({30 * k}) translate(0 {-(r - 1.75)})"
+        if k % 3: a.shape(disc(0, 0, .3), ink, tf=t)
+    for s_, dx, dy in ((("M-1.05,-.75L-.5,-1.15L-.5,1.15", "M.15,-.55C.2,-1.35 1.35,-1.35 1.35,-.5C1.35,.1 .5,.6 .1,1.15L1.45,1.15"), 0, -1), (("M-.6,-.9C-.1,-1.4 .7,-1.1 .6,-.55C.55,-.1 .1,-.05 -.1,-.05C.3,-.05 .75,.1 .72,.6C.65,1.3 -.3,1.35 -.68,.8",), 1, 0),
+                       (("M.45,-1.15C-.5,-.9 -.75,-.1 -.72,.45A.72,.66 0 1 0 -.6,.1",), 0, 1), (("M-.45,1.15C.5,.9 .75,.1 .72,-.45A.72,.66 0 1 0 .6,-.1",), -1, 0)):
+        for q in s_: a.shape(q, "none", ink, .4, tf=f"translate({x + dx * (r - 2.5)} {y + dy * (r - 2.5)})")
+    marks(a, spec, "#ffc53d", "#ffc53d", cream, cream, "#24564a")
+    return a, tops("#b8432f", ink, "#24564a", "#cb543e"), ((.95, 1, .96), (1.46, 1.47, 1.44), (.26, .38, .36), (.5, .62, .58))
+
+
 # ---------------------------------------------------------------- files
 
 def studio(path, top, box, horizon, floor, w=256, h=128):
@@ -1246,7 +1269,7 @@ const {chromium} = require('playwright'), fs = require('fs');
 })();
 """
 
-BOARDS = {f.__name__: f for f in (ensemble, carrefour, eventail, kiosque, relais, velodrome, swing, slalom, toucan, ballon, phare, voltige, aimant, vague, cobra, corsaire, chevalier, manoir, stade, escargot, volcan, papillon, tournesol, paquebot, renard, rapide, hippodrome, piano, bowling, costaud, gruyere, canard, moulin, taupe, jean, sushi, araignee, singe, castor, baleine, mouton, kangourou, plongeoir)}
+BOARDS = {f.__name__: f for f in (ensemble, carrefour, eventail, kiosque, relais, velodrome, swing, slalom, toucan, ballon, phare, voltige, aimant, vague, cobra, corsaire, chevalier, manoir, stade, escargot, volcan, papillon, tournesol, paquebot, renard, rapide, hippodrome, piano, bowling, costaud, gruyere, canard, moulin, taupe, jean, sushi, araignee, singe, castor, baleine, mouton, kangourou, plongeoir, coucou)}
 
 
 def main(ids):

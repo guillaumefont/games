@@ -66,7 +66,7 @@ const SCORES := {
 	"bumper": 1000, "sling": 110, "lane": 500, "lane_lit": 5000, "spin": 100, "standup": 1500,
 	"drop": 2500, "bank": 25000, "ramp": 10000, "orbit": 5000, "inlane": 500, "outlane": 5000,
 	"scoop": 5000, "skill": 50000, "jackpot": 100000, "burst": 100000, "blast": 50000, "cellar": 150000, "stage": 75000, "loop": 15000, "disc": 1000, "cuplane": 5000, "tournee": 500000,
-	"deck": 20000, "bottle": 3000, "pin": 1000, "strike": 50000, "sail": 500, "gale": 50000, "duck": 5000, "ducks": 50000, "plate": 3000, "meal": 50000, "web": 5000, "webs": 50000, "flock": 50000, "splash": 3000, "podium": 50000, "pouch": 5000, "leaps": 50000, "gulp": 5000, "jonas": 50000, "log": 3000, "flood": 25000, "ride": 20000, "lodge": 500, "monkey": 1000, "banana": 5000, "feast": 50000, "mole": 5000, "moles": 50000, "hole": 3000, "holes": 50000, "captive": 1000, "bell": 50000, "champagne": 50000, "deckloop": 25000, "door": 250000,
+	"deck": 20000, "bottle": 3000, "pin": 1000, "strike": 50000, "sail": 500, "gale": 50000, "duck": 5000, "ducks": 50000, "plate": 3000, "meal": 50000, "web": 5000, "webs": 50000, "flock": 50000, "cuckoo": 10000, "noon": 50000, "splash": 3000, "podium": 50000, "pouch": 5000, "leaps": 50000, "gulp": 5000, "jonas": 50000, "log": 3000, "flood": 25000, "ride": 20000, "lodge": 500, "monkey": 1000, "banana": 5000, "feast": 50000, "mole": 5000, "moles": 50000, "hole": 3000, "holes": 50000, "captive": 1000, "bell": 50000, "champagne": 50000, "deckloop": 25000, "door": 250000,
 }
 ## La caisse bursts every few visits in a ball and opens the secret door for a while.
 const CAISSE_BURST_EVERY := 3
@@ -230,6 +230,13 @@ var web_n := 0                 # catches towards the next bonus
 var sheep := []                # bumpers that walk (spec.sheep): {p, from, to (spots), t (0 to 1 on its way), rest (seconds)}
 var sheep_at := PackedVector2Array()
 var sheep_n := 0
+var clock := false             # a clock every hit moves on, with a cuckoo (spec.clock)
+var clock_min := 540           # the time it shows, in minutes: a game starts at nine
+var bird_in := Vector2.ZERO
+var bird_at := Vector2.ZERO
+var bird := 0.0                # how far the cuckoo is out, 0 to 1
+var bird_time := 0.0           # it stays out for so long
+var bird_flash := 0.0
 var dive := false              # a diving board (spec.dive)
 var dive_at := Vector2.ZERO
 var dive_tip := Vector2.ZERO
@@ -315,6 +322,10 @@ const WEBS := 6                # so many catches pay the bonus
 const SHEEP_R := 2.0
 const SHEEP_WALK := 0.9        # seconds from one spot to the next
 const FLOCK := 20              # so many hits pay the bonus
+const BIRD_R := 1.5
+const BIRD_MOVE := 0.25        # seconds to come out or go in
+const BIRD_TIME := 9.0         # seconds the cuckoo stays out
+const CLOCK_STEPS := {"bumper": 3, "standup": 10, "drop": 10, "spinner": 5, "orbit": 15, "ramp": 20, "scoop": 15, "bank": 15, "lane": 5}
 const DIVE_MIN := 70.0         # slower than this rolls back down the board
 const DIVE_MAX := 420.0        # this fast reaches the far end of the pool
 const DIVE_RUN := 0.5          # seconds up the board and back; a jump takes half of it up the board
@@ -410,6 +421,10 @@ func _init(seed_value: int = 1, board: Dictionary = {}) -> void:
 			sheep.append({"p": sheep_at[k], "from": k, "to": k, "t": 1.0, "rest": 3.0 + 2.0 * i})
 		bumper_flash.resize(maxi(bumper_flash.size(), sheep.size()))
 		bumper_flash.fill(0.0)
+	clock = table.spec.has("clock")
+	if clock:
+		bird_in = Board.v2(table.spec.clock.door)
+		bird_at = Board.v2(table.spec.clock.bird)
 	dive = table.spec.has("dive")
 	if dive:
 		dive_at = Board.v2(table.spec.dive.at)
@@ -578,6 +593,8 @@ func _grid_add(lo: Vector2, hi: Vector2, which: int, i: int) -> void:
 # ---------------------------------------------------------------- game flow
 
 func start_game() -> void:
+	clock_min = 540
+	bird_time = 0.0
 	state = "play"
 	score = 0
 	_set_crates(true)
@@ -744,6 +761,8 @@ func step(input: Dictionary = {}) -> void:
 			_zip(dt / SUB)
 		if not sheep.is_empty():
 			_sheep(dt / SUB)
+		if clock:
+			_cuckoo(dt / SUB)
 		if dive:
 			_dive(dt / SUB)
 		if roo:
@@ -1245,6 +1264,55 @@ func _sheep(real: float) -> void:
 					_event("flock", 0)
 			elif vn < 0.0:
 				b.v -= 1.5 * vn * n
+
+
+## The cuckoo (spec.clock): a round target that comes out of its door on the hour and goes back in when it is hit or its
+## time is up. It pushes a ball that lies in its way.
+func _cuckoo(real: float) -> void:
+	bird_flash = maxf(0.0, bird_flash - real)
+	bird_time = maxf(0.0, bird_time - real)
+	bird = move_toward(bird, 1.0 if bird_time > 0.0 else 0.0, real / BIRD_MOVE)
+	if bird <= 0.0:
+		return
+	var at := bird_p()
+	for b in balls:
+		if b.state != "play" or b.layer != 0:
+			continue
+		var d := b.p - at
+		var reach := BIRD_R + Table.BALL_R
+		if d.length_squared() >= reach * reach:
+			continue
+		var n := d.normalized() if d != Vector2.ZERO else (bird_at - bird_in).normalized()
+		b.p = at + n * reach
+		var vn := b.v.dot(n)
+		if vn < 0.0:
+			b.v -= 1.6 * vn * n
+		if vn < -40.0 and bird_time > 0.0:
+			bird_time = 0.0
+			bird_flash = 0.5
+			_event("cuckoo", 0)
+
+
+func bird_p() -> Vector2:
+	return bird_in.lerp(bird_at, bird)
+
+
+## A hit moves the clock on by CLOCK_STEPS minutes; a full hour brings the cuckoo out, twelve o'clock pays as well.
+func _tick(kind: String) -> void:
+	var was := clock_min
+	clock_min += CLOCK_STEPS.get(kind, 0)
+	if floori(clock_min / 60.0) == floori(was / 60.0):
+		return
+	var hour := posmod(clock_min / 60, 12)
+	bird_time = BIRD_TIME
+	if hour == 0:
+		add_score(SCORES.noon)
+		_count("noon")
+		say("MIDI ! COUCOU !", _fmt(SCORES.noon), 2.4)
+		_event("noon", 0)
+	else:
+		say("%d HEURE%s" % [hour, "" if hour == 1 else "S"], "COUCOU !", 1.4)
+		_event("hour", hour)
 
 
 ## The diving board (spec.dive): a ball that runs into the foot of the board climbs it. A slow one rolls back down, a
@@ -2260,6 +2328,8 @@ func _on(kind: String, id: int, value: float) -> void:
 		sling_run += 1
 	elif kind not in ["clack", "rubber", "flip", "unflip"]:
 		sling_run = 0
+	if clock and not tilted:
+		_tick(kind)
 	if tilted:
 		if kind == "drain":
 			_drain(id)
@@ -2318,6 +2388,10 @@ func _on(kind: String, id: int, value: float) -> void:
 			add_score(SCORES.flock)
 			_count("flock")
 			say("20 MOUTONS... DODO !", _fmt(SCORES.flock), 2.0)
+		"cuckoo":
+			add_score(SCORES.cuckoo)
+			_count("cuckoo")
+			say("COUCOU !", _fmt(SCORES.cuckoo), 1.6)
 		"splash":
 			add_score(SCORES.splash * [1, 2, 5][id])
 			_count("splash")
