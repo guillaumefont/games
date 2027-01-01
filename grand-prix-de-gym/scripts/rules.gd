@@ -171,6 +171,20 @@ static func unlocks(app: String, lv: int, total: float, failed: bool) -> bool:
 	return not failed and lv + 1 < levels_of(app).size() and total >= target(app, lv) - 0.0005
 
 
+## Names of the figures a level has that no lower level of the apparatus had.
+static func new_figures(app: String, lv: int) -> PackedStringArray:
+	var table: Dictionary = {"vault": SKILLS, "bars": MOVES, "floor": FLOOR_EL, "beam": BEAM_EL}[app]
+	var known := {}
+	var out := PackedStringArray()
+	for i in lv + 1:
+		for k: String in levels_of(app)[i]:
+			var n: String = table[k].name
+			if i == lv and not known.has(n):
+				out.append(n)
+			known[n] = true
+	return out
+
+
 ## "or", "argent", "bronze" or "" from the final note against the best possible one.
 static func medal(total: float, best_possible: float) -> String:
 	var r := total / best_possible
@@ -203,6 +217,7 @@ static func fmt(n: float) -> String:
 static func fresh() -> Dictionary:
 	return {
 		"color": COLORS[0], "diff": 1, "name": "",
+		"outfit": "uni", "hair": "chouchou", "seen_stars": 0,   # see Wardrobe
 		"unlocked": {"vault": 1, "bars": 1, "floor": 1, "beam": 1},
 		"best": {"vault": [], "bars": [], "floor": [], "beam": []},
 	}

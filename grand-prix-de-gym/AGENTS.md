@@ -88,6 +88,13 @@ Per apparatus (`scripts/vault.gd`, `bars.gd`, `floor_event.gd`, `beam.gd`, all `
   it. **No level choice**: an event starts at its highest open level (`MenuScreen.level_of`); the
   "how to play" texts are behind the "?" button. Fredoka font (`fonts/`, OFL). Laid out on a
   720-wide portrait page, scaled and centred.
+- `wardrobe.gd` / `wardrobe_panel.gd`: the progression beyond levels (Guillaume, 2027-01-01). Each level's
+  best medal gives stars (3/2/1, counted from `save.best`, never spent) and the stars open leotards and
+  hair accessories (`Wardrobe.ITEMS`), worn from "Ma tenue" on the badge. Passing every level once must
+  be enough for all of them (tested), since the menu never goes back to an earlier level. The four
+  apparatus are never locked. The result shows the stars, what was won, and the new figures of the
+  level that opens (`Rules.new_figures`). Patterns are tiling textures put on `Gymnast.suit_mat` by
+  triplanar mapping: a new body only has to keep using `suit_mat`, `neck` and `pony`.
 - `gestures.gd`: the shape models (also drawn on the cards and beam signs) and the recognizer
   (resample, normalise, mean distance; a loop is total turning). Tested in `tests/gesture_test.gd`.
 - `hud.gd`: result, score boxes, pop-up words, drawn in logical units with 400 on
