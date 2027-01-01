@@ -651,7 +651,7 @@ func open_screen(title: String, subtitle := "", width := 640.0, big := false) ->
 		tl.custom_minimum_size.x = 1
 		v.add_child(tl)
 		var w := ColorRect.new()
-		w.color = Ui.accent_mark()
+		w.color = Ui.bar_on_page()
 		w.custom_minimum_size = Vector2(minf(width * 0.3, 160.0), 4)
 		w.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		w.mouse_filter = Control.MOUSE_FILTER_IGNORE

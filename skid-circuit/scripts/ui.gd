@@ -46,6 +46,12 @@ static func button_on_page(ratio := 4.5) -> Color:
 	return ink() if button_fill() != Garage.paint() else accent_on_page(ratio)
 
 
+## Title rules and garage ratings: the accent, or the stripe's grey for a white or black car, stepped until
+## it reads on the page (Guillaume, 2027-01-01, asked if he wanted those grey too: "Yes").
+static func bar_on_page() -> Color:
+	return readable(button_fill(), page(), 3.0)
+
+
 ## Text and marks drawn on a solid button: ink on a light paint (yellow, light grey), white on a dark one.
 static func on_button() -> Color:
 	return Home.INK if button_fill().get_luminance() > 0.55 else Color.WHITE
