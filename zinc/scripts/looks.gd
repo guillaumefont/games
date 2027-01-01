@@ -69,6 +69,15 @@ const ALL := {
 			"wire": {"color": "e2e2f0", "rough": 0.2, "metal": 0.85}, "ball": {"color": "eef0f6", "rough": 0.16, "metal": 0.7, "spec": 0.7},
 		},
 	},
+	# the toy train: a small red engine and its steam
+	"train": {
+		"word": "GARE",
+		"palette": {"cream": "d3e3dc", "paper": "f7fbf6", "green": "2c565c", "green_dark": "386970", "red": "cf4b3a", "amber": "ffc860", "navy": "234549", "sand": "8fb0aa"},
+		"label": "2c565c", "lane_letters": "2c565c", "sign": "2c565c",
+		"target": "3f7fb5", "caps": ["cf4b3a", "e6ad45"], "rings": ["fbfaf2", "cf4b3a", "fbfaf2"],
+		"floor": {"rough": 0.85, "spec": 0.1}, "tops": {"rough": 0.55, "spec": 0.22},
+		"mats": {"wall": {"color": "47797e", "rough": 0.6, "spec": 0.25}, "cabinet": {"color": "2c565c"}, "wood": {"color": "47797e"}, "lip": {"color": "f3f7ef", "rough": 0.5}, "drain": {"color": "234549"}},
+	},
 }
 
 ## Parts drawn the same on every board that has a look.

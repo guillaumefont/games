@@ -1301,7 +1301,9 @@ func _captive_rules(spec: Dictionary) -> void:
 					best = maxi(best, e[1])
 				elif e[0] == "bell":
 					best = Sim.CAP_MARKS + 1
-			out = out and (b.p - sim.cap_a).dot(sim.cap_dir) < sim.cap_s
+			# only a ball in play in the lane can be behind it: LE TRAIN's hole stores one in its tube higher up the table
+			var inside: bool = b.state == "play" and absf((b.p - sim.cap_a).cross(sim.cap_dir)) < Table.BALL_R * 2.0
+			out = out and (not inside or (b.p - sim.cap_a).dot(sim.cap_dir) < sim.cap_s)
 		got.append(best)
 		back = back and sim.cap_s == 0.0
 	var rising := range(1, got.size()).all(func(i): return got[i] >= got[i - 1])

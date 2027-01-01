@@ -1019,11 +1019,12 @@ def _ramp(b, rid, r, i):
         # (opt in with `lane_open: true`: ENSEMBLE's ramp 3 loop over the back lane)
         runs, a_ = [], None
         for k, q in (enumerate(path) if r.get("lane_open") else []):
-            inside = z[k] >= LANE_UNDER_CLEAR and any(
+            # (`lane_open: all`: everywhere it is that high, so a ball rolls on under it on open floor too)
+            inside = z[k] >= LANE_UNDER_CLEAR and (r["lane_open"] == "all" or any(
                 o.startswith("track ") and o[6:] in b.track_geo and min(
                     seg_dist(q, u, v) for u, v in zip(b.track_geo[o[6:]], b.track_geo[o[6:]][1:]))
                 < float((b.d.get("tracks") or {}).get(o[6:], {}).get("width", 5.0)) / 2 + half + 0.4
-                for o in r.get("over", []))
+                for o in r.get("over", [])))
             if inside and a_ is None:
                 a_ = cum[k]
             elif not inside and a_ is not None:
@@ -1457,6 +1458,8 @@ def _standup(b, name, t):
     n = norm(cell(t["facing"]))
     w = float(t.get("w", 3.0))
     b.spec.setdefault("standups", []).append({"c": list(c), "n": list(n), "w": w})
+    if t.get("flush"):
+        b.spec["standups"][-1]["flush"] = True    # on a block's face: no back of its own to draw
     al = perp(n)
     a, e = sub(c, mul(al, w / 2)), add(c, mul(al, w / 2))
     apex = sub(c, mul(n, max(2.5, w / 2 * 0.8)))
