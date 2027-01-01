@@ -5,7 +5,7 @@ extends RefCounted
 ## chips like livery stripes, one accent colour (the player's car paint, orange by default),
 ## a chequered flag edge, and the logo.
 
-## The race HUD's accent: the paint of the player's car (orange for a white or black one, to stand out on the
+## The race HUD's accent: the paint of the player's car (white for a white or black one, to stand out on the
 ## road). The menus use `accent_on_page`, `accent_mark` and `button_fill`.
 static var accent := Color("#ff7a1a")
 
@@ -39,7 +39,7 @@ static func accent_mark() -> Color:
 
 ## The car's highlight as it is, for the menus' solid buttons: the stripe's colour, so grey for a white or
 ## black car (Guillaume, 2027-01-01: "Make the buttons grey as well"). No menu uses `accent` itself: it is
-## orange for those two cars, for the race HUD ("The orange default color is still used in the menu instead
+## the race HUD's, white for those two cars ("The orange default color is still used in the menu instead
 ## of the car highlight. Chase the last occurrences").
 static func button_fill() -> Color:
 	return Garage.stripe_for(Garage.paint())

@@ -349,8 +349,8 @@ func _process(_d: float) -> bool:
 	check(Ui.button_fill() == Garage.PAINTS[5].color and Ui.accent_on_page().h == Ui.accent.h, "menu buttons: the car's paint")
 	for grey in [[8, Garage.STRIPE_DARK, Color.WHITE], [9, Garage.STRIPE_LIGHT, Home.INK]]:
 		g._on_action("garage_paint", grey[0])
-		check(Ui.button_fill() == grey[1] and Ui.on_button() == grey[2] and Ui.accent_mark().s < 0.25 and Ui.accent_on_page() == Ui.ink() and Ui.accent == Garage.PAINTS[0].color,
-			"menu buttons: grey for a %s car, so are the marks; the race HUD stays orange" % Garage.PAINTS[grey[0]].name)
+		check(Ui.button_fill() == grey[1] and Ui.on_button() == grey[2] and Ui.accent_mark().s < 0.25 and Ui.accent_on_page() == Ui.ink() and Ui.accent == Color.WHITE,
+			"menu buttons: grey for a %s car, so are the marks; the race HUD is white" % Garage.PAINTS[grey[0]].name)
 	g._on_action("garage_paint", 5)
 	await process_frame
 	var tapped := g.hud.root.get_viewport().gui_get_focus_owner()

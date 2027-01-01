@@ -569,7 +569,8 @@ supersedes the notes above on `design.py`, `shapes3d.py`, `car_shapes.gd`, `_sho
   behind a white car and light grey behind a black one (`Garage.stripe_for`, Guillaume, 2027-01-01). Every menu highlight
   follows it ("The orange default color is still used in the menu instead of the car highlight. Chase the last
   occurrences"): `Ui.button_fill` for solid buttons, `Ui.accent_mark` for bars and marks, `Ui.accent_on_page` for text (the page's
-  ink for those two cars: grey text looks disabled). Never `Ui.accent` in a menu: that is the race HUD's, still orange for those two. Text and buttons change at once. Tests that tap those buttons set `drive_off = false` or wait.
+  ink for those two cars: grey text looks disabled). Never `Ui.accent` in a menu: that is the race HUD's, white for
+  those two ("Switch to white"), with a dark edge on the minimap and the wheel's top marker, where it meets other white. Text and buttons change at once. Tests that tap those buttons set `drive_off = false` or wait.
 - **The way into a race** (Guillaume, 2026-12-24: "transition into a pre race animation instead of just starting the
   car ... a 3d transition into a driving car in the selected circuit"). `Intro` (`scripts/intro.gd`), one shot with no
   cut, 3.6 s to the countdown: the car pick's text goes, its flat car shrinks as the camera pulls up from it, the page
