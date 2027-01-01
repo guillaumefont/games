@@ -726,6 +726,28 @@ def tournesol(spec):
     return a, tops("#5c6a2a", ink, "#50571f", "#5c6a2a"), ((.96, .95, .84), (1.5, 1.49, 1.42), (.38, .38, .22), (.66, .66, .42))
 
 
+def paquebot(spec):
+    """an anchor; the ship itself is the block in the middle, its deck painted on top"""
+    a, navy, cream, red = Art(), "#26344a", "#fbf6ea", "#d8432f"
+    a.shape(rect(0, 0, W, H), "#b3bcc2")
+    tf = "translate(24 59.6) rotate(14) scale(.84)"
+    a.shape(disc(0, -9.3, 1.75), "none", navy, 1.15, tf=tf)
+    a.shape("M-4.3,-6.2H4.3", "none", navy, 1.5, tf=tf)
+    a.shape("M-.85,-7.6H.85L1.15,7.6H-1.15Z", navy, tf=tf)
+    a.shape("M-8.6,1.6C-8.2,7.4 -4.2,10.2 0,11.4C4.2,10.2 8.2,7.4 8.6,1.6L6.6,3.2C5.8,6.2 3.4,7.9 0,8.4C-3.4,7.9 -5.8,6.2 -6.6,3.2Z", navy, tf=tf)
+    for m in (1, -1): a.shape("M8.9,-.9L10.4,4.6L5.4,3.5Z", navy, navy, .5, tf=tf + f" scale({m} 1)")
+    marks(a, spec, red, red, cream, navy, "#26344a")
+    top = tops("#33445e", navy, "#26344a", "#33445e")
+    # the ship from above: a teak deck that follows the hull, a white house on it, two funnels
+    deck = [(24, 62.3), (16.0, 69.5), (16.0, 78.0), (20.8, 80.5), (24, 80.9), (28.4, 79.4), (30.9, 75.6), (32.0, 69.5)]
+    top.shape(poly([(x, H - y) for x, y in deck]), "#e3c08f", "#e3c08f", .5)
+    top.shape(poly([(21.3, H - 79.6), (21.3, H - 73.2), (26.7, H - 73.2), (26.7, H - 79.6)]), cream, cream, 1.6)
+    for y in (78.4, 74.6):
+        top.shape(disc(24, H - y, 1.35, 1.7), red)
+        top.shape(disc(24, H - y, .8, 1.1), navy)
+    return a, top, ((.9, .93, .96), (1.5, 1.5, 1.48), (.3, .34, .4), (.6, .64, .68))
+
+
 # ---------------------------------------------------------------- files
 
 def studio(path, top, box, horizon, floor, w=256, h=128):
@@ -763,7 +785,7 @@ const {chromium} = require('playwright'), fs = require('fs');
 })();
 """
 
-BOARDS = {f.__name__: f for f in (ensemble, carrefour, eventail, kiosque, relais, velodrome, swing, slalom, toucan, ballon, phare, voltige, aimant, vague, cobra, corsaire, chevalier, manoir, stade, escargot, volcan, papillon, tournesol)}
+BOARDS = {f.__name__: f for f in (ensemble, carrefour, eventail, kiosque, relais, velodrome, swing, slalom, toucan, ballon, phare, voltige, aimant, vague, cobra, corsaire, chevalier, manoir, stade, escargot, volcan, papillon, tournesol, paquebot)}
 
 
 def main(ids):
