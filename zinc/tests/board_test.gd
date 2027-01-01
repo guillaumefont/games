@@ -138,6 +138,8 @@ func _init() -> void:
 		if spec.has("web"):
 			check(events.get("web", 0) > 0, "the web catches balls (%d), bonuses (%d)" % [events.get("web", 0), events.get("webs", 0)])
 			_web_rules(spec)
+		if spec.has("ants"):
+			_ants_rules(spec)
 		if spec.has("clock"):
 			_clock_rules(spec)
 		if spec.has("dive"):
@@ -802,6 +804,44 @@ func _scoop_lost(spec: Dictionary) -> int:
 				lost += int(b.state == "play" and b.p.x > 22.0 and b.p.x < 26.0 and absf(b.v.y) > 60.0)
 				break
 	return lost
+
+
+## The ants (LE PIQUE-NIQUE): one that gets home takes a piece, one that is hit does not and bounces the ball; five
+## stopped pay for what is left, and then or when all is gone there is a fresh picnic.
+func _ants_rules(spec: Dictionary) -> void:
+	var sim := Sim.new(1, spec)
+	sim.start_game()
+	var b: Sim.Ball = sim.balls[0]
+	var seen := {}
+	var rest := func(sec: float, done: Callable) -> void:
+		for i in int(sec * Sim.HZ):
+			b.state = "play"
+			b.layer = 0
+			b.p = Vector2(24, 40)
+			b.v = Vector2.ZERO
+			sim.step()
+			for e in sim.events:
+				seen[e[0]] = seen.get(e[0], 0) + 1
+			if done.call():
+				return
+	rest.call(20.0, func(): return seen.has("stolen"))
+	check(sim.food == Sim.FOOD - 1, "an ant that gets home has taken a piece (%d left)" % sim.food)
+	var bounced := 0
+	for k in Sim.ANTS:
+		rest.call(20.0, func(): return sim.ant_go == 1 and sim.ant_s > sim.ant_len * 0.5)
+		var at := sim.ant_p()
+		b.p = at + Vector2(0, -(Sim.ANT_R + Table.BALL_R + 0.3))
+		b.v = Vector2(0, 150)
+		for i in 4:
+			sim.step()
+			for e in sim.events:
+				seen[e[0]] = seen.get(e[0], 0) + 1
+		bounced += int(b.v.y < 0.0)
+	check(seen.get("ant", 0) == Sim.ANTS and bounced == Sim.ANTS, "a hit ant counts once and bounces the ball (%d, %d)" % [seen.get("ant", 0), bounced])
+	check(seen.get("picnic", 0) == 1 and sim.food == Sim.FOOD, "five stopped save the picnic and bring a fresh one")
+	check(seen.get("stolen", 0) == 1, "a hit ant takes nothing home")
+	rest.call(90.0, func(): return seen.get("stolen", 0) == 1 + Sim.FOOD)
+	check(seen.get("stolen", 0) == 1 + Sim.FOOD and sim.food == Sim.FOOD, "all eaten: a fresh picnic")
 
 
 ## The clock (LE COUCOU): hits move it on, the cuckoo comes out on the hour and not before, goes back in when it is hit

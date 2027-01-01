@@ -66,7 +66,7 @@ const SCORES := {
 	"bumper": 1000, "sling": 110, "lane": 500, "lane_lit": 5000, "spin": 100, "standup": 1500,
 	"drop": 2500, "bank": 25000, "ramp": 10000, "orbit": 5000, "inlane": 500, "outlane": 5000,
 	"scoop": 5000, "skill": 50000, "jackpot": 100000, "burst": 100000, "blast": 50000, "cellar": 150000, "stage": 75000, "loop": 15000, "disc": 1000, "cuplane": 5000, "tournee": 500000,
-	"deck": 20000, "bottle": 3000, "pin": 1000, "strike": 50000, "sail": 500, "gale": 50000, "duck": 5000, "ducks": 50000, "plate": 3000, "meal": 50000, "web": 5000, "webs": 50000, "flock": 50000, "cuckoo": 10000, "noon": 50000, "splash": 3000, "podium": 50000, "pouch": 5000, "leaps": 50000, "gulp": 5000, "jonas": 50000, "log": 3000, "flood": 25000, "ride": 20000, "lodge": 500, "monkey": 1000, "banana": 5000, "feast": 50000, "mole": 5000, "moles": 50000, "hole": 3000, "holes": 50000, "captive": 1000, "bell": 50000, "champagne": 50000, "deckloop": 25000, "door": 250000,
+	"deck": 20000, "bottle": 3000, "pin": 1000, "strike": 50000, "sail": 500, "gale": 50000, "duck": 5000, "ducks": 50000, "plate": 3000, "meal": 50000, "web": 5000, "webs": 50000, "flock": 50000, "ant": 5000, "picnic": 10000, "cuckoo": 10000, "noon": 50000, "splash": 3000, "podium": 50000, "pouch": 5000, "leaps": 50000, "gulp": 5000, "jonas": 50000, "log": 3000, "flood": 25000, "ride": 20000, "lodge": 500, "monkey": 1000, "banana": 5000, "feast": 50000, "mole": 5000, "moles": 50000, "hole": 3000, "holes": 50000, "captive": 1000, "bell": 50000, "champagne": 50000, "deckloop": 25000, "door": 250000,
 }
 ## La caisse bursts every few visits in a ball and opens the secret door for a while.
 const CAISSE_BURST_EVERY := 3
@@ -230,6 +230,15 @@ var web_n := 0                 # catches towards the next bonus
 var sheep := []                # bumpers that walk (spec.sheep): {p, from, to (spots), t (0 to 1 on its way), rest (seconds)}
 var sheep_at := PackedVector2Array()
 var sheep_n := 0
+var ants := false              # an ant carries the picnic away piece by piece (spec.ants)
+var ant_way := PackedVector2Array()
+var ant_len := 0.0
+var ant_s := 0.0               # how far along its way
+var ant_go := 0                # 0 none about, 1 walks with its load, 2 runs on without it
+var ant_wait := 3.0
+var ant_dir := Vector2.DOWN
+var ant_n := 0                 # ants stopped since the last fresh picnic
+var food := 5                  # what is left of it
 var clock := false             # a clock every hit moves on, with a cuckoo (spec.clock)
 var clock_min := 540           # the time it shows, in minutes: a game starts at nine
 var bird_in := Vector2.ZERO
@@ -322,6 +331,12 @@ const WEBS := 6                # so many catches pay the bonus
 const SHEEP_R := 2.0
 const SHEEP_WALK := 0.9        # seconds from one spot to the next
 const FLOCK := 20              # so many hits pay the bonus
+const FOOD := 5                # pieces of a picnic
+const ANTS := 5                # so many ants stopped save it
+const ANT_R := 1.3
+const ANT_V := 5.0             # cm/s with a load, and without it
+const ANT_RUN := 16.0
+const ANT_REST := 3.5          # seconds until the next one comes
 const BIRD_R := 1.5
 const BIRD_MOVE := 0.25        # seconds to come out or go in
 const BIRD_TIME := 9.0         # seconds the cuckoo stays out
@@ -421,6 +436,14 @@ func _init(seed_value: int = 1, board: Dictionary = {}) -> void:
 			sheep.append({"p": sheep_at[k], "from": k, "to": k, "t": 1.0, "rest": 3.0 + 2.0 * i})
 		bumper_flash.resize(maxi(bumper_flash.size(), sheep.size()))
 		bumper_flash.fill(0.0)
+	ants = table.spec.has("ants")
+	if ants:
+		ant_way = PackedVector2Array()
+		ant_len = 0.0
+		for q in table.spec.ants.path:
+			if not ant_way.is_empty():
+				ant_len += ant_way[-1].distance_to(Board.v2(q))
+			ant_way.append(Board.v2(q))
 	clock = table.spec.has("clock")
 	if clock:
 		bird_in = Board.v2(table.spec.clock.door)
@@ -593,6 +616,10 @@ func _grid_add(lo: Vector2, hi: Vector2, which: int, i: int) -> void:
 # ---------------------------------------------------------------- game flow
 
 func start_game() -> void:
+	food = FOOD
+	ant_n = 0
+	ant_go = 0
+	ant_wait = 3.0
 	clock_min = 540
 	bird_time = 0.0
 	state = "play"
@@ -761,6 +788,8 @@ func step(input: Dictionary = {}) -> void:
 			_zip(dt / SUB)
 		if not sheep.is_empty():
 			_sheep(dt / SUB)
+		if ants:
+			_ants(dt / SUB)
 		if clock:
 			_cuckoo(dt / SUB)
 		if dive:
@@ -1264,6 +1293,57 @@ func _sheep(real: float) -> void:
 					_event("flock", 0)
 			elif vn < 0.0:
 				b.v -= 1.5 * vn * n
+
+
+## The ants (spec.ants): one at a time comes down from the picnic with a piece on its back. A ball that hits it on the floor
+## makes it drop the piece, which goes back, and run. One that gets home has taken the piece away.
+func _ants(real: float) -> void:
+	if ant_go == 0:
+		ant_wait -= real
+		if ant_wait <= 0.0 and state == "play":
+			ant_go = 1
+			ant_s = 0.0
+		return
+	ant_s += real * (ANT_V if ant_go == 1 else ANT_RUN)
+	if ant_s >= ant_len:
+		if ant_go == 1:
+			food -= 1
+			_event("stolen", food)
+			if food <= 0:
+				food = FOOD
+				ant_n = 0
+		ant_go = 0
+		ant_wait = ANT_REST
+		return
+	var at := ant_p()
+	if ant_go != 1 or ant_s < ant_way[0].distance_to(ant_way[1]):
+		return
+	for b in balls:
+		if b.state != "play" or b.layer != 0:
+			continue
+		var d := b.p - at
+		var reach := ANT_R + Table.BALL_R
+		if d.length_squared() >= reach * reach:
+			continue
+		var n := d.normalized() if d != Vector2.ZERO else Vector2.DOWN
+		b.p = at + n * reach
+		var vn := b.v.dot(n)
+		if vn < 0.0:
+			b.v -= 1.5 * vn * n
+		ant_go = 2
+		_event("ant", 0)
+		return
+
+
+func ant_p() -> Vector2:
+	var s := ant_s
+	for i in ant_way.size() - 1:
+		var l := ant_way[i].distance_to(ant_way[i + 1])
+		if s <= l or i == ant_way.size() - 2:
+			ant_dir = (ant_way[i + 1] - ant_way[i]).normalized()
+			return ant_way[i].lerp(ant_way[i + 1], minf(1.0, s / l))
+		s -= l
+	return ant_way[0]
 
 
 ## The cuckoo (spec.clock): a round target that comes out of its door on the hour and goes back in when it is hit or its
@@ -2388,6 +2468,21 @@ func _on(kind: String, id: int, value: float) -> void:
 			add_score(SCORES.flock)
 			_count("flock")
 			say("20 MOUTONS... DODO !", _fmt(SCORES.flock), 2.0)
+		"ant":
+			add_score(SCORES.ant)
+			_count("ant")
+			ant_n += 1
+			if ant_n >= ANTS:
+				add_score(SCORES.picnic * food)
+				_count("picnic")
+				say("PIQUE-NIQUE SAUVÉ !", _fmt(SCORES.picnic * food), 2.2)
+				_event("picnic", food)
+				ant_n = 0
+				food = FOOD
+		"stolen":
+			_count("stolen")
+			if id <= 0:
+				say("TOUT MANGÉ !", "", 1.8)
 		"cuckoo":
 			add_score(SCORES.cuckoo)
 			_count("cuckoo")

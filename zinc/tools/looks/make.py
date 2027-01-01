@@ -1232,6 +1232,24 @@ def coucou(spec):
     return a, tops("#b8432f", ink, "#24564a", "#cb543e"), ((.95, 1, .96), (1.46, 1.47, 1.44), (.26, .38, .36), (.5, .62, .58))
 
 
+def piquenique(spec):
+    """a picnic cloth in two pale blues all over the table, and a slice of watermelon"""
+    a, ink, cream, red = Art(), "#33415a", "#fffaf0", "#e0453a"
+    a.shape(rect(0, 0, W, H), "#dbe8f4")
+    for i in range(0, 9): a.shape(rect(i * 6, 0, 3, H), "#c8dbee")
+    for j in range(0, 19):
+        a.shape(rect(0, j * 6, W, 3), "#c8dbee")
+        for i in range(0, 9): a.shape(rect(i * 6, j * 6, 3, 3), "#b3cce6")
+    g = "translate(21.5 54.5) rotate(-16)"                                                                          # the watermelon
+    a.shape("M-10.4,-3.2A10.4,10.4 0 0 0 10.4,-3.2Z", "#3f8a45", tf=g)
+    a.shape("M-9.3,-3.2A9.3,9.3 0 0 0 9.3,-3.2Z", "#d9efc0", tf=g)
+    a.shape("M-8.5,-3.2A8.5,8.5 0 0 0 8.5,-3.2Z", "#ea5148", tf=g)
+    for x, y, r in ((-5.2, -1.0, 20), (-1.9, -1.2, 5), (1.8, -1.1, -5), (5.1, -1.0, -20), (-3.4, 1.5, 16), (0, 1.8, 0), (3.4, 1.5, -16), (-1.4, 3.9, 6), (1.7, 3.8, -8)):
+        a.shape("M0,-.85C.55,-.1 .5,.6 0,.7C-.5,.6 -.55,-.1 0,-.85Z", ink, tf=g + f" translate({x} {y}) rotate({r})")
+    marks(a, spec, red, red, cream, ink, "#9a6233")
+    return a, tops("#b07840", ink, "#9a6233", "#c08a50"), ((.98, 1, 1.02), (1.42, 1.43, 1.45), (.42, .44, .5), (.66, .68, .74))
+
+
 # ---------------------------------------------------------------- files
 
 def studio(path, top, box, horizon, floor, w=256, h=128):
@@ -1269,7 +1287,7 @@ const {chromium} = require('playwright'), fs = require('fs');
 })();
 """
 
-BOARDS = {f.__name__: f for f in (ensemble, carrefour, eventail, kiosque, relais, velodrome, swing, slalom, toucan, ballon, phare, voltige, aimant, vague, cobra, corsaire, chevalier, manoir, stade, escargot, volcan, papillon, tournesol, paquebot, renard, rapide, hippodrome, piano, bowling, costaud, gruyere, canard, moulin, taupe, jean, sushi, araignee, singe, castor, baleine, mouton, kangourou, plongeoir, coucou)}
+BOARDS = {f.__name__: f for f in (ensemble, carrefour, eventail, kiosque, relais, velodrome, swing, slalom, toucan, ballon, phare, voltige, aimant, vague, cobra, corsaire, chevalier, manoir, stade, escargot, volcan, papillon, tournesol, paquebot, renard, rapide, hippodrome, piano, bowling, costaud, gruyere, canard, moulin, taupe, jean, sushi, araignee, singe, castor, baleine, mouton, kangourou, plongeoir, coucou, piquenique)}
 
 
 def main(ids):
