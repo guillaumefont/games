@@ -5,7 +5,8 @@ extends RefCounted
 ## chips like livery stripes, one accent colour (the player's car paint, orange by default),
 ## a chequered flag edge, and the logo.
 
-## The accent of the HUD and menus: the paint of the player's car (orange by default).
+## The race HUD's accent: the paint of the player's car (orange for a white or black one, to stand out on the
+## road). The menus use `accent_on_page`, `accent_mark` and `button_fill`.
 static var accent := Color("#ff7a1a")
 
 static var _italic: FontVariation
@@ -16,12 +17,13 @@ static func ink(a := 1.0) -> Color:
 	return Color(Color.WHITE if Home.is_dark() else Home.INK, a)
 
 
-## The accent as menu text (Guillaume, 2026-12-08, the car pick in yellow on the light page: "That's
+## The car's highlight as menu text (Guillaume, 2026-12-08, the car pick in yellow on the light page: "That's
 ## hard to read"): the paint, darkened on the light page (lightened on the dark one) until it stands
 ## out from the page by at least `ratio` (WCAG contrast: 4.5 for text, 3 for bars and marks). Keeps
-## its hue, so a yellow car still reads as yellow-ish; a white car on the light page turns grey.
+## its hue, so a yellow car still reads as yellow-ish. A white or black car's is the page's ink: grey text
+## beside the other rows looks disabled.
 static func accent_on_page(ratio := 4.5) -> Color:
-	return readable(accent, page(), ratio)
+	return ink() if button_fill() != Garage.paint() else readable(accent, page(), ratio)
 
 
 ## The menus' page colour, roughly (its darker parts), to measure contrast against.
@@ -29,27 +31,18 @@ static func page() -> Color:
 	return Color("#1a1c20") if Home.is_dark() else Color("#dcd9d2")
 
 
-## The accent for bars and marks on the page (a lower contrast is enough for shapes).
+## The car's highlight for bars and marks on the page (a lower contrast is enough for shapes): title rules,
+## garage ratings, the picker's dot and start mark. Grey for a white or black car, as the stripe.
 static func accent_mark() -> Color:
-	return accent_on_page(3.0)
+	return readable(button_fill(), page(), 3.0)
 
 
-## The menu buttons' colour: the stripe's, so grey for a white or black car (Guillaume, 2027-01-01:
-## "Make the buttons grey as well") where the accent stays orange.
+## The car's highlight as it is, for the menus' solid buttons: the stripe's colour, so grey for a white or
+## black car (Guillaume, 2027-01-01: "Make the buttons grey as well"). No menu uses `accent` itself: it is
+## orange for those two cars, for the race HUD ("The orange default color is still used in the menu instead
+## of the car highlight. Chase the last occurrences").
 static func button_fill() -> Color:
 	return Garage.stripe_for(Garage.paint())
-
-
-## The same for a text button or a mark on the page (see `accent_on_page`). A white or black car's is the
-## page's ink: grey text beside the other rows looks disabled.
-static func button_on_page(ratio := 4.5) -> Color:
-	return ink() if button_fill() != Garage.paint() else accent_on_page(ratio)
-
-
-## Title rules and garage ratings: the accent, or the stripe's grey for a white or black car, stepped until
-## it reads on the page (Guillaume, 2027-01-01, asked if he wanted those grey too: "Yes").
-static func bar_on_page() -> Color:
-	return readable(button_fill(), page(), 3.0)
 
 
 ## Text and marks drawn on a solid button: ink on a light paint (yellow, light grey), white on a dark one.
@@ -165,7 +158,7 @@ class Chip:
 			if lit or down:
 				draw_rect(Rect2(0, 1, r.size.x, r.size.y - 1), Color(fg, 0.1 if down else 0.05))
 			if lit or (primary and not off):
-				draw_rect(Rect2(0, r.size.y * 0.22, 4, r.size.y * 0.56), Color(Ui.button_on_page(3.0), 1.0 if lit else 0.6))
+				draw_rect(Rect2(0, r.size.y * 0.22, 4, r.size.y * 0.56), Color(Ui.accent_on_page(3.0), 1.0 if lit else 0.6))
 		else:
 			var c := Ui.button_fill() if primary else (Home.INK if not dark else Home.CREAM)
 			if off:
@@ -244,7 +237,7 @@ static func draw_logo(ci: CanvasItem, box: Rect2, tagline := "", word := "SKIDIT
 	# the racing stripe: a slanted accent band through the lower half of the letters
 	var band := Rect2(x0 - fs * 0.35, base - cap * 0.42, tw + fs * 0.6, cap * 0.3)
 	ci.draw_colored_polygon(slant(Rect2(band.position + Vector2(4, 5), band.size), band.size.y * 0.6), Color(0, 0, 0, 0.3))
-	ci.draw_colored_polygon(slant(band, band.size.y * 0.6), Color(1, 1, 1, 0.6) if mono else accent)
+	ci.draw_colored_polygon(slant(band, band.size.y * 0.6), Color(1, 1, 1, 0.6) if mono else button_fill())
 	# the word, with a deep shadow
 	if not mono:
 		ci.draw_string(font, Vector2(x0 + fs * 0.05, base + fs * 0.07), word, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(0, 0, 0, 0.5))
@@ -315,7 +308,7 @@ class TrackThumb:
 		# on the page (Carbon) the page's ink; on a Livery row the row's (ink rows on light, cream on dark)
 		var c := Ui.ink() if Home.is_carbon() else (Home.INK if Home.is_dark() else Color.WHITE)
 		draw_polyline(line, c, 3.5, true)
-		draw_circle(line[0], 4.5, Ui.accent)
+		draw_circle(line[0], 4.5, Ui.button_fill())
 
 
 ## The player's car, big, nose up, as in a showroom: a light pool under it, turning wheels.
@@ -338,7 +331,7 @@ class CarView:
 		# a turntable: soft light pool and a slanted accent plinth line
 		for k in 6:
 			draw_circle(c, size.y * (0.5 - k * 0.06), Color(1, 1, 1, 0.025))
-		draw_arc(c, size.y * 0.47, 0, TAU, 64, Color(Ui.accent, 0.6), 3.0, true)
+		draw_arc(c, size.y * 0.47, 0, TAU, 64, Color(Ui.button_fill(), 0.6), 3.0, true)
 		Garage.draw_preview(self, c, px, model, paint, sin(t * 1.3) * 0.35)
 
 

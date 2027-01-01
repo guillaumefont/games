@@ -132,9 +132,9 @@ func _ready() -> void:
 				drift.lost = 1
 				drift.penalties = 300
 				show_results()
-			"garage":  # --car=<model id> to show that car
+			"garage":  # --car=<model id> to show that car, --focus=<n> as show_garage's
 				garage_view = Garage.MODELS.map(func(m): return m.id).find(args.get("car", ""))
-				show_garage()
+				show_garage(int(args.get("focus", "-1")))
 			"cars": _on_action("choose", ["drift_race", Tracks.ALL[0].id])
 			"pause":
 				start_race(Tracks.ALL[0], {"mode": "drift_race"})
@@ -1219,6 +1219,8 @@ func show_garage(focus := -1) -> void:
 		b.custom_minimum_size = Vector2(0, 48)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.tooltip_text = Garage.PAINTS[i].name
+		for st in ["normal", "hover", "pressed", "hover_pressed", "focus"]:  # the swatch draws its own ring
+			b.add_theme_stylebox_override(st, StyleBoxEmpty.new())
 		var sw := Swatch.new()
 		sw.color = Garage.PAINTS[i].color
 		sw.chosen = i == Garage.paint_index()
@@ -1320,7 +1322,7 @@ class RatingBar:
 		var gap := 4.0
 		var w := (size.x - gap * (n - 1)) / n
 		var k := size.y * 0.3
-		var acc := Ui.bar_on_page()
+		var acc := Ui.accent_mark()
 		var grey := Ui.button_fill() != Garage.paint()  # a white or black car
 		var fill := acc if grey else Ui.accent
 		var pale := Ui.contrast(fill, Ui.page()) < 3.0  # a yellow paint on the light page

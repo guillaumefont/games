@@ -346,12 +346,15 @@ func _process(_d: float) -> bool:
 	check(Garage.stripe_for(Garage.PAINTS[5].color) == Garage.PAINTS[5].color, "menu stripe: the car's paint")
 	check(Garage.stripe_for(Garage.PAINTS[8].color) == Garage.STRIPE_DARK and Garage.stripe_for(Garage.PAINTS[9].color) == Garage.STRIPE_LIGHT,
 		"menu stripe: dark grey behind a white car, light grey behind a black one")
-	check(Ui.button_fill() == Garage.PAINTS[5].color and Ui.button_on_page() == Ui.accent_on_page() and Ui.bar_on_page() == Ui.accent_mark(), "menu buttons: the car's paint")
+	check(Ui.button_fill() == Garage.PAINTS[5].color and Ui.accent_on_page().h == Ui.accent.h, "menu buttons: the car's paint")
 	for grey in [[8, Garage.STRIPE_DARK, Color.WHITE], [9, Garage.STRIPE_LIGHT, Home.INK]]:
 		g._on_action("garage_paint", grey[0])
-		check(Ui.button_fill() == grey[1] and Ui.on_button() == grey[2] and Ui.bar_on_page().s < 0.25 and Ui.accent == Garage.PAINTS[0].color,
-			"menu buttons: grey for a %s car, the accent stays orange" % Garage.PAINTS[grey[0]].name)
+		check(Ui.button_fill() == grey[1] and Ui.on_button() == grey[2] and Ui.accent_mark().s < 0.25 and Ui.accent_on_page() == Ui.ink() and Ui.accent == Garage.PAINTS[0].color,
+			"menu buttons: grey for a %s car, so are the marks; the race HUD stays orange" % Garage.PAINTS[grey[0]].name)
 	g._on_action("garage_paint", 5)
+	await process_frame
+	var tapped := g.hud.root.get_viewport().gui_get_focus_owner()
+	check(tapped is Button and tapped.get_theme_stylebox("focus") is StyleBoxEmpty, "garage: no leftover theme box round a tapped paint")
 	g.pick_class = ""
 	g._on_action("drift_race", "harbourhook")
 	check(g.player.model == box and g.player.color == Garage.PAINTS[5].color, "the player races the chosen car")

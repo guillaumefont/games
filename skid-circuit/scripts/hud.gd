@@ -6,7 +6,6 @@ extends CanvasLayer
 
 signal action(name: String, arg: Variant)
 
-const HOT := Color("#ff6b35")
 const GOLD := Color("#ffc542")
 const COOL := Color("#6ad1ff")
 const CARD := Color(0.086, 0.094, 0.114, 0.78)
@@ -81,7 +80,7 @@ func _theme() -> Theme:
 	t.default_font_size = 20
 	for st in ["normal", "hover", "pressed", "focus", "disabled"]:
 		var sb := StyleBoxFlat.new()
-		sb.bg_color = {"normal": Color(1, 1, 1, 0.1), "hover": Color(1, 1, 1, 0.18), "pressed": HOT.darkened(0.2),
+		sb.bg_color = {"normal": Color(1, 1, 1, 0.1), "hover": Color(1, 1, 1, 0.18), "pressed": Color(1, 1, 1, 0.26),
 			"focus": Color(1, 1, 1, 0.14), "disabled": Color(1, 1, 1, 0.04)}[st]
 		sb.set_corner_radius_all(10)
 		sb.content_margin_left = 18
@@ -89,7 +88,7 @@ func _theme() -> Theme:
 		sb.content_margin_top = 10
 		sb.content_margin_bottom = 10
 		if st == "focus":
-			sb.border_color = HOT
+			sb.border_color = Color(1, 1, 1, 0.8)
 			sb.set_border_width_all(2)
 		t.set_stylebox(st, "Button", sb)
 	t.set_font("font", "Button", font_bold)
@@ -404,7 +403,7 @@ func intro_title(text: String, sub: String) -> Control:
 	var name_l := label(text.to_upper(), fs, true)
 	name_l.add_theme_font_override("font", sp)
 	var rule := ColorRect.new()
-	rule.color = Ui.accent
+	rule.color = Ui.readable(Ui.button_fill(), Color("#1a1c20"), 3.0)  # as on the menus, light enough over a circuit
 	rule.custom_minimum_size = Vector2(160, 4)
 	rule.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -655,7 +654,7 @@ func open_screen(title: String, subtitle := "", width := 640.0, big := false) ->
 		tl.custom_minimum_size.x = 1
 		v.add_child(tl)
 		var w := ColorRect.new()
-		w.color = Ui.bar_on_page()
+		w.color = Ui.accent_mark()
 		w.custom_minimum_size = Vector2(minf(width * 0.3, 160.0), 4)
 		w.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		w.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -737,7 +736,7 @@ func _restyle(scr: Control) -> void:
 		if btn and not carbon:
 			ink = Home.INK if (btn.get_meta("primary", false) or dark) else Color.WHITE
 		if btn and carbon and btn.get_meta("primary", false) and (n is Button or (n is Label and n.get_theme_font_size("font_size") >= 20)):
-			ink = Ui.button_on_page()
+			ink = Ui.accent_on_page()
 		if n is Label:
 			var l := n as Label
 			var c := l.get_theme_color("font_color")
