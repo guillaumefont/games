@@ -457,6 +457,11 @@ Notch (Guillaume, 2026-12-09: "the scoreboard interferes with the notch"): `game
 - The dam must fall away FROM the lodge: falling towards it, balls rested in the corner.
 
 
+## The scoop's throw (2027-01-01, all boards)
+- `BoardGen._eject_ok` is not enough: it takes a ball near a flipper's pivot for a good one, also when it then falls between the tips. Fourteen boards threw 3 to 15 of 15 balls down the middle (L'ARAIGNÉE lost half its thrown balls in bot games). `_scoop_lost` in `tests/board_test.gd` now throws 15 times, a touch different each time, and allows 2 that come down between x 22 and 26 at y 15 without help.
+- When only a scoop's kick changes, the light map stays right: rename it to the new `Stage.light_path` instead of baking again.
+
+
 ## Board editor (Guillaume, 2026-12-11: "build something that automatically applies good pinball rules, like align track start and flipper, with a palette for tracks, ramps, bumpers")
 - `tools/editor/index.html`: a phone-first web page to draw a 48 x 107 board with a finger, published with every build at `zinc/editor/` (`zinc/pr/<n>/editor/` for a PR). Palette: ramp (plastic → wire), wireform, lane, wall/block, bumper, target, drop bank, scoop, gate (flap), spinner, upper flipper; orbits, in/outlane widths and top lanes in Board settings. Select mode: tap a part, drag its handles; one finger on empty space pans, two fingers zoom. Autosaves in localStorage; Export shares the description YAML (or the compiled spec JSON).
 - No second rule set: the page runs `tools/model/zmodel.py` itself in Pyodide (CDN `pyodide/v0.27.7`, in `worker.js`), through `assist.py`, which compiles leniently (`compile_board(desc, lenient=True)`: every broken rule at once, each tied to its part) and fixes what geometry can fix: drops a corner that can't take the minimum radius (keeping closest to the drawing), switches plastic to wire sooner when the plastic part turns too tight, and nudges ramp peaks/climbs (within zmodel's limits) when crossings or floor clearance fail. What it can't fix shows as live warnings (red pill, red glow on the part), some with a one-tap fix ("Let it ride over", "Lower it to fit", "It opens on purpose").

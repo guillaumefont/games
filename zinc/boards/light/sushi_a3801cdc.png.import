@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://w30qkechbm87"
-path="res://.godot/imported/slalom_63491e3a.png-f83f2382bfa41151fe37e3e153f41d82.ctex"
+uid="uid://dk4vh5pp4aff4"
+path="res://.godot/imported/sushi_a3801cdc.png-9557d862afd59f3510aadf86cc07af48.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://boards/light/slalom_63491e3a.png"
-dest_files=["res://.godot/imported/slalom_63491e3a.png-f83f2382bfa41151fe37e3e153f41d82.ctex"]
+source_file="res://boards/light/sushi_a3801cdc.png"
+dest_files=["res://.godot/imported/sushi_a3801cdc.png-9557d862afd59f3510aadf86cc07af48.ctex"]
 
 [params]
 

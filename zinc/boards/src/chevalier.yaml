@@ -246,7 +246,7 @@ blocks:
     - [34.6, 64.6]
 scoop:
   at: [19.3, 74.0]
-  kick: [17.4, -199.2]
+  kick: [0, -200]
   light: [19.3, 67]
 lock:
   slots:

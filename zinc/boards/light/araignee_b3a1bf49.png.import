@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bafu7bfosp3kl"
-path="res://.godot/imported/velodrome_8c25e5ee.png-0e501fb82a0f827045a26e73558dbd73.ctex"
+uid="uid://b76v6rk3q0db6"
+path="res://.godot/imported/araignee_b3a1bf49.png-26c6a39def142de1e64eaa8c7cbf2ad0.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://boards/light/velodrome_8c25e5ee.png"
-dest_files=["res://.godot/imported/velodrome_8c25e5ee.png-0e501fb82a0f827045a26e73558dbd73.ctex"]
+source_file="res://boards/light/araignee_b3a1bf49.png"
+dest_files=["res://.godot/imported/araignee_b3a1bf49.png-26c6a39def142de1e64eaa8c7cbf2ad0.ctex"]
 
 [params]
 

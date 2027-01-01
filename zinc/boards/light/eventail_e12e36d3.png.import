@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dnn6l1cilvslg"
-path="res://.godot/imported/papillon_a9868d4a.png-4be616b68c6b01591198ad5e2dde1efc.ctex"
+uid="uid://cqsbphmsq4hf4"
+path="res://.godot/imported/eventail_e12e36d3.png-db3e15f8cd3cbfe3e89e11ad1a2d1a8d.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://boards/light/papillon_a9868d4a.png"
-dest_files=["res://.godot/imported/papillon_a9868d4a.png-4be616b68c6b01591198ad5e2dde1efc.ctex"]
+source_file="res://boards/light/eventail_e12e36d3.png"
+dest_files=["res://.godot/imported/eventail_e12e36d3.png-db3e15f8cd3cbfe3e89e11ad1a2d1a8d.ctex"]
 
 [params]
 

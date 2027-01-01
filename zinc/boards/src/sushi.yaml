@@ -257,7 +257,7 @@ belt:
   lap: 16
 scoop:
   at: [14.96, 70.97]
-  kick: [0, -200]
+  kick: [17.4, -199.2]
   light: [15.83, 63.93]
 lock:
   slots:

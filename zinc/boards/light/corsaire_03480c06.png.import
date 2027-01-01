@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cj2pceknuha4r"
-path="res://.godot/imported/volcan_823def8d.png-6278a6115f734ec81e4d728e0455f89c.ctex"
+uid="uid://cdrl7tile3pxs"
+path="res://.godot/imported/corsaire_03480c06.png-38ced50d2902bcb065e0c298cbebb18c.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://boards/light/volcan_823def8d.png"
-dest_files=["res://.godot/imported/volcan_823def8d.png-6278a6115f734ec81e4d728e0455f89c.ctex"]
+source_file="res://boards/light/corsaire_03480c06.png"
+dest_files=["res://.godot/imported/corsaire_03480c06.png-38ced50d2902bcb065e0c298cbebb18c.ctex"]
 
 [params]
 

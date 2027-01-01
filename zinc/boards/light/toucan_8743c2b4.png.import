@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://b3jpmctppwau4"
-path="res://.godot/imported/phare_9ff5bacc.png-d1de69c02b8d1e48f27bcf824b7f0f65.ctex"
+uid="uid://cl3dvk8divq0t"
+path="res://.godot/imported/toucan_8743c2b4.png-05c3bb360d50c297f173940df5c6f610.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://boards/light/phare_9ff5bacc.png"
-dest_files=["res://.godot/imported/phare_9ff5bacc.png-d1de69c02b8d1e48f27bcf824b7f0f65.ctex"]
+source_file="res://boards/light/toucan_8743c2b4.png"
+dest_files=["res://.godot/imported/toucan_8743c2b4.png-05c3bb360d50c297f173940df5c6f610.ctex"]
 
 [params]
 

@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cl3dvk8divq0t"
-path="res://.godot/imported/toucan_4ca6fb63.png-095a5c0c66c7fb221243d309e910c140.ctex"
+uid="uid://w30qkechbm87"
+path="res://.godot/imported/slalom_803166ab.png-0d24626b93da084231c7280492c4e45f.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://boards/light/toucan_4ca6fb63.png"
-dest_files=["res://.godot/imported/toucan_4ca6fb63.png-095a5c0c66c7fb221243d309e910c140.ctex"]
+source_file="res://boards/light/slalom_803166ab.png"
+dest_files=["res://.godot/imported/slalom_803166ab.png-0d24626b93da084231c7280492c4e45f.ctex"]
 
 [params]
 
