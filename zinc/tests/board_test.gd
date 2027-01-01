@@ -138,6 +138,9 @@ func _init() -> void:
 		if spec.has("web"):
 			check(events.get("web", 0) > 0, "the web catches balls (%d), bonuses (%d)" % [events.get("web", 0), events.get("webs", 0)])
 			_web_rules(spec)
+		if spec.has("whale"):
+			check(events.get("gulp", 0) > 0 and events.get("spout", 0) > 0, "the whale swallows balls (%d) and blows them out (%d)" % [events.get("gulp", 0), events.get("spout", 0)])
+			_whale_rules(spec)
 		if spec.has("dam"):
 			check(events.get("flood", 0) > 0 and events.get("ride", 0) > 0, "the dam breaks (%d) and the stream carries balls (%d)" % [events.get("flood", 0), events.get("ride", 0)])
 			_dam_rules(spec)
@@ -791,6 +794,40 @@ func _scoop_lost(spec: Dictionary) -> int:
 				lost += int(b.state == "play" and b.p.x > 22.0 and b.p.x < 26.0 and absf(b.v.y) > 60.0)
 				break
 	return lost
+
+
+## The whale (LA BALEINE): it swallows one ball at a time, holds it for a moment and blows it up to the top of the
+## table, never the same way; every third pays the bonus.
+func _whale_rules(spec: Dictionary) -> void:
+	var sim := Sim.new(1, spec)
+	sim.start_game()
+	var b: Sim.Ball = sim.balls[0]
+	var tops := []
+	var ways := {}
+	var jonas := 0
+	for k in 9:
+		b.state = "play"
+		b.layer = 0
+		b.p = sim.whale_mouth + Vector2(0, -6.0)
+		b.v = Vector2(0, 150)
+		var top := 0.0
+		var held := 0
+		for i in 400:
+			sim.step()
+			held += int(sim.whale_ball == b)
+			jonas += sim.events.filter(func(e): return e[0] == "jonas").size()
+			if sim.events.any(func(e): return e[0] == "spout"):
+				ways[b.v.snapped(Vector2(1, 1))] = true
+				for j in 40:
+					sim.step()
+					top = maxf(top, b.p.y)
+				break
+		if held * 1.0 / Sim.HZ < Sim.GULP * 0.8:
+			top = -1.0
+		tops.append(snappedf(top, 1.0))
+	check(tops.min() > 85.0, "each ball is held and blown up the table %s" % [tops])
+	check(ways.size() >= 7, "never the same way (%d of 9)" % ways.size())
+	check(jonas == 3, "every third pays the bonus (%d)" % jonas)
 
 
 ## The dam (LE CASTOR): a soft touch takes no log, three knocks break it; then a slow ball is carried down to the

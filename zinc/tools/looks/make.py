@@ -1109,6 +1109,30 @@ def castor(spec):
     return a, tops("#2f4a3c", ink, "#2f4a3c", "#3c5b4b"), ((1.0, .96, .9), (1.45, 1.4, 1.32), (.42, .4, .38), (.68, .64, .58))
 
 
+def baleine(spec):
+    """the open sea: rows of round waves a shade apart, and a paper boat with a red flag in front of the real whale"""
+    a, ink, cream, red, wave = Art(), "#1d3655", "#fff8e8", "#c8352b", "#9bc5d3"
+    a.shape(rect(0, 0, W, H), "#a8cfdb")
+    for j, y in enumerate((20, 33, 46, 59, 72)):                                                                  # waves
+        for i in range(-1, 9):
+            x = i * 6.5 + (3.25 if j % 2 else 0)
+            a.shape(f"M{x},{y}a3.25,3.25 0 0 0 6.5,0a3.25,2.1 0 0 1 -6.5,0Z", wave)
+    t = "translate(25 59.5) rotate(-5)"                                                                            # the boat
+    a.shape("M-9.5,0L9.5,0L6.2,6.4L-6.2,6.4Z", cream, tf=t)
+    a.shape("M0,-9.0L5.6,0L-5.6,0Z", "#ffffff", tf=t)
+    a.shape("M0,-9.0L5.6,0L0,0Z", "#e8e2d2", tf=t)
+    a.shape("M-9.5,0L0,0L-6.2,6.4Z", "#e8e2d2", tf=t)
+    a.shape("M9.5,0L0,0L6.2,6.4Z", "#f1ecdd", tf=t)
+    a.shape("M0,-8.4L0,-12.6", "none", ink, .45, tf=t)
+    a.shape("M.2,-12.8L4.8,-11.3L.2,-9.8Z", red, tf=t)
+    x, y = spec["whale"]["mouth"]                                                                                   # the whale's mouth, between its jaws
+    a.shape(f"M{x - 2.7},{H - y - 2}h5.4v6.4c0,2.6 -5.4,2.6 -5.4,0Z", "#7d2336")
+    a.shape(f"M{x - 1.5},{H - y - 2}h3v5.6c0,2.2 -3,2.2 -3,0Z", "#e8857a")
+    a.shape("M-12,7.2c1.5,-1.7 3,-1.7 4.5,0s3,1.7 4.5,0s3,-1.7 4.5,0s3,1.7 4.5,0s3,-1.7 4.5,0", "none", cream, .7, tf=t)
+    marks(a, spec, red, red, cream, ink, "#27476e")
+    return a, tops("#27476e", ink, "#27476e", "#34588a"), ((.96, .99, 1.04), (1.4, 1.43, 1.46), (.36, .41, .46), (.6, .66, .72))
+
+
 # ---------------------------------------------------------------- files
 
 def studio(path, top, box, horizon, floor, w=256, h=128):
@@ -1146,7 +1170,7 @@ const {chromium} = require('playwright'), fs = require('fs');
 })();
 """
 
-BOARDS = {f.__name__: f for f in (ensemble, carrefour, eventail, kiosque, relais, velodrome, swing, slalom, toucan, ballon, phare, voltige, aimant, vague, cobra, corsaire, chevalier, manoir, stade, escargot, volcan, papillon, tournesol, paquebot, renard, rapide, hippodrome, piano, bowling, costaud, gruyere, canard, moulin, taupe, jean, sushi, araignee, singe, castor)}
+BOARDS = {f.__name__: f for f in (ensemble, carrefour, eventail, kiosque, relais, velodrome, swing, slalom, toucan, ballon, phare, voltige, aimant, vague, cobra, corsaire, chevalier, manoir, stade, escargot, volcan, papillon, tournesol, paquebot, renard, rapide, hippodrome, piano, bowling, costaud, gruyere, canard, moulin, taupe, jean, sushi, araignee, singe, castor, baleine)}
 
 
 def main(ids):

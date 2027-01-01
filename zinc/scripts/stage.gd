@@ -37,6 +37,8 @@ var zip_at := 0.0
 var zipper: Node3D                 # the slider of the zip on the floor (spec.zip)
 var spider: Node3D                 # it hangs over its web, higher than a ball (spec.web)
 var spider_p := Vector2.ZERO
+var whale: Node3D                 # over its block, higher than a ball (spec.whale)
+var whale_spout: Node3D
 var beaver: Node3D                 # on its lodge (spec.dam)
 var beaver_tail: Node3D
 var log_nodes := []
@@ -245,6 +247,7 @@ func setup(s: Sim) -> void:
 	_spider()
 	_monkey()
 	_beaver()
+	_whale()
 	_mill()
 
 
@@ -511,6 +514,8 @@ func moving_parts() -> Array:
 	out.append_array(plate_nodes)
 	if spider != null:
 		out.append(spider)
+	if whale != null:
+		out.append_array([whale, whale_spout])
 	if beaver != null:
 		out.append_array([beaver, beaver_tail, water])
 		out.append_array(log_nodes + foam_nodes)
@@ -1338,6 +1343,59 @@ func _moles() -> void:
 			ball.call(Vector3(0.62 * x, 3.1, 0.95), Vector3(0.2, 0.24, 0.2), black)
 			ball.call(Vector3(1.25 * x, 0.75, 1.35), Vector3(0.55, 0.3, 0.5), pink)   # a paw
 			prism(PackedVector2Array([Vector2(0.2 * x - 0.16, -1.9), Vector2(0.2 * x + 0.16, -1.9), Vector2(0.2 * x + 0.16, -1.7), Vector2(0.2 * x - 0.16, -1.7)]), 1.25, 1.75, tooth, n)
+
+
+## The whale (spec.whale), seen from above and heading for the player: its head over the mouth, which is a notch in
+## the block below, its tail curled up behind, and the fountain that shows when it blows a ball out.
+func _whale() -> void:
+	if not sim.whale:
+		return
+	var at := sim.whale_mouth + Vector2(0, 3.2)
+	var blue := own_mat(Color("27476e"))
+	blue.roughness = 0.45
+	var pale := own_mat(Color("f4f1e6"))
+	var dark := own_mat(Color("15202e"))
+	dark.roughness = 0.2
+	var cheek := own_mat(Color("e8857a"))
+	var spray := own_mat(Color("eefaff"))
+	spray.roughness = 0.25
+	var ball := func(pos: Vector3, size: Vector3, m: Material, parent: Node3D, turn := 0.0) -> void:
+		var sp := SphereMesh.new()
+		sp.radius = 1.0
+		sp.height = 2.0
+		sp.radial_segments = 32
+		sp.rings = 16
+		var n := add_mesh(sp, m, pos, parent)
+		n.scale = size
+		n.rotation.y = turn
+	whale = Node3D.new()
+	whale.position = v3(at)
+	add_child(whale)
+	ball.call(Vector3(0, 5.3, 0.9), Vector3(5.0, 2.3, 7.0), blue, whale)                       # the head, over the mouth
+	ball.call(Vector3(-3.4, 4.9, -3.6), Vector3(6.2, 1.9, 3.7), blue, whale, -0.55)            # the body, turning to the tail
+	ball.call(Vector3(-7.6, 5.0, -6.0), Vector3(3.2, 1.0, 1.5), blue, whale, -0.5)
+	ball.call(Vector3(-10.1, 5.6, -8.0), Vector3(2.3, 0.45, 1.15), blue, whale, 0.15)            # the flukes
+	ball.call(Vector3(-7.6, 5.6, -8.9), Vector3(1.15, 0.45, 2.1), blue, whale, -0.35)
+	for side in [-1.0, 1.0]:
+		ball.call(Vector3(4.15 * side, 5.9, 3.3), Vector3(0.85, 0.95, 0.95), pale, whale)       # eyes
+		ball.call(Vector3(4.35 * side, 6.45, 3.65), Vector3(0.48, 0.52, 0.55), dark, whale)
+		ball.call(Vector3(4.5 * side, 6.95, 3.5), Vector3(0.16, 0.12, 0.16), pale, whale)
+		ball.call(Vector3(3.5 * side, 5.7, 5.3), Vector3(0.8, 0.5, 0.55), cheek, whale)
+		ball.call(Vector3(5.4 * side, 4.4, -0.2), Vector3(1.9, 0.4, 1.05), blue, whale, 0.5 * side)  # fins
+	ball.call(Vector3(0, 7.45, -1.6), Vector3(0.75, 0.2, 0.5), dark, whale)                     # the blowhole
+	# the upper lip: a pale band round the front of the head
+	for i in 15:
+		var t := PI * (i + 0.5) / 15.0
+		ball.call(Vector3(4.15 * cos(t), 4.1, 1.9 + 5.4 * sin(t)), Vector3(0.62, 0.5, 0.62), pale, whale)
+	whale_spout = Node3D.new()
+	whale_spout.position = v3(at + Vector2(0, 1.6), 7.4)
+	add_child(whale_spout)
+	for i in 6:
+		ball.call(Vector3(0, 0.7 * i, 0), Vector3(0.42 + 0.05 * i, 0.55, 0.42 + 0.05 * i), spray, whale_spout)
+	for i in 10:
+		var t := TAU * i / 10.0
+		ball.call(Vector3(cos(t) * 1.5, 4.5, sin(t) * 1.5), Vector3(0.62, 0.55, 0.62), spray, whale_spout)
+		ball.call(Vector3(cos(t + 0.3) * 2.6, 3.5 - 0.5 * (i % 2), sin(t + 0.3) * 2.6), Vector3(0.38, 0.42, 0.38), spray, whale_spout)
 
 
 ## Where a point of the way (0 to 1) along the stream is.
@@ -2809,6 +2867,14 @@ func _process(delta: float) -> void:
 		plate_nodes[i].visible = left > 0.0
 		plate_nodes[i].position = v3(sim.belt_point(sim.belt_s + i * sim.belt_len / sim.plates.size(), 1.2), 2.42 + (0.0 if on else 5.0 * (1.0 - left)))
 		plate_nodes[i].scale = Vector3.ONE * maxf(left, 0.01)
+	if whale != null:
+		# it swallows with a gulp, swells, and squeezes the ball out with a fountain
+		var full := clampf(sim.whale_t / Sim.GULP, 0.0, 1.0) if sim.whale_ball != null else 0.0
+		whale.scale = Vector3.ONE * (1.0 + 0.05 * full + 0.03 * sin(full * 16.0) * full)
+		whale_spout.visible = sim.whale_t < 0.0
+		if whale_spout.visible:
+			var left := -sim.whale_t / Sim.SPOUT
+			whale_spout.scale = Vector3(0.8 + 0.35 * (1.0 - left), 0.25 + 0.9 * sin(PI * sqrt(1.0 - left * 0.97)), 0.8 + 0.35 * (1.0 - left))
 	if beaver != null:
 		for i in log_nodes.size():
 			log_nodes[i].visible = i < sim.logs
