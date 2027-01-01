@@ -104,7 +104,14 @@ func gesture(dir: String) -> void:
 	misses = 0
 	stroke_in = false
 	cheer(cd.name, perfect)
-	match cd.key:
+	_start_move(cd.key)
+	# a shape that took long to draw: not before she can be seen coming round
+	_aim(maxi(at + LEAD, ceili((clock + window()) / beat)))
+
+
+## Starts a move of Rules.MOVES from where she is on the circle.
+func _start_move(key: String) -> void:
+	match key:
 		"soleil":
 			anim = {"type": "glow", "t": 0.0, "dur": 0.5}
 		"pirouette":
@@ -113,15 +120,13 @@ func gesture(dir: String) -> void:
 			anim = {"type": "glow", "t": 0.0, "dur": 0.5}
 		"lacher":
 			phase = "fly"
-			fly = {"t": 0.0, "dur": to_beat(0.55)}
+			fly = {"t": 0.0, "dur": to_beat(0.55), "from": bar_pos()}
 		"sortie", "sortieV":
 			var h := bar_pos()
 			var a0 := theta
 			phase = "dismount"
 			fly = {"t": 0.0, "dur": to_beat(1.0), "cx": h.x + 39.0 * sin(theta), "cy": h.y + 39.0 * cos(theta),
-				"a0": a0, "a1": ceilf(a0 / TAU) * TAU + TAU, "twist": cd.key == "sortieV"}
-	# a shape that took long to draw: not before she can be seen coming round
-	_aim(maxi(at + LEAD, ceili((clock + window()) / beat)))
+				"a0": a0, "a1": ceilf(a0 / TAU) * TAU + TAU, "twist": key == "sortieV"}
 
 
 func _step(dt: float) -> void:
@@ -169,7 +174,7 @@ func pose() -> Dictionary:
 		return {"type": "hands", "x": h.x, "y": h.y, "a": -theta, "twist": tw}
 	if phase == "fly":
 		var k: float = fly.t / fly.dur
-		return {"type": "hands", "x": lerpf(LOW.x, HIGH.x, k), "y": lerpf(LOW.y, HIGH.y, k) - sin(k * PI) * 45.0, "a": -theta}
+		return {"type": "hands", "x": lerpf(fly.from.x, HIGH.x, k), "y": lerpf(fly.from.y, HIGH.y, k) - sin(k * PI) * 45.0, "a": -theta}
 	if not fell and not fly.is_empty():
 		var k := clampf(fly.t / fly.dur, 0.0, 1.0)
 		return {"type": "center", "x": lerpf(fly.cx, LAND_X, k),

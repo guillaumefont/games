@@ -12,6 +12,7 @@ signal start_pressed
 signal again_pressed
 signal next_pressed
 signal menu_pressed
+signal training_pressed(kind: String)
 signal sound_pressed
 signal update_pressed
 signal update_check_pressed
@@ -27,6 +28,7 @@ var game: Node                      ## the Game node (reads its state to draw)
 var board := Control.new()
 var menu := MenuScreen.new()
 var result := Control.new()
+var train := TrainingPanel.new()    ## free training: the apparatus tabs and the move buttons
 var tools := HBoxContainer.new()
 var b_menu: Button
 var b_sound: Button
@@ -54,6 +56,9 @@ func _init() -> void:
 	board.draw.connect(_draw_board)
 	add_child(board)
 
+	add_child(train)
+	train.visible = false
+	train.app_pressed.connect(func(kind: String) -> void: training_pressed.emit(kind))
 	tools.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
 	tools.offset_left = -300
 	tools.offset_right = -10
@@ -68,6 +73,7 @@ func _init() -> void:
 
 	add_child(menu)
 	menu.start_pressed.connect(func() -> void: start_pressed.emit())
+	menu.training_pressed.connect(func() -> void: training_pressed.emit(""))
 	menu.sound_pressed.connect(func() -> void: sound_pressed.emit())
 	menu.update_pressed.connect(func() -> void: update_pressed.emit())
 	menu.update_check_pressed.connect(func() -> void: update_check_pressed.emit())
@@ -201,6 +207,7 @@ func show_menu(save: Dictionary, _app := "", _level := 0) -> void:
 	var note = game.get("version_note") if game != null else null
 	menu.refresh(save, nb if nb is int else 0, build if build != "" else "dev", note if note is String else "")
 	menu.visible = true
+	train.visible = false
 	result.visible = false
 	tools.visible = false
 
@@ -210,6 +217,9 @@ func show_play() -> void:
 	tools.visible = true
 	result.visible = false
 	b_menu.visible = true
+	train.visible = game.ev != null and game.ev.free
+	if train.visible:
+		train.show_for(game.ev)
 	floats.clear()
 	shown = {}
 	leaving.clear()
@@ -271,6 +281,8 @@ func tick(dt: float) -> void:
 			keep.append(f)
 	floats = keep
 	_tick_card(dt)
+	if train.visible:
+		train.refresh()
 	board.queue_redraw()
 
 
@@ -426,7 +438,7 @@ func _draw_board() -> void:
 	var ev: GymEvent = game.ev
 	var f := frame()
 	board.draw_set_transform(f[0], 0.0, Vector2(f[1], f[1]))
-	if ev != null and game.state != "menu":
+	if ev != null and game.state != "menu" and not ev.free:
 		_draw_hud(ev)
 	for fl: Dictionary in floats:
 		var y: float = fl.y - (1.2 - fl.life) * 30.0
@@ -434,7 +446,7 @@ func _draw_board() -> void:
 		col.a = minf(1.0, fl.life * 2.0)
 		_text(Vector2(lw / 2.0, y + top() - 10.0 + (60.0 if portrait() else 0.0)), fl.text, 30, col, HORIZONTAL_ALIGNMENT_CENTER, lw - 40.0, 10, Color(0.06, 0.1, 0.24, col.a))
 	board.draw_set_transform(Vector2.ZERO)
-	if ev != null and game.state == "play":
+	if ev != null and game.state == "play" and not ev.free:
 		_draw_routine(ev)
 		_draw_card_slot()
 	_draw_trails()

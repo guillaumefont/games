@@ -64,6 +64,11 @@ func gesture(dir: String) -> void:
 	stroke_in = false
 	d_score += float(cd.val)
 	cheer(cd.name, perfect)
+	_start_move(cd)
+
+
+## She leaves for the next point of the path doing this figure (an entry of Rules.FLOOR_EL).
+func _start_move(cd: Dictionary) -> void:
 	if not anim.is_empty():
 		wp = anim.to
 	anim = {"type": cd.anim, "sense": cd.sense, "t": 0.0, "dur": 0.6 if cd.anim in ["low", "front"] else (1.0 if cd.anim == "double" else 0.8),

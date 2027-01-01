@@ -50,7 +50,7 @@ func board_window() -> float:
 
 
 func musical() -> bool:
-	return phase in ["pre", "push", "flight"]
+	return not free and phase in ["pre", "push", "flight"]
 
 
 ## The figures' beats. A faster run and a good push give more time in the air for each of them.
@@ -74,7 +74,7 @@ func _plan() -> void:
 
 ## The run-up has its own drum roll; the song starts at the take-off.
 func song() -> String:
-	return "run" if phase in ["ready", "run"] else kind
+	return "run" if phase in ["ready", "run"] and not free else kind
 
 
 func timed_cards() -> int:
@@ -169,8 +169,7 @@ func gesture(dir: String) -> void:
 			cd.done = true
 			idx += 1
 			d_score += float(cd.val)
-			var turns := 2.0 if cd.key == "double" else 1.0
-			anim = {"type": "vrille" if cd.key.begins_with("vrille") else "salto", "t": 0.0, "dur": 0.38 * turns, "turns": turns}
+			_start_move(cd.key)
 			cheer(cd.name, perfect)
 		"land":
 			if phase != "flight":
@@ -184,13 +183,33 @@ func gesture(dir: String) -> void:
 			cheer("Réception", perfect)
 
 
+## Starts a figure of Rules.SKILLS in the air.
+func _start_move(key: String) -> void:
+	var turns := 2.0 if key == "double" else 1.0
+	anim = {"type": "vrille" if key.begins_with("vrille") else "salto", "t": 0.0, "dur": 0.38 * turns, "turns": turns}
+
+
+## Moves the figure she is doing in the air forward.
+func _tick_move(dt: float) -> void:
+	if anim.is_empty():
+		return
+	anim.t += dt
+	if anim.type == "salto":
+		rot += TAU * anim.turns * dt / anim.dur
+	if anim.t >= anim.dur:
+		if anim.type == "salto":
+			rot = roundf(rot / TAU) * TAU
+		anim = {}
+
+
 func _start_flight() -> void:
 	phase = "flight"
 	u = 0.0
 	rot = 0.0
 	_plan()
 	flight_from = clock
-	flight_dur = maxf(0.1, float(cards[-1].time) - clock)
+	if not cards.is_empty():
+		flight_dur = maxf(0.1, float(cards[-1].time) - clock)
 	arc_h = 80.0 + 70.0 * speed_q + 25.0 * push_q
 
 
@@ -222,14 +241,7 @@ func _step(dt: float) -> void:
 				idx += 1
 				_start_flight()
 		"flight":
-			if not anim.is_empty():
-				anim.t += dt
-				if anim.type == "salto":
-					rot += TAU * anim.turns * dt / anim.dur
-				if anim.t >= anim.dur:
-					if anim.type == "salto":
-						rot = roundf(rot / TAU) * TAU
-					anim = {}
+			_tick_move(dt)
 			u = (clock - flight_from) / flight_dur
 			if u >= 1.0:
 				u = 1.0
