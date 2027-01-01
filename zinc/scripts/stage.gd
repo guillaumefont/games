@@ -29,6 +29,9 @@ var balls := {}                  # ball id -> Node3D
 var flipper_nodes: Array[Node3D] = []
 var bumper_mats: Array[StandardMaterial3D] = []
 var bumper_skirts: Array[Node3D] = []
+var pin_nodes: Array[Node3D] = []
+var pin_mats: Array = []           # [body, bands] of each pin
+const PIN_WHITE := Color("fbf7ee")
 var sling_mats: Array[StandardMaterial3D] = []
 var drop_nodes: Array[Node3D] = []
 var standup_nodes: Array[Node3D] = []
@@ -179,6 +182,7 @@ func setup(s: Sim) -> void:
 	_blocks()
 	_slings()
 	_bumpers()
+	_pins()
 	_flippers()
 	_targets()
 	_deck()
@@ -463,6 +467,7 @@ func moving_parts() -> Array:
 	var out: Array = []
 	out.append_array(flipper_nodes)
 	out.append_array(bumper_skirts)
+	out.append_array(pin_nodes)
 	out.append_array(drop_nodes)
 	out.append_array(standup_nodes)
 	out.append_array(bottle_nodes)
@@ -1145,6 +1150,31 @@ func _slings() -> void:
 	if gen:
 		return
 	prism(soft(PackedVector2Array([Vector2(5.3, 69.5), Vector2(13.4, 69.5), Vector2(13.4, 71.6), Vector2(9.3, 72.6), Vector2(5.3, 71.6)]), 0.6), 3.0, 3.25, mat(GREEN))
+
+
+## Bowling pins (spec.pins): a turned white pin with two red bands round its neck. Once hit it changes
+## colours, red with white bands, and it rocks when the ball touches it.
+func _pins() -> void:
+	if not sim.table.spec.has("pins"):
+		return
+	# the outline of a pin: [height, radius]
+	var side := [[0.0, 0.52], [0.25, 0.62], [1.3, 0.9], [1.9, 0.86], [2.7, 0.52], [3.15, 0.4], [3.6, 0.46], [3.95, 0.5], [4.25, 0.42], [4.45, 0.2], [4.5, 0.02]]
+	for c in sim.table.circles:
+		if c.kind != "pin":
+			continue
+		var n := Node3D.new()
+		n.position = v3(c.c)
+		add_child(n)
+		pin_nodes.append(n)
+		var body := own_mat(PIN_WHITE)
+		body.roughness = 0.25
+		var band := own_mat(RED)
+		band.roughness = 0.35
+		pin_mats.append([body, band])
+		for k in side.size() - 1:
+			cyl(side[k + 1][1], side[k][1], side[k + 1][0] - side[k][0], Vector3(0, side[k][0], 0), body, 28, n)
+		cyl(0.5, 0.58, 0.2, Vector3(0, 2.66, 0), band, 28, n)
+		cyl(0.44, 0.47, 0.2, Vector3(0, 3.02, 0), band, 28, n)
 
 
 ## Pop bumpers as on a real table: a plastic skirt on the wood, a lit body, the steel ring
@@ -2257,6 +2287,11 @@ func _process(delta: float) -> void:
 	# flippers
 	for i in flipper_nodes.size():
 		flipper_nodes[i].rotation.y = sim.flippers[i].angle()
+	for i in pin_nodes.size():
+		var f: float = sim.pin_flash[i] / 0.3
+		pin_nodes[i].rotation.z = 0.22 * f * sin(f * 14.0)
+		pin_mats[i][0].albedo_color = RED if sim.pins[i] else PIN_WHITE
+		pin_mats[i][1].albedo_color = PIN_WHITE if sim.pins[i] else RED
 	# bumpers flash, skirts dip
 	for i in mini(bumper_mats.size(), sim.bumper_flash.size()):
 		var f: float = sim.bumper_flash[i] / 0.15
