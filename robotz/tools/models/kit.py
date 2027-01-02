@@ -53,6 +53,15 @@ class K:
         for i in range(m+1):
             t=cut[0]+(cut[1]-cut[0])*i/m;a=math.pi*t;secs.append(((1-math.cos(a))/2,max(r[0]*math.sin(a),1e-5),max(r[1]*math.sin(a),1e-5)))
         return s.loft(c-V((0,0,r[2])),c+V((0,0,r[2])),secs,rnd(n),mat,bevel=k.pop('bevel',0),**k)
+    def slab(s,pts,ax,c,d,mat,d0=.5,shrink=.72,bevel=.02):
+        """A faceted plate: an outline (seen along axis ax: 0 from the side as y,z - 1 from the front as x,z), 2*d thick at c.
+        Full size over the middle (d0 of the thickness), its two sides smaller: sharp edges all round."""
+        n=len(pts);mx=sum(p[0] for p in pts)/n;mz=sum(p[1] for p in pts)/n;vs=[]
+        for w,g in((-1,shrink),(-d0,1),(d0,1),(1,shrink)):
+            for a,b in pts:
+                a,b=mx+(a-mx)*g,mz+(b-mz)*g;vs.append((c+w*d,a,b) if ax==0 else (a,c+w*d,b))
+        fs=[tuple(range(n)),tuple(range(3*n,4*n))]+[(i*n+j,i*n+(j+1)%n,(i+1)*n+(j+1)%n,(i+1)*n+j) for i in range(3) for j in range(n)]
+        return s.mesh(vs,fs,mat,bevel,False)
     def cap(s,p0,p1,r,mat,r1=None,m=8,n=None):
         """capsule"""
         r1=r1 or r;L=(V(p1)-V(p0)).length;S=[]

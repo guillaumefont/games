@@ -27,6 +27,8 @@ suggestions. The look is the "Mécha blindé" style: white, dark blue and orange
 - Firing is automatic: every weapon fires while the aim joystick is held. No other button in a fight than the module's
   (2026-12-30, replaces the "tirer", weapon and fist buttons). `Sim.Robot.chosen` can still pick some of the weapons.
 - The bodies are angular and aggressive, not round (2026-12-30).
+- Simple robots that still look aggressive: with more detail he "understood nothing any more" (2027-01-02). Few big faceted plates, one
+  face (the head), and one rule for colours: plates white (tinted by team), joints nearly black, weapons and modules gunmetal, one orange mark.
 - Five robots a team, a very large arena, no time limit (2026-12-29).
 - One life for the whole robot, in a bar over it. No part is lost during a fight (2026-12-29).
 - Shots have their real colour: grey bullets, grey rockets, nothing yellow (2026-12-29).
