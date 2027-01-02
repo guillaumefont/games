@@ -12,7 +12,7 @@ var idx := 0
 var phase := ""
 var d_score := 0.0          ## difficulty (D)
 var e_score := 10.0         ## execution (E), out of 10
-var best_d := 0.0           ## highest D this level can give
+var best_d := 0.0           ## D of this routine done in full
 var notes: PackedStringArray = []
 var fell := false
 var fail := ""              ## set when the try doesn't count at all
@@ -29,9 +29,6 @@ var stroke_in := false
 ## Guillaume, 2026-12-13: "pas seulement quand le geste est dans le carré", the next one, earlier.
 var armed := false
 var armed_idx := -1
-## Free training (Training): no cards and no score, the player asks for any move at any time.
-var free := false
-var queue: PackedStringArray = []   ## the moves asked for and not started yet, in order
 
 # ---- the music: every routine is played on the beat (Guillaume, 2027-01-01: "time the moves to
 # music, like a rhythm game"). Each card has its `time` on `clock`, always a whole beat.
@@ -107,10 +104,16 @@ func total() -> float:
 	return d_score + e_score
 
 
-## True while the routine follows the music (not during the vault's run-up, nor in
-## free training, where the player chooses when).
+## The moves to do: the ones the player put together (Routine), else the level's own.
+func _moves(routine: Array) -> Array:
+	var keys: Array = routine if not routine.is_empty() else Rules.levels_of(kind)[lv]
+	best_d = Rules.routine_d(kind, keys)
+	return keys
+
+
+## True while the routine follows the music (not during the vault's run-up).
 func musical() -> bool:
-	return not free
+	return true
 
 
 ## What the music plays now (a key of Music.MOODS).
@@ -249,16 +252,6 @@ func perfect_now() -> bool:
 ## A tap (no swipe). lx is the logical x of the finger (0-800).
 func tap(_lx: float) -> void:
 	pass
-
-
-## Free training: the player asks for a move. False when it can't be kept.
-func request(_key: String) -> bool:
-	return false
-
-
-## Free training: one short line saying what to do or what she is about to do.
-func hint() -> String:
-	return ""
 
 
 ## True while the game should slow time down a little for the gesture that is due. Never in the

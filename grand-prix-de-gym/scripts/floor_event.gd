@@ -30,15 +30,14 @@ var anim: Dictionary = {}
 var end_time := 0.0
 
 
-func _init(level: int, difficulty: int) -> void:
+func _init(level: int, difficulty: int, routine: Array = []) -> void:
 	kind = "floor"
 	lv = level
 	diff = difficulty
 	phase = "play"
 	d_score = 1.2
-	best_d = Rules.max_d(kind, lv)
 	beat = (0.6 + lv * 0.015) / spd()
-	var keys: Array = Rules.FLOOR_LEVELS[lv]
+	var keys: Array = _moves(routine)
 	for i in keys.size():
 		var c := card(Rules.FLOOR_EL[keys[i]])
 		c.key = keys[i]
@@ -69,6 +68,8 @@ func _plan() -> void:
 					break
 				need += FIGURES[cards[n].key][3]
 		dir = _line(p, dir, need)
+		if c.back and not _inside(p + dir * need):
+			dir = -dir                  # a long series of her own: no room left, back the other way
 		_lay(c, p, dir)
 		p = c.to
 	facing = cards[0].yaw

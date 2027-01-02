@@ -13,6 +13,7 @@ signal again_pressed
 signal next_pressed
 signal menu_pressed
 signal training_pressed(kind: String)
+signal compose_pressed              ## from the result: back to putting the routine together
 signal sound_pressed
 signal update_pressed
 signal update_check_pressed
@@ -28,7 +29,7 @@ var game: Node                      ## the Game node (reads its state to draw)
 var board := Control.new()
 var menu := MenuScreen.new()
 var result := Control.new()
-var train := TrainingPanel.new()    ## free training: the apparatus tabs and the move buttons
+var compose := ComposePanel.new()   ## where the player puts her routine together
 var tools := HBoxContainer.new()
 var b_menu: Button
 var b_sound: Button
@@ -56,9 +57,9 @@ func _init() -> void:
 	board.draw.connect(_draw_board)
 	add_child(board)
 
-	add_child(train)
-	train.visible = false
-	train.app_pressed.connect(func(kind: String) -> void: training_pressed.emit(kind))
+	add_child(compose)
+	compose.visible = false
+	compose.app_pressed.connect(func(kind: String) -> void: training_pressed.emit(kind))
 	tools.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
 	tools.offset_left = -300
 	tools.offset_right = -10
@@ -207,9 +208,20 @@ func show_menu(save: Dictionary, _app := "", _level := 0) -> void:
 	var note = game.get("version_note") if game != null else null
 	menu.refresh(save, nb if nb is int else 0, build if build != "" else "dev", note if note is String else "")
 	menu.visible = true
-	train.visible = false
+	compose.visible = false
 	result.visible = false
 	tools.visible = false
+
+
+## Putting a routine together, for a level or in training (Routine.TRAINING).
+func show_compose(app: String, lv: int, keys: Array) -> void:
+	menu.visible = false
+	result.visible = false
+	tools.visible = true
+	b_menu.visible = true
+	floats.clear()
+	compose.visible = true
+	compose.open(app, lv, keys)
 
 
 func show_play() -> void:
@@ -217,9 +229,7 @@ func show_play() -> void:
 	tools.visible = true
 	result.visible = false
 	b_menu.visible = true
-	train.visible = game.ev != null and game.ev.free
-	if train.visible:
-		train.show_for(game.ev)
+	compose.visible = false
 	floats.clear()
 	shown = {}
 	leaving.clear()
@@ -246,6 +256,7 @@ func show_result(title: String, score: String, d: String, e: String, medal: Stri
 		_label(_result_box, notes[i], 15, MUTED)
 	var r := _row(_result_box)
 	_chip(r, "Recommencer", false, func() -> void: again_pressed.emit())
+	_chip(r, "Changer ma combinaison", false, func() -> void: compose_pressed.emit())
 	if can_next:
 		_go(r, "Niveau suivant", func() -> void: next_pressed.emit())
 	if not gifts.is_empty():
@@ -281,8 +292,6 @@ func tick(dt: float) -> void:
 			keep.append(f)
 	floats = keep
 	_tick_card(dt)
-	if train.visible:
-		train.refresh()
 	board.queue_redraw()
 
 
@@ -438,7 +447,7 @@ func _draw_board() -> void:
 	var ev: GymEvent = game.ev
 	var f := frame()
 	board.draw_set_transform(f[0], 0.0, Vector2(f[1], f[1]))
-	if ev != null and game.state != "menu" and not ev.free:
+	if ev != null and game.state != "menu":
 		_draw_hud(ev)
 	for fl: Dictionary in floats:
 		var y: float = fl.y - (1.2 - fl.life) * 30.0
@@ -446,7 +455,7 @@ func _draw_board() -> void:
 		col.a = minf(1.0, fl.life * 2.0)
 		_text(Vector2(lw / 2.0, y + top() - 10.0 + (60.0 if portrait() else 0.0)), fl.text, 30, col, HORIZONTAL_ALIGNMENT_CENTER, lw - 40.0, 10, Color(0.06, 0.1, 0.24, col.a))
 	board.draw_set_transform(Vector2.ZERO)
-	if ev != null and game.state == "play" and not ev.free:
+	if ev != null and game.state == "play":
 		_draw_routine(ev)
 		_draw_card_slot()
 	_draw_trails()
@@ -456,9 +465,9 @@ func _draw_hud(ev: GymEvent) -> void:
 	var y0 := top()
 	var bw := minf(330.0, lw - 24.0)
 	_box(Rect2(12, y0, bw, 34), Color(1, 1, 1, 0.9), 12)
-	_text(Vector2(24, y0 + 23), "%s · niv. %d · %s" % [Rules.app_name(ev.kind), ev.lv + 1, Rules.DIFFS[ev.diff].name], 15, INK)
+	_text(Vector2(24, y0 + 23), "%s · %s · %s" % [Rules.app_name(ev.kind), "entraînement" if game.training else "niv. %d" % (ev.lv + 1), Rules.DIFFS[ev.diff].name], 15, INK)
 	_box(Rect2(12, y0 + 40, bw, 30), Color(1, 1, 1, 0.9), 12)
-	var last := ev.lv + 1 >= Rules.levels_of(ev.kind).size()
+	var last: bool = game.training or ev.lv + 1 >= Rules.levels_of(ev.kind).size()
 	var goal := "" if last else "    Objectif %s" % Rules.fmt1(Rules.target(ev.kind, ev.lv))
 	_text(Vector2(24, y0 + 61), "D %s    E %s%s" % [Rules.fmt(ev.d_score), Rules.fmt(ev.e_score), goal], 15, INK)
 	if ev.streak >= 2:

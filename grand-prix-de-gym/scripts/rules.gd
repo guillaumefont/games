@@ -147,14 +147,23 @@ static func app_name(app: String) -> String:
 	return app
 
 
-## Highest difficulty score a level can give (base value + every figure).
-static func max_d(app: String, lv: int) -> float:
-	var keys: Array = levels_of(app)[lv]
-	var table: Dictionary = {"vault": SKILLS, "bars": MOVES, "floor": FLOOR_EL, "beam": BEAM_EL}[app]
-	var base: float = {"vault": 2.0, "bars": 1.0, "floor": 1.2, "beam": 0.8}[app]
+## Every figure of an apparatus: key -> {name, dir, val, ...}.
+static func table(app: String) -> Dictionary:
+	return {"vault": SKILLS, "bars": MOVES, "floor": FLOOR_EL, "beam": BEAM_EL}[app]
+
+
+## Difficulty score of a routine done in full (base value + every figure).
+static func routine_d(app: String, keys: Array) -> float:
+	var d: float = {"vault": 2.0, "bars": 1.0, "floor": 1.2, "beam": 0.8}[app]
 	for k: String in keys:
-		base += float(table[k].val)
-	return base
+		d += float(table(app)[k].val)
+	return d
+
+
+## Difficulty score of a level's own routine. The medals and the target are counted from it, whatever
+## routine the player puts together (Routine).
+static func max_d(app: String, lv: int) -> float:
+	return routine_d(app, levels_of(app)[lv])
 
 
 ## Score needed on a level to open the next one: 85 % of the best possible note
@@ -173,12 +182,11 @@ static func unlocks(app: String, lv: int, total: float, failed: bool) -> bool:
 
 ## Names of the figures a level has that no lower level of the apparatus had.
 static func new_figures(app: String, lv: int) -> PackedStringArray:
-	var table: Dictionary = {"vault": SKILLS, "bars": MOVES, "floor": FLOOR_EL, "beam": BEAM_EL}[app]
 	var known := {}
 	var out := PackedStringArray()
 	for i in lv + 1:
 		for k: String in levels_of(app)[i]:
-			var n: String = table[k].name
+			var n: String = table(app)[k].name
 			if i == lv and not known.has(n):
 				out.append(n)
 			known[n] = true
@@ -220,6 +228,7 @@ static func fresh() -> Dictionary:
 		"outfit": "uni", "hair": "chouchou", "seen_stars": 0,   # see Wardrobe
 		"unlocked": {"vault": 1, "bars": 1, "floor": 1, "beam": 1},
 		"best": {"vault": [], "bars": [], "floor": [], "beam": []},
+		"routines": {},                                         # see Routine
 	}
 
 

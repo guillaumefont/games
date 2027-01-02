@@ -269,7 +269,7 @@ func _build() -> void:
 	spk.set_anchors_preset(Control.PRESET_FULL_RECT)
 	spk.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_sound.add_child(spk)
-	# free training: between the sound and the help, so the badge keeps its height
+	# training: between the sound and the help, so the badge keeps its height
 	var tr := _button(foot, func() -> void: training_pressed.emit())
 	tr.text = "Entraînement"
 	tr.custom_minimum_size = Vector2(330, 84)
@@ -367,7 +367,7 @@ func _build_help() -> void:
 		t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		t.custom_minimum_size.x = DW - 80 - 60
 	_label(v, "Entraînement", 30, PINK)
-	var tt := _label(v, Training.HOW, 23, INK, false)
+	var tt := _label(v, Routine.HOW, 23, INK, false)
 	tt.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	tt.custom_minimum_size.x = DW - 80 - 60
 	var ok := _label(v, "Touche pour fermer", 22, LABEL, false)

@@ -37,5 +37,5 @@ jobs:
         run: ./godot --headless --path . --script tests/update_test.gd
       - name: Drawn gestures (loop, U, L, J, Z recognised, not mixed up)
         run: ./godot --headless --path . --script tests/gesture_test.gd
-      - name: Free training (every move at any time, its buttons)
-        run: ./godot --headless --path . --script tests/training_test.gd
+      - name: Routines put together by the player (any order, training and competition)
+        run: ./godot --headless --path . --script tests/routine_test.gd

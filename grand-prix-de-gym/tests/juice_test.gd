@@ -90,23 +90,6 @@ func _initialize() -> void:
 	check(b.ev.fell and b.slow == 0.0 and b.streak == 0, "a fall: no slow motion, no streak")
 	check(not b.confetti, "and no confetti")
 
-	print("free training")
-	for a: Array in [["vault", "double"], ["bars", "sortie"], ["floor", "double"], ["beam", "sortie"]]:
-		game.begin_training(a[0])
-		game.ev.request(a[1])
-		if a[0] == "vault":
-			game.ev.request("run")
-		var slow := 0
-		var up := 0.0
-		for _i in 60 * 14:
-			await process_frame
-			slow += 1 if game.juice.speed() < 1.0 else 0
-			up = maxf(up, game.juice.hype)
-			if slow > 0 and game.ev.air_k() < 0.0 and game.ev.phase != "flight":
-				break
-		check(slow > 5 and slow < 60 and up > 0.5, "%s: %s in slow motion (%d frames), the crowd is up" % [a[0], a[1], slow])
-	check(game.camera.v_offset < -0.2 or game.get_viewport().get_visible_rect().size.x > 720.0, "the camera keeps the training's framing")
-
 	print("back to the menu")
 	game.to_menu()
 	await process_frame

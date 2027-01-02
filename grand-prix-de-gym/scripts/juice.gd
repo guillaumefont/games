@@ -28,7 +28,6 @@ var _idx := 0
 var _e := 10.0
 var _k := -1.0
 var _done := false
-var _phase := ""
 var _clock := 0.0
 var _flash_in := 0.0
 var _stars: Array[CPUParticles3D] = []
@@ -153,7 +152,6 @@ func start(e: GymEvent) -> void:
 	_e = e.e_score if e != null else 10.0
 	_k = -1.0
 	_done = false
-	_phase = ""
 	sounds.hush()
 	_confetti.emitting = false
 
@@ -199,18 +197,8 @@ func watch(dt: float) -> void:
 	var k := ev.air_k()
 	if speed() < 1.0:
 		slow_used += dt
-	var landed := ev.free and ev.phase == "landed" and _phase != "landed"
-	_phase = ev.phase
-	if ev.free and k >= 0.0 and (_k < 0.0 or k < _k):
-		_free_move(at)
-	if landed:
-		puff(_feet(), 1.0)
-		shake = 0.5
-		sounds.play("land")
-		sounds.play("applause", 0.5)
-		excite(0.7)
 	if k < 0.0 and _k >= 0.0:
-		if not (landed or ev is VaultEvent or ev.fell or ev.is_done()):
+		if not (ev is VaultEvent or ev.fell or ev.is_done()):
 			# back on the floor, the beam or the other bar
 			puff(at if ev is BarsEvent else _feet(), 0.6)
 			sounds.play("land", 0.35, 1.25)
@@ -237,18 +225,6 @@ func _move_done(i: int, clean: bool, at: Vector3) -> void:
 		sounds.play("sparkle")
 	if streak in STREAK_WORDS:
 		hud.say("%d de suite !" % streak, Color("#8fd3ff"))
-
-
-## Free training has no cards: each figure in the air gets its stars, the dismounts and the double
-## saltos their slow motion. No streak and no fault there.
-func _free_move(at: Vector3) -> void:
-	slow_used = 0.0
-	var fig: Dictionary = ev.get("anim")
-	beautiful = ev.phase == "dismount" or fig.get("type", "") in ["dismount", "double"] or float(fig.get("turns", 1.0)) > 1.0
-	stars(at, 26 if beautiful else 12)
-	excite(0.6 if beautiful else 0.3)
-	sounds.play("whoosh", 0.9 if beautiful else 0.55, 1.0 if beautiful else 1.2)
-	sounds.play("clap", 0.4)
 
 
 func _routine_done() -> void:
