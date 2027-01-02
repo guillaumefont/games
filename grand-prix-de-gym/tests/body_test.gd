@@ -107,6 +107,28 @@ func _initialize() -> void:
 			out = maxf(out, maxf(maxf(absf(c.at.x), absf(c.at.y)), maxf(absf(c.to.x), absf(c.to.y))))
 		check(out < FloorEvent.HALF * Gymnast.SF, "level %d: at most %.2f m from the centre" % [lv + 1, out])
 
+	print("her hands hold the bar")
+	kind = "bars"
+	for key: String in ["tour", "soleil", "pirouette"]:
+		var fb := Training.make("bars") as BarsEvent
+		fb.request(key)
+		var both := 0.0
+		var one := 0.0
+		for _i in 300:
+			fb.update(DT)
+			var pose := fb.pose()
+			g.apply(pose, DT)
+			var bar := Vector2(Gymnast.x3(fb.bar_pos().x), Gymnast.y3(fb.bar_pos().y))
+			var far: Array[float] = []
+			for i in 2:
+				var h := g.elbows[i].global_transform * Gymnast.GRIP
+				far.append(Vector2(h.x, h.y).distance_to(bar))
+			if _i > 30:
+				one = maxf(one, minf(far[0], far[1]))
+				if fb.anim.get("type", "") != "vrille":
+					both = maxf(both, maxf(far[0], far[1]))
+		check(one < 0.05 and both < 0.03, "%s: always held by a hand (%.3f m), by both outside the twist (%.3f m)" % [key, one, both])
+
 	print("a fall from the bars")
 	kind = "bars"
 	var bars := Game.make_event("bars", 0, 1) as BarsEvent

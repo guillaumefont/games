@@ -268,7 +268,7 @@ func _menu_pose() -> Dictionary:
 				-FloorEvent.CORNER, FloorEvent.CORNER, 0.8)
 		"bars":
 			return {"type": "bar", "x": Gymnast.x3(BarsEvent.LOW.x), "y": Gymnast.y3(BarsEvent.LOW.y),
-				"pitch": rad_to_deg(sin(t * 1.5) * 0.5), "twist": 0.0, "j": Moves.shape("giant")}
+				"pitch": rad_to_deg(sin(t * 1.5) * 0.5), "twist": 0.0, "j": Moves.shape("giant"), "grip": [true, true]}
 		"beam":
 			return Moves.still(Moves.shape("side"), Gymnast.x3(200.0), 0.0, 0.0)
 	return Moves.still(Moves.shape("side"), Gymnast.x3(120.0), 0.0, 0.0)
@@ -292,7 +292,7 @@ func _update_camera(dt: float, kind: String) -> void:
 				look = Vector3(0, 0, 0.35)
 			"bars":
 				var o := 0.0 if ev != null else sin(t * 0.3) * 1.2
-				pos = Vector3(0.6 + o, 1.6, 4.6 * far)
+				pos = Vector3(_bars_side() + o, 1.6, 4.6 * far)
 				look = Vector3(0.2, 1.05, 0)
 			_:
 				var p := gymnast.pelvis_pos()
@@ -406,6 +406,13 @@ var _want_pos := Vector3.ZERO
 var _want_look := Vector3.ZERO
 
 
+## The bars are seen from a little to the right of the one she is on: right in front of it, the near
+## post hides the bar and her hands (Guillaume, 2027-01-02: "a strange way to hold on to a bar").
+func _bars_side() -> float:
+	var b := ev as BarsEvent
+	return Gymnast.x3((b.bar_pos() if b != null else BarsEvent.LOW).x) + 1.7
+
+
 func _portrait_camera(aspect: float, kind: String) -> void:
 	camera.fov = 58.0
 	var half_tan := tan(deg_to_rad(camera.fov) / 2.0)
@@ -422,7 +429,7 @@ func _portrait_camera(aspect: float, kind: String) -> void:
 			# both bars in view; follows her a little, and to the mat for the dismount
 			var tx := clampf(p.x, 0.0, 1.9)
 			var up := maxf(0.0, p.y - 1.9)
-			_want_pos = Vector3(tx + 0.1 + sway, 1.5 + up * 0.6, dist.call(1.75) + up * 0.4)
+			_want_pos = Vector3(maxf(tx + 0.1, _bars_side()) + sway, 1.5 + up * 0.6, dist.call(1.75) + up * 0.4)
 			_want_look = Vector3(tx, 1.35 + up * 0.5, 0)
 		_:
 			# vault: a little ahead of her (she runs to the right); beam: on her (there and back)

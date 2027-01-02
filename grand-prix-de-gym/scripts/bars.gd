@@ -170,7 +170,7 @@ func _step(dt: float) -> void:
 
 
 func _hang(at: Vector2, j: PackedFloat32Array, twist := 0.0) -> Dictionary:
-	return {"type": "bar", "x": Gymnast.x3(at.x), "y": Gymnast.y3(at.y), "pitch": -rad_to_deg(theta), "twist": twist, "j": j}
+	return {"type": "bar", "x": Gymnast.x3(at.x), "y": Gymnast.y3(at.y), "pitch": -rad_to_deg(theta), "twist": twist, "j": j, "grip": [true, true]}
 
 
 func pose() -> Dictionary:
@@ -181,10 +181,14 @@ func pose() -> Dictionary:
 			var k: float = anim.t / anim.dur
 			j = Moves.mix(j, Moves.shape("giant"), sin(k * PI))
 			var free := 0 if k < 0.5 else 1
-			var w := pow(sin(fposmod(k * 2.0, 1.0) * PI), 2.0)
-			j[Moves.AO + free] = 38.0 * w
+			var w := pow(sin(clampf(fposmod(k * 2.0, 1.0) / 0.72, 0.0, 1.0) * PI), 2.0)     # back on the bar in time
+			j[Moves.AO + free] = 30.0 * w
 			j[Moves.EL + free] = 30.0 * w
-			return _hang(bar_pos(), j, 360.0 * smoothstep(0.0, 1.0, k))
+			# she turns around the hand that stays; both are on the bar again every half-turn
+			var p := _hang(bar_pos(), j, 360.0 * smoothstep(0.0, 1.0, k))
+			p.hold = clampf(k / 0.08, 0.5, 1.0) if k < 0.08 else (smoothstep(0.55, 0.45, k) if k < 0.92 else clampf((k - 0.92) / 0.08, 0.0, 0.5))
+			p.grip[free] = k < 0.04 or absf(k - 0.5) < 0.05 or k > 0.96
+			return p
 		return _hang(bar_pos(), j)
 	if phase == "fly":
 		# lets go of the low bar, legs apart, and catches the high one
@@ -193,7 +197,9 @@ func pose() -> Dictionary:
 		var open := smoothstep(0.0, 0.35, k) * smoothstep(1.0, 0.6, k)
 		var j := Moves.mix(Moves.mix(Moves.giant(theta), Moves.shape("catch"), smoothstep(0.5, 0.9, k) * smoothstep(1.0, 0.9, k)),
 			Moves.shape("release"), open)
-		return _hang(at, j)
+		var p := _hang(at, j)
+		p.grip = [k < 0.1 or k > 0.9, k < 0.1 or k > 0.9]
+		return p
 	if not fell and not fly.is_empty():
 		var k := clampf(fly.t / fly.dur, 0.0, 1.0)
 		if k < 1.0:
