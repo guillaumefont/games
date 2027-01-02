@@ -93,7 +93,9 @@ Per apparatus (`scripts/vault.gd`, `bars.gd`, `floor_event.gd`, `beam.gd`, all `
   what holds her: hands stay on the bar, the lowest foot or hand stays planted, and in the air her centre of
   mass follows an arc and everything turns around it. Verlet ragdoll for falls. The feet never go into what
   is under them (Guillaume, 2026-11-30: they sank into the mats), and hanging from a bar she bends at the
-  hips so her feet clear the mat. Tested in `body_test.gd`.
+  hips so her feet clear the mat. Her fists close on the bar (`grip`, `hold` in the pose: in the pirouette one hand
+  always stays on it), and the camera looks at the bars from the side (`Game._bars_side`) so that no post hides
+  her hands (Guillaume, 2027-01-02). Tested in `body_test.gd`.
 - `arena.gd`: hall, crowd (MultiMesh), apparatus, beam spots, bars arc, springboard light.
 - `menu.gd`: the main menu, "le badge de championne" (Guillaume's pick, 2026-11-30, from three mockups:
   he found the old menu bland, too long, with options that did not matter). An athlete's badge on a

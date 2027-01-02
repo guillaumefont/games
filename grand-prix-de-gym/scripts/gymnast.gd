@@ -23,6 +23,7 @@ var neck := Node3D.new()
 var pony := Node3D.new()
 var arms: Array[Node3D] = []
 var elbows: Array[Node3D] = []
+var hands: Array[MeshInstance3D] = []
 var legs: Array[Node3D] = []
 var knees: Array[Node3D] = []
 var ankles: Array[Node3D] = []
@@ -58,6 +59,9 @@ var _head_v := Vector3.ZERO
 var _pony := 0.0
 var _pony_v := 0.0
 
+const GRIP := Vector3(0, -0.117, 0)               ## the middle of the hand in the elbow's space: on the bar
+const HAND_OPEN := Vector3(0.55, 1.35, 1.0)
+const HAND_FIST := Vector3(1.6, 1.5, 1.45)        ## closed around the bar
 const FOOT_C := Vector3(0.024, -0.012, 0.0)       ## the foot's centre in the ankle's space
 const FOOT_R := Vector3(0.042, 0.0128, 0.0192)    ## the foot's radii (sphere 0.04 scaled)
 
@@ -211,7 +215,7 @@ func _build() -> void:
 		limb(0.11, 0.026, 0.02, suit_mat, sh)
 		var el := joint(sh, Vector3(0, -0.11, 0))
 		limb(0.10, 0.02, 0.015, suit_mat, el)
-		put(sphere(0.02, 10), skin, el, Vector3(0, -0.117, 0)).scale = Vector3(0.55, 1.35, 1)
+		hands.append(put(sphere(0.02, 10), skin, el, GRIP))
 		arms.append(sh)
 		elbows.append(el)
 		marks["sh" + s] = sh
@@ -348,11 +352,15 @@ func apply(p: Dictionary, dt: float) -> void:
 	airborne = ph == "A"
 	match ph:
 		"bar":
-			_on_bar(Vector3(p.x, p.y, 0), dt)
+			_on_bar(Vector3(p.x, p.y, 0), p.get("hold", 0.5), dt)
 		"A":
 			_in_air(p, dt)
 		_:
 			_on_ground(p, dt)
+	# the fingers close around the bar, not on the vault table nor on the hand that lets go
+	for i in 2:
+		var fist: bool = p.type == "bar" and p.get("grip", [false, false])[i]
+		hands[i].scale = hands[i].scale.lerp(HAND_FIST if fist else HAND_OPEN, 1.0 - exp(-dt * 25.0))
 	_mode = ph if ph in ["bar", "A"] else ("Fplant" if p.get("plant", false) else "F")
 	placed = body.position
 	var pts := contacts()
@@ -367,10 +375,13 @@ func apply(p: Dictionary, dt: float) -> void:
 
 
 ## Hands on the bar (or the vault table): the body hangs from them or stands on them.
-func _on_bar(at: Vector3, dt: float) -> void:
-	var hold := func() -> void:
-		body.position += at - ((marks.hdL as Node3D).global_position + (marks.hdR as Node3D).global_position) / 2.0
-	hold.call()
+## right: how much the right hand holds her (0.5: both hands, 1: the left one is free).
+func _on_bar(at: Vector3, right: float, dt: float) -> void:
+	var l := elbows[0].global_transform * GRIP
+	var r := elbows[1].global_transform * GRIP
+	var held := l.lerp(r, right)
+	held.z = (l.z + r.z) / 2.0          # she stays in the middle of the bar
+	body.position += at - held
 	# her feet must clear the mat (Guillaume, 2026-11-30): the body can't move, so the hips bend
 	var want := 0.0
 	var ref_y := sole_y() + 0.15
