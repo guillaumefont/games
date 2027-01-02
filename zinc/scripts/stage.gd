@@ -972,6 +972,8 @@ func _playfield() -> void:
 ## the board for a ball that comes its way (Guillaume, 2027-01-01: backstops "smooth with the board design").
 func _flap(line: PackedVector2Array, way: Vector2, m: Material) -> void:
 	var r: float = minf(sim.table.wall_r, 0.25)
+	if sim.table.has_up and absf(line[0].distance_to(Table.ARC_C) - Table.ARC_R) < 0.1 and absf(line[line.size() - 1].distance_to(Table.ARC_C) - Table.ARC_R) < 0.1:
+		r = 0.4     # the flap that closes the arch is a piece of its wall, as thick as the rest
 	var side := PackedVector2Array()       # the section: up one side, round the top, down the other
 	side.append(Vector2(-r, 0.0))
 	for i in 9:

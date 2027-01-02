@@ -1461,6 +1461,45 @@ func _surface_rules(spec: Dictionary, played: Array) -> void:
 	for i in 120:
 		sim.step()
 	check(b.state == "play" and c.state == "play" and not sim.on_top(), "both fall back into play together")
+	# backstops: bumpers up there can't throw a ball out over the top, and one sent up a side lane comes in over them
+	var gates: Array = spec.get("gates", []).filter(func(q): return float(q.a[1]) > sim.table.up_c.y)
+	check(gates.size() == 2, "a backstop on each side above the bumpers of the second table (%d)" % gates.size())
+	if gates.size() == 2:
+		var xs := [minf(gates[0].a[0], gates[1].a[0]), maxf(gates[0].a[0], gates[1].a[0])]
+		var y0 := float(gates[0].a[1])
+		var out := 0
+		for k in 60:
+			sim = Sim.new(k, spec)
+			sim.start_game()
+			b = sim.balls[0]
+			b.state = "play"
+			b.above = true
+			b.p = Vector2(sim.table.up_c.x, y0 - 1.0)
+			b.v = Vector2.from_angle(PI * (k + 0.5) / 60.0) * (80.0 + 40.0 * (k % 5))
+			for i in 90:
+				sim.step()
+				if b.p.y > y0 and (b.p.x < xs[0] - 3.0 or b.p.x > xs[1] + 3.0):
+					out += 1
+					break
+				if b.p.y < y0 - 1.5:
+					break
+		check(out == 0, "no ball flies out over the backstops (%d of 60)" % out)
+		var lane := (spec.sensors.filter(func(q): return q.kind == "orbit" and float(q.a[1]) > Table.L) as Array)
+		var came := 0
+		for k in 20:
+			sim = Sim.new(k, spec)
+			sim.start_game()
+			b = sim.balls[0]
+			b.state = "play"
+			b.above = true
+			b.p = (Board.v2(lane[k % 2].a) + Board.v2(lane[k % 2].b)) * 0.5
+			b.v = Vector2(0, 150.0 + 6.0 * k)
+			for i in 300:
+				sim.step()
+				if b.p.y < y0 - 1.0 and b.p.x > xs[0] and b.p.x < xs[1]:
+					came += 1
+					break
+		check(came == 20, "a ball sent up a side lane stops at the far backstop and drops onto the bumpers (%d of 20)" % came)
 	# the palm: every hit shakes a coconut off, the last one pays, then they grow back
 	if spec.has("palm"):
 		sim = Sim.new(1, spec)
