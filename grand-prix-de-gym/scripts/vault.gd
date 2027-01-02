@@ -28,15 +28,14 @@ var rot := 0.0
 var anim: Dictionary = {}
 
 
-func _init(level: int, difficulty: int) -> void:
+func _init(level: int, difficulty: int, routine: Array = []) -> void:
 	kind = "vault"
 	lv = level
 	diff = difficulty
 	phase = "ready"
 	d_score = 2.0
-	best_d = Rules.max_d(kind, lv)
 	cards = [card({"name": "Appel", "dir": "U", "kind": "board"}), card({"name": "Poussée", "dir": "U", "kind": "push"})]
-	for k: String in Rules.VAULT_LEVELS[lv]:
+	for k: String in _moves(routine):
 		var c := card(Rules.SKILLS[k])
 		c.kind = "skill"
 		c.key = k
@@ -51,7 +50,7 @@ func board_window() -> float:
 
 
 func musical() -> bool:
-	return not free and phase in ["pre", "push", "flight"]
+	return phase in ["pre", "push", "flight"]
 
 
 ## The figures' beats. A faster run and a good push give more time in the air for each of them.
@@ -75,7 +74,7 @@ func _plan() -> void:
 
 ## The run-up has its own drum roll; the song starts at the take-off.
 func song() -> String:
-	return "run" if phase in ["ready", "run"] and not free else kind
+	return "run" if phase in ["ready", "run"] else kind
 
 
 func timed_cards() -> int:
@@ -215,8 +214,7 @@ func _start_flight() -> void:
 	rot = 0.0
 	_plan()
 	flight_from = clock
-	if not cards.is_empty():
-		flight_dur = maxf(0.1, float(cards[-1].time) - clock)
+	flight_dur = maxf(0.1, float(cards[-1].time) - clock)
 	arc_h = 80.0 + 70.0 * speed_q + 25.0 * push_q
 
 
@@ -310,7 +308,7 @@ func pose() -> Dictionary:
 
 ## Seconds since her hands touched the table (one beat after the springboard).
 func _held() -> float:
-	return phase_t if free else maxf(0.0, clock - beat)
+	return maxf(0.0, clock - beat)
 
 
 ## She keeps turning a little over her hands while they push.

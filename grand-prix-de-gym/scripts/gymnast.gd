@@ -424,6 +424,12 @@ func _in_air(p: Dictionary, dt: float) -> void:
 	body.position.y += d
 
 
+## She is put somewhere else (a new routine, another apparatus): on top of what is there, the beam
+## and not the mat under it.
+func restart() -> void:
+	_low_y = 9.0
+
+
 ## On her feet or her hands: the lowest one rests on the floor and doesn't slide.
 func _on_ground(p: Dictionary, dt: float) -> void:
 	var planted: bool = p.get("plant", false)

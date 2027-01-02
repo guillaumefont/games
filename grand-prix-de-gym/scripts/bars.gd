@@ -21,16 +21,15 @@ var anim: Dictionary = {}
 var fly: Dictionary = {}
 
 
-func _init(level: int, difficulty: int) -> void:
+func _init(level: int, difficulty: int, routine: Array = []) -> void:
 	kind = "bars"
 	lv = level
 	diff = difficulty
 	phase = "swing"
 	d_score = 1.0
-	best_d = Rules.max_d(kind, lv)
 	omega = (2.8 - lv * 0.04) * spd()
 	beat = QUARTER / omega
-	for k: String in Rules.BARS_LEVELS[lv]:
+	for k: String in _moves(routine):
 		var c := card(Rules.MOVES[k])
 		c.key = k
 		cards.append(c)

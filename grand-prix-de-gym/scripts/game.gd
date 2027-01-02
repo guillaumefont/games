@@ -9,6 +9,8 @@ const SWIPE := 30.0                 ## logical units a finger must travel to cou
 var save := {}
 var app := "vault"
 var level := 0
+var training := false               ## the routine on now is for training: nothing is saved
+var routine: Array = []             ## the moves the player put together ([]: the level's own)
 var ev: GymEvent
 var state := "menu"
 var t := 0.0
@@ -58,15 +60,23 @@ func _ready() -> void:
 	juice.gymnast = gymnast
 	juice.hud = hud
 	add_child(juice)
-	hud.start_pressed.connect(begin)
+	hud.start_pressed.connect(compose)
+	hud.compose_pressed.connect(func() -> void: compose(training))
 	hud.again_pressed.connect(begin)
-	hud.training_pressed.connect(begin_training)
-	hud.train.move_pressed.connect(func(key: String) -> void:
-		if ev != null and ev.free:
-			ev.request(key))
+	hud.training_pressed.connect(func(kind: String) -> void:
+		if kind != "":
+			app = kind
+			level = MenuScreen.level_of(save, app)
+		compose(true))
+	hud.compose.changed.connect(func(keys: Array) -> void:
+		Routine.store(save, app, hud.compose.lv, keys)
+		Rules.save_game(save, SAVE_PATH))
+	hud.compose.go_pressed.connect(func() -> void:
+		routine = hud.compose.keys.duplicate()
+		begin())
 	hud.next_pressed.connect(func() -> void:
 		level = mini(level + 1, Rules.levels_of(app).size() - 1)
-		begin())
+		compose())
 	hud.menu_pressed.connect(to_menu)
 	hud.sound_pressed.connect(func() -> void:
 		music.set_enabled(not music.enabled)
@@ -98,12 +108,12 @@ func _kind() -> String:
 	return ev.kind if ev != null else app
 
 
-static func make_event(kind: String, lv: int, difficulty: int) -> GymEvent:
+static func make_event(kind: String, lv: int, difficulty: int, moves: Array = []) -> GymEvent:
 	match kind:
-		"vault": return VaultEvent.new(lv, difficulty)
-		"bars": return BarsEvent.new(lv, difficulty)
-		"floor": return FloorEvent.new(lv, difficulty)
-	return BeamEvent.new(lv, difficulty)
+		"vault": return VaultEvent.new(lv, difficulty, moves)
+		"bars": return BarsEvent.new(lv, difficulty, moves)
+		"floor": return FloorEvent.new(lv, difficulty, moves)
+	return BeamEvent.new(lv, difficulty, moves)
 
 
 func _on_choice(what: String, value: Variant) -> void:
@@ -123,22 +133,25 @@ func _on_choice(what: String, value: Variant) -> void:
 	hud.show_menu(save, app, level)
 
 
+## Before an event: the player puts her routine together, for the level or (free) for training.
+## Guillaume, 2027-01-02.
+func compose(free := false) -> void:
+	music.stop_song()
+	state = "compose"
+	ev = null
+	training = free
+	juice.start(null)
+	gymnast.restart()
+	var lv := Routine.TRAINING if free else level
+	hud.show_compose(app, lv, Routine.load_from(save, app, lv))
+
+
+## Performs the routine put together (the level's own if there is none).
 func begin() -> void:
-	_start(make_event(app, level, int(save.diff)))
-
-
-## Free training on an apparatus ("" = the last one played): no cards, no score, every move on
-## buttons. Guillaume, 2027-01-01: "a training mode when you chose what move you do and when".
-func begin_training(kind := "") -> void:
-	if kind != "":
-		app = kind
-		level = MenuScreen.level_of(save, app)
-	_start(Training.make(app))
-
-
-func _start(e: GymEvent) -> void:
+	# in training a longer routine goes a little slower, like the higher levels
+	var lv := clampi(routine.size() - 1, 0, Rules.levels_of(app).size() - 1) if training else level
+	ev = make_event(app, lv, int(save.diff), routine)
 	t = 0.0
-	ev = e
 	time_scale = 1.0
 	drawing = false
 	stroke = PackedVector2Array()
@@ -146,6 +159,7 @@ func _start(e: GymEvent) -> void:
 	state = "play"
 	hud.show_play()
 	juice.start(ev)
+	gymnast.restart()
 	music.start_song(ev.song(), ev.beat)
 
 
@@ -153,7 +167,10 @@ func to_menu() -> void:
 	music.stop_song()
 	state = "menu"
 	ev = null
+	training = false
+	routine = []
 	juice.start(null)
+	gymnast.restart()
 	hud.show_menu(save, app, level)
 
 
@@ -161,13 +178,15 @@ func show_result() -> void:
 	state = "result"
 	music.stop_song()
 	var tot := ev.total()
-	var medal := "" if ev.fail != "" else Rules.medal(tot, ev.best_d + 10.0)
+	# in competition the medal is for the level: an easier routine makes it harder to get
+	var full := (ev.best_d if training else Rules.max_d(app, level)) + 10.0
+	var medal := "" if ev.fail != "" else Rules.medal(tot, full)
 	var n := Rules.levels_of(app).size()
-	var opens := Rules.unlocks(app, level, tot, ev.fail != "")
+	var opens := not training and Rules.unlocks(app, level, tot, ev.fail != "")
 	var stars_before := Wardrobe.stars(save)
 	if opens:
 		save.unlocked[app] = maxi(int(save.unlocked[app]), level + 2)
-	if ev.fail == "":
+	if ev.fail == "" and not training:
 		var best: Array = save.best[app]
 		while best.size() <= level:
 			best.append(0.0)
@@ -175,11 +194,12 @@ func show_result() -> void:
 			best[level] = snappedf(tot, 0.001)
 	Rules.save_game(save, SAVE_PATH)
 	var title := "Essai raté" if ev.fail != "" else ("Chute… mais on continue !" if ev.fell else ("Bravo !" if medal != "" else "Pas mal !"))
-	var medal_text: String = ev.fail if ev.fail != "" else ({"or": "Médaille d'or", "argent": "Médaille d'argent", "bronze": "Médaille de bronze"}.get(medal, "Pour une médaille : moins d'erreurs de rythme."))
+	var medal_text: String = ev.fail if ev.fail != "" else ({"or": "Médaille d'or", "argent": "Médaille d'argent", "bronze": "Médaille de bronze"}.get(medal, 
+		"Pour une médaille : une combinaison plus difficile." if ev.best_d < full - 10.05 else "Pour une médaille : moins d'erreurs de rythme."))
 	var medal_col: Color = {"or": Color("#d99a00"), "argent": Color("#7d8aa8"), "bronze": Color("#b06a2c")}.get(medal, Hud.MUTED)
-	var can_next: bool = level + 1 < n and int(save.unlocked[app]) >= level + 2
+	var can_next: bool = not training and level + 1 < n and int(save.unlocked[app]) >= level + 2
 	var goal := ""
-	if level + 1 < n:
+	if not training and level + 1 < n:
 		var need := Rules.target(app, level)
 		if opens:
 			goal = "Niveau %d débloqué !" % (level + 2)
@@ -197,7 +217,7 @@ func show_result() -> void:
 		"" if ev.fail != "" else "Difficulté " + Rules.fmt(ev.d_score),
 		"" if ev.fail != "" else "Exécution " + Rules.fmt(ev.e_score),
 		medal_text, medal_col, rhythm + ev.notes, can_next, goal, opens,
-		{"lit": Wardrobe.STARS[medal], "before": stars_before, "now": Wardrobe.stars(save)})
+		{} if training else {"lit": Wardrobe.STARS[medal], "before": stars_before, "now": Wardrobe.stars(save)})
 	if medal != "":
 		music.sfx("fanfare")
 	juice.medal(medal)
@@ -330,8 +350,8 @@ func _update_camera(dt: float, kind: String) -> void:
 	cam_pos = cam_pos.lerp(pos, k)
 	cam_look = cam_look.lerp(look, k)
 	camera.look_at_from_position(cam_pos, cam_look, Vector3.UP)
-	# free training on a phone: she stands higher on the screen, clear of the move buttons
-	camera.v_offset = -0.3 if ev != null and ev.free and aspect < 1.0 else 0.0
+	# putting a routine together on a phone: she stands higher on the screen, clear of the cards
+	camera.v_offset = -0.45 if state == "compose" and aspect < 1.0 else 0.0
 
 
 # ------------------------------------------------------------------ updates
@@ -502,11 +522,6 @@ func _logical_stroke() -> PackedVector2Array:
 ## unless a shape is expected: then the shape is sent as soon as it is recognised, and when the
 ## finger lifts whatever the line looks like (a wrong gesture costs points as usual).
 func _read_stroke(final: bool) -> void:
-	if ev.free:
-		# any gesture may come: wait for the finger to lift to know which one it is
-		if final:
-			_send(Gestures.classify(_logical_stroke()))
-		return
 	var want: String = str(ev.current().get("dir", ""))
 	var pts := _logical_stroke()
 	if Gestures.is_shape(want):
@@ -538,10 +553,6 @@ func _finish_stroke() -> void:
 ## Sends a gesture to the routine and colours the line: green when it counted, red when not.
 func _send(dir: String) -> void:
 	stroke_used = true
-	if ev.free:
-		var key := Training.key_for(ev, dir)
-		stroke_col = Rules.GOOD if key != "" and ev.request(key) else Rules.BAD
-		return
 	var before := ev.idx
 	var e := ev.e_score
 	var was_armed := ev.armed

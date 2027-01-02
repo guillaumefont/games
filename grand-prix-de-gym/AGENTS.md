@@ -38,11 +38,15 @@ French text, big shapes, short words.
   de tomber sur des morceaux difficiles"): that is what the difficulty setting is for. Don't make the game
   easier across the board.
 
-- **Free training** ("Entraînement", pink button at the foot of the badge; Guillaume, 2027-01-01: "a
-  training mode when you chose what move you do and when"): tabs for the four apparatus, one button per
-  move (every move, whatever level is open), or draw its gesture. She does it at once, or as soon as
-  she can (bars: next swing forward; beam dismounts: at the end over the mat; vault: in the air after
-  « Cours ! »); up to 4 moves wait in line. No score, no fall, no end, nothing saved.
+- **She composes her routine first** (Guillaume, 2027-01-02: "on a tous les éléments à l'avance, on les met
+  dans l'ordre et ensuite on fait la combinaison qu'on a choisie"; it replaced a training where each move was
+  asked for live). The same screen before every routine: tap moves to add them, drag a card to move it, tap it to take
+  it out; then "C'est parti !" and it is played like any routine.
+  - **Training** ("Entraînement", foot of the badge): every move, up to 8, nothing saved but the routine.
+  - **Competition** ("la gymnaste choisit la difficulté de l'enchaînement"): starts from the level's own routine, so
+    "C'est parti !" at once plays as before. Moves of the levels reached, and one place more than that routine. D is
+    what she picked; the target and the medals stay the level's (`Rules.max_d`), so a harder routine leaves
+    room for mistakes and too easy a one can't reach the target (the screen says so).
 
 Per apparatus (`scripts/vault.gd`, `bars.gd`, `floor_event.gd`, `beam.gd`, all `GymEvent`):
 - **Vault**: tap fast to run (speed bar), swipe up on the springboard (it lights up), swipe up to push off
@@ -80,9 +84,9 @@ Per apparatus (`scripts/vault.gd`, `bars.gd`, `floor_event.gd`, `beam.gd`, all `
 - `gym_event.gd` + one file per apparatus: pure logic, no nodes. `pose()` tells the gymnast where to be.
   Positions use the prototype's 800 x 400 side view (`Rules.GROUND` is the floor); `Gymnast.x3/y3` map
   them to metres.
-- `training.gd`: the free training, one subclass per apparatus (`FreeFloor`...) with its own `_step()`
-  and no cards (`GymEvent.free`, `queue`, `request()`); poses, `_start_move()` and the move tables are
-  the routine's, so a move added to `Rules` gets its button by itself. `training_panel.gd`: its buttons.
+- `routine.gd`: the routine put together by the player (which moves are open, how many, saves in
+  `save.routines`), given to the events as a list of keys (`Game.make_event(..., moves)`; none: the level's own).
+  A move added to `Rules` gets its button by itself. `compose_panel.gd`: its screen (`Game.state` "compose").
 - `moves.gd`: how her body goes through each figure, like real gymnastics (Guillaume, 2027-01-01: "more
   realistic gymnast movements"). `SHAPES`: joint angles in degrees; `MOVES`: per figure, key rows (time,
   shape, body pitch, twist, way along, what holds her: feet, hands or air). To add or change a
@@ -129,8 +133,7 @@ Per apparatus (`scripts/vault.gd`, `bars.gd`, `floor_event.gd`, `beam.gd`, all `
   (`Juice.is_beautiful`: the hardest of the routine and the last; in the vault only the last figure): slow
   motion at the top (`speed()`, only if `GymEvent.can_slow()`: the last move only, never on the vault, the
   rest follows the music), camera closer, ribbons behind her feet. Clean moves in a row: "3 de suite !".
-  Landings: chalk, a small shake, applause; no fault at all: confetti and "Sans faute !". A fall: "oh". Free training has
-  no cards: stars on every figure in the air, slow motion on the dismounts and the doubles.
+  Landings: chalk, a small shake, applause; no fault at all: confetti and "Sans faute !". A fall: "oh".
   An apparatus says how far she is through a figure in the air with `air_k()`. The crowd moves in a
   shader (`Arena.CROWD_SHADER`). Hall sounds are synthesised once, into their own players, apart from
   the music's stream and clock. Tested in `tests/juice_test.gd`.
@@ -143,8 +146,8 @@ Per apparatus (`scripts/vault.gd`, `bars.gd`, `floor_event.gd`, `beam.gd`, all `
   full D, no deduction, gold), played badly, timing, difficulty, saves.
 - `tests/body_test.gd`: the gymnast through every routine (no NaN, no jumps, ends standing on the floor),
   a ragdoll fall that rests on the mat, beam spots, music.
-- `tests/training_test.gd`: every move of the free training, then its screen.
-  `tools/shots_training.gd`: its screenshots.
+- `tests/routine_test.gd`: routines of any moves in any order done in full, then the compose screen.
+  `tools/shots_routine.gd`: its screenshots.
 - `tools/shots.gd`: screenshots of the real game. Needs a display:
   `xvfb-run -s "-screen 0 1280x640x24" godot --rendering-driver opengl3 --fixed-fps 60 --path . --script tools/shots.gd -- out_dir`
 - `tools/film.gd`: film strips of every figure from the side (its header has the command).

@@ -43,15 +43,14 @@ static func is_dismount(key: String) -> bool:
 	return key.begins_with("sortie")
 
 
-func _init(level: int, difficulty: int) -> void:
+func _init(level: int, difficulty: int, routine: Array = []) -> void:
 	kind = "beam"
 	lv = level
 	diff = difficulty
 	phase = "walk"
 	d_score = 0.8
-	best_d = Rules.max_d(kind, lv)
 	speed = (110.0 - lv * 2.0) * spd()
-	var keys: Array = Rules.BEAM_LEVELS[lv]
+	var keys: Array = _moves(routine)
 	var n := keys.size() - 1
 	var need := FIRST + n * GAP
 	passes = 1 if need <= END - MIN_START else LONG_PASSES
@@ -305,6 +304,6 @@ func pose() -> Dictionary:
 	if phase != "walk":
 		var at := Vector2(Gymnast.x3(LAND_X), 0.0)
 		return Moves.ground("stick", land_t / 1.2, at, at, 0.0)
-	if waiting >= 0.0 or (not free and s >= path_len()):
+	if waiting >= 0.0 or s >= path_len():
 		return Moves.still(Moves.shape("side"), px, 0.0, yaw_for(dir_at(s - 1.0)))
 	return Moves.walk_pose(px * dir_at(s), px, 0.0, yaw_for(dir_at(s)))

@@ -110,12 +110,16 @@ func _initialize() -> void:
 	print("her hands hold the bar")
 	kind = "bars"
 	for key: String in ["tour", "soleil", "pirouette"]:
-		var fb := Training.make("bars") as BarsEvent
-		fb.request(key)
+		var fb := Game.make_event("bars", 0, 1, [key, key, key, "sortie"]) as BarsEvent
+		var key_dir: String = Rules.MOVES[key].dir
 		var both := 0.0
 		var one := 0.0
 		for _i in 300:
+			if fb.idx < 3 and not fb.armed and fb.can_arm():
+				fb.input(key_dir)
 			fb.update(DT)
+			if fb.idx == 3 and fb.anim.is_empty():
+				break
 			var pose := fb.pose()
 			g.apply(pose, DT)
 			var bar := Vector2(Gymnast.x3(fb.bar_pos().x), Gymnast.y3(fb.bar_pos().y))
