@@ -26,6 +26,10 @@ class Lift:
 	var gone := 0.0                   # m the cable has run
 	var pace := PACE                  # and how fast it goes: `Roam` slows it to get on and off
 	var peopled := true
+	var shut := false                 # not theirs to ride yet (`Progress`)
+	var still := false                # its cable stands
+	var empty := false                # and nobody sits on it or waits for it
+	var run := 1.0                    # 0 .. 1: how far it has got going
 	var moving: Array[ShaderMaterial] = []      # its chairs and people: the shader takes them along
 
 
@@ -672,7 +676,8 @@ static func _plain_chair() -> ArrayMesh:
 
 func tick(dt: float, eye: Vector3) -> void:
 	for l in lifts:
-		l.gone += l.pace * dt
+		l.run = move_toward(l.run, 0.0 if l.still else 1.0, dt * 0.45)
+		l.gone += l.pace * l.run * dt
 		var ab := l.top - l.bottom
 		var off := eye.distance_to(l.bottom + ab * clampf((eye - l.bottom).dot(ab) / ab.length_squared(), 0.0, 1.0))
 		# from far off nobody makes out the people on it
@@ -684,7 +689,7 @@ func tick(dt: float, eye: Vector3) -> void:
 		var gap := l.gap()
 		for mat in l.moving:
 			var parts: int = mat.get_meta("parts")
-			var now: bool = posmod(int(gone / gap), parts) == mat.get_meta("part") and (peopled or parts == 1)
+			var now: bool = posmod(int(gone / gap), parts) == mat.get_meta("part") and (peopled and not l.empty or parts == 1)
 			var nodes: Array = mat.get_meta("nodes")
 			if nodes[0].visible != now:
 				for node: Node3D in nodes:

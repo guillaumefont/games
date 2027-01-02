@@ -70,6 +70,8 @@ func _ready() -> void:
 	add_child(roam)
 	roam.setup(self)
 	_load()
+	roam.progress.count(true)          # medals from before the lifts had to be opened count too
+	roam.progress.tell()
 	roam.tasks.load_lines(LINES)
 	sfx.start()
 	roam.put_on(kit)
@@ -100,7 +102,7 @@ func _unveil() -> void:
 func _save() -> void:
 	var f := FileAccess.open(SAVE, FileAccess.WRITE)
 	if f:
-		f.store_string(JSON.stringify({"goofy": goofy, "kit": kit, "music": music.on, "ghost": roam.tasks.ghost, "ridden": roam.learnt, "pushed": roam.pushed, "flights": roam.flights, "floats": roam.floats, "medals": roam.tasks.pack(), "fine": keen.scale, "huts": roam.huts.pack(), "day": roam.day_at,
+		f.store_string(JSON.stringify({"goofy": goofy, "kit": kit, "music": music.on, "ghost": roam.tasks.ghost, "ridden": roam.learnt, "pushed": roam.pushed, "flights": roam.flights, "floats": roam.floats, "medals": roam.tasks.pack(), "lifts": roam.progress.step, "fine": keen.scale, "huts": roam.huts.pack(), "day": roam.day_at,
 			"marker": [roam.marker.x, roam.marker.z, roam.marker_name] if roam.marker != Vector3.INF else []}))
 
 
@@ -120,6 +122,7 @@ func _load() -> void:
 			roam.day_at = fposmod(float(d.get("day", roam.day_at)), 1.12)
 			if d.get("medals") is Dictionary:
 				roam.tasks.unpack(d.medals)
+			roam.progress.step = clampi(int(d.get("lifts", 0)), 0, Progress.STEPS.size() - 1)
 			if d.get("huts") is Array:
 				roam.huts.unpack(d.huts)
 			if d.get("marker") is Array and d.marker.size() == 3:

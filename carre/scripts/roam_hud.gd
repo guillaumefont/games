@@ -22,6 +22,7 @@ var _slow := 0.0                      # s they have crept along the flat
 var _map_button: Button
 var _signs: Control
 var _rail: Control
+const GOLDEN := Color("a8740a")        # stars, on paper
 const HUT := Color("c9772b")
 const ABOUT := {"kickers": "Kickers to fly off", "jumps": "Tabletops, one after another", "walls": "As steep as it gets",
 	"slalom": "Tight slalom gates", "giant": "Giant slalom gates", "pitches": "Steep pitches, a jump into each", "path": "Across the hill",
@@ -33,6 +34,7 @@ var _card_name: Label
 var _card_result: Label
 var _card_note: Label
 var _way_signs: Array[Control] = []
+var _card_next: Label                 # stars, and what they open next
 var _ways: Array[Button] = []         # the card's two buttons
 var _does := [Callable(), Callable()]  # and what they do
 var _edge: Array[Rect2] = []           # the names at the picture's edge, so that none covers another
@@ -167,6 +169,9 @@ func setup(r: Roam) -> void:
 			col.add_child(between)
 		col.add_child(b)
 		_ways.append(b)
+	_card_next = _mid(col, 28, 800, GOLDEN)
+	_card_next.custom_minimum_size.y = 46
+	_card_next.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 
 	_map = Control.new()
 	_map.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -330,19 +335,33 @@ func _show_hop(riding: bool) -> void:
 		return
 	var yes := roam.wanted == l
 	_hop.text = "Getting on" if yes else "↑ " + l.title()
-	if _hop_look != int(yes):
-		_hop_look = int(yes)
-		var bg := Color("2f9e5b") if yes else Color(UI.PAPER, 0.95)
+	if l.shut:
+		_hop.text = "Closed: %d more ★" % roam.progress.missing(l)
+	var look := 2 if l.shut else int(yes)
+	if _hop_look != look:
+		_hop_look = look
+		var bg: Color = [Color(UI.PAPER, 0.95), Color("2f9e5b"), Color(0.82, 0.86, 0.90, 0.95)][look]
 		_hop.add_theme_stylebox_override("normal", UI.box(bg, 48))
 		_hop.add_theme_color_override("font_color", Color.WHITE if yes else UI.INK)
 
 
-func shout(what: String, under: String) -> void:
+func shout(what: String, under: String, for_ := 2.4) -> void:
 	_shout.text = what
 	_shout.add_theme_font_size_override("font_size", 76 if what.length() < 14 else 56)
 	_under.text = under
-	_shout_t = 2.4
+	_shout_t = for_
 	_card.visible = false
+
+
+func hush() -> void:
+	_shout_t = 0.0
+
+
+## Under the card: the stars this has brought, and what is next.
+func earned(n: int) -> void:
+	var p := roam.progress
+	var has := "+%d ★" % n if n > 0 else "%d ★" % p.stars()
+	_card_next.text = has + "   " + (p.lift(p.news).title() + " is open!" if p.news >= 0 else p.next_up())
 
 
 ## What the rider has just done, beside them, and what it was worth.
@@ -406,6 +425,7 @@ func fallen() -> void:
 		_choose("Back to the top", "retry", func() -> void: roam.to_the_top(run))
 	else:
 		_choose("Open the map", "map", func() -> void: roam.open_map())
+	_card_next.text = ""
 	_card_t = 5.0
 	_fell = true
 	_shout_t = 0.0
@@ -419,6 +439,7 @@ func result(c: Challenges.One, v: float, medal: int, better: bool, why := "") ->
 	_task = c
 	_card_name.text = c.name
 	_choose("Try again from the flags", "retry", func() -> void: roam.again(c))
+	earned(0)
 	_card_t = 9.0
 	_fell = false
 	_shout_t = 0.0
@@ -513,7 +534,7 @@ func refresh(dt: float) -> void:
 	_record.visible = _clock.visible and (on.best > 0.0 or on.kind == Challenges.CROSS)
 	if _record.visible:
 		_record.text = "Best  " + worth(on, on.best) if on.kind != Challenges.CROSS else PLACES[roam.tasks.place - 1]
-	_map_button.visible = roam.state != Roam.LIFT
+	_map_button.visible = roam.state not in [Roam.LIFT, Roam.SHOW]
 	if on:
 		_map_button.text = "STOP"
 		_clock.text = "%d" % roundi(roam.tasks.score) if on.kind == Challenges.PARK else clock(roam.tasks.clock).left(-1)
@@ -594,7 +615,10 @@ func _draw_signs() -> void:
 			continue
 		_sign(c.start + Vector3(0, 7.5, 0), c.name, Challenges.COLORS[c.color], 420.0, c.medal)
 	for l in roam.resort.lifts:
-		_sign(l.bottom + Vector3(0, 10, 0), l.title() + "  ▲", Color("f4f7fa"), 420.0)
+		if l.shut:
+			_sign(l.bottom + Vector3(0, 10, 0), "%s  %d ★" % [l.title(), roam.progress.missing(l)], Progress.SHUT, 300.0)
+		else:
+			_sign(l.bottom + Vector3(0, 10, 0), l.title() + "  ▲", Color("f4f7fa"), 420.0)
 	for h in roam.huts.all:
 		_sign(h.at + Vector3(0, 11, 0), h.name, HUT, 130.0 if h.small else 260.0)
 	if roam.marker != Vector3.INF:
@@ -716,12 +740,15 @@ const CLOSE := 1.6
 func _spots() -> Array:
 	var out := []
 	for c in roam.tasks.all:
-		out.append([c, c.start, c.name, Challenges.COLORS[c.color]])
+		out.append([c, c.start, c.name, Challenges.COLORS[c.color] if roam.progress.is_open(c.name) else Progress.SHUT])
 	if roam.map_zoom > CLOSE:
 		for l in roam.resort.lifts:
-			out.append([l, l.bottom.lerp(l.top, 0.62), l.name, UI.INK])
+			out.append([l, l.bottom.lerp(l.top, 0.62), l.name, UI.INK if not l.shut else Progress.SHUT.darkened(0.2)])
 		for h in roam.huts.all:
 			out.append([h, h.at, h.name, HUT])
+	elif not roam.progress.all_open():                                 # far out, of the lifts only the one that comes next
+		var l := roam.progress.lift(roam.progress.step + 1)
+		out.append([l, l.bottom.lerp(l.top, 0.62), l.name, Progress.SHUT.darkened(0.2)])
 	return out
 
 
@@ -775,7 +802,10 @@ func _draw_map() -> void:
 	var fat := lerpf(1.0, 1.5, inverse_lerp(1.0, Roam.MAP_ZOOM, roam._zoom_now))
 	if roam.map_zoom > CLOSE:
 		for l in roam.resort.lifts:
-			_lift(cam.unproject_position(l.bottom), cam.unproject_position(l.top), is_same(l, _chosen), fat)
+			_lift(cam.unproject_position(l.bottom), cam.unproject_position(l.top), is_same(l, _chosen), fat, l.shut)
+	elif not roam.progress.all_open():
+		var l := roam.progress.lift(roam.progress.step + 1)
+		_lift(cam.unproject_position(l.bottom), cam.unproject_position(l.top), is_same(l, _chosen), fat, true)
 	if _chosen is Challenges.One and _chosen.line.size() > 1:         # only the one they ask for shows its way down
 		var pts := PackedVector2Array()
 		for q: Vector2 in _chosen.line:
@@ -828,6 +858,9 @@ func _draw_map() -> void:
 	n = "%d of %d restaurants" % [roam.huts.seen(), roam.huts.all.size()]
 	_map.draw_string_outline(font, Vector2(36, top + 36), n, HORIZONTAL_ALIGNMENT_LEFT, -1, 26, 8, Color(UI.INK, 0.8))
 	_map.draw_string(font, Vector2(36, top + 36), n, HORIZONTAL_ALIGNMENT_LEFT, -1, 26, Color.WHITE)
+	n = "★ %d   " % roam.progress.stars() + roam.progress.next_up()
+	_map.draw_string_outline(font, Vector2(36, top + 74), n, HORIZONTAL_ALIGNMENT_LEFT, -1, 28, 9, Color(UI.INK, 0.85))
+	_map.draw_string(font, Vector2(36, top + 74), n, HORIZONTAL_ALIGNMENT_LEFT, -1, 28, Color("ffd766"))
 
 
 ## Smaller while the whole mountain is in sight: there are many.
@@ -836,11 +869,12 @@ func _icon_size() -> float:
 
 
 ## A lift: its cable from foot to top. The badge in the middle is one of the `_spots`.
-func _lift(a: Vector2, b: Vector2, chosen: bool, fat: float) -> void:
+func _lift(a: Vector2, b: Vector2, chosen: bool, fat: float, shut := false) -> void:
 	_map.draw_line(a, b, Challenges.GOLD if chosen else Color(1, 1, 1, 0.85), (12.0 if chosen else 6.0) * fat, true)
-	_map.draw_line(a, b, UI.INK, 2.5 * fat, true)
+	var ink := UI.INK if not shut else Progress.SHUT.darkened(0.2)
+	_map.draw_line(a, b, ink, 2.5 * fat, true)
 	for p: Vector2 in [a, b]:
-		_map.draw_circle(p, 6.0 * fat, UI.INK, true, -1.0, true)
+		_map.draw_circle(p, 6.0 * fat, ink, true, -1.0, true)
 
 
 func _icon(s: Array, p: Vector2) -> void:
@@ -850,6 +884,9 @@ func _icon(s: Array, p: Vector2) -> void:
 		return
 	var white := Color.WHITE
 	if s[0] is Resort.Lift:
+		if s[0].shut:
+			_padlock(p, chosen)
+			return
 		var tile := Rect2(p - Vector2(17, 17), Vector2(34, 34))      # a chair on its cable
 		_map.draw_style_box(UI.box(Challenges.GOLD if chosen else UI.INK, 9), tile.grow(2.5))
 		_map.draw_style_box(UI.box(white, 7), tile)
@@ -892,6 +929,16 @@ func _icon(s: Array, p: Vector2) -> void:
 			for i in 10:
 				star.append(p + Vector2.UP.rotated(i * PI / 5.0) * (13.0 if i % 2 == 0 else 5.5))
 			_map.draw_colored_polygon(star, white)
+
+
+## A closed lift: a padlock, and how many stars it still takes.
+func _padlock(p: Vector2, chosen: bool) -> void:
+	var ink := Progress.SHUT.darkened(0.35)
+	var tile := Rect2(p - Vector2(19, 19), Vector2(38, 38))
+	_map.draw_style_box(UI.box(Challenges.GOLD if chosen else ink, 10), tile.grow(2.5))
+	_map.draw_style_box(UI.box(Color.WHITE, 8), tile)
+	_map.draw_arc(p + Vector2(0, -3), 6.5, -PI, 0.0, 12, ink, 3.5, true)
+	_map.draw_style_box(UI.box(ink, 3), Rect2(p + Vector2(-10, -3), Vector2(20, 15)))
 
 
 ## Close up each badge has its name beside it, and each lift along its cable, clear of the badges and the other names.
@@ -1087,6 +1134,9 @@ func _tap_map(at: Vector2) -> void:
 		_pick_note.text = "Mountain restaurant" + (".  You have been here" if got[0].been else "")
 	elif got[0] is Resort.Lift:
 		_pick_note.text = "Lift, %d m up" % roundi(got[0].top.y - got[0].bottom.y)
+		if got[0].shut:
+			var n := roam.progress.missing(got[0])
+			_pick_note.text += ".  Closed: %d more %s" % [n, "star" if n == 1 else "stars"]
 	else:
 		var c: Challenges.One = got[0]
 		var long := ""
@@ -1097,6 +1147,8 @@ func _tap_map(at: Vector2) -> void:
 			if p.name == c.name:
 				what = ABOUT[p.kind]
 		_pick_note.text = long + what + (".  Best " + worth(got[0], got[0].best) if got[0].best > 0.0 else "")
+		if not roam.progress.is_open(c.name):
+			_pick_note.text += "\nOpens with " + roam.progress.lift(Progress.step_of(c.name)).title()
 
 
 ## The place on the mountain under a point of the map, INF for none.

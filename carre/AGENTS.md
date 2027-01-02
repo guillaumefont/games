@@ -22,7 +22,7 @@ What Guillaume asked for, mostly on a voice call:
   is gone from here. It is in the history, and in PR 601. Don't bring it back unasked.
 - 2026-12-28: "The concept of avalanche removed" (it is in the history; don't bring it back), "the camera should be further up", and getting on a
   lift "should happen under the roof of the ski lift, so you don't have to do something neat": no boarding animation.
-- Our picks, not confirmed: all lifts open from the start, medals, three other riders about.
+- Our picks, not confirmed: medals, three other riders about. (Lifts open one after the other since 2027-01-02, see "Lifts to unlock".)
 
 ## The mountain
 
@@ -304,3 +304,16 @@ After `tools/rider_mesh.py` run `tools/rider_lods.gd`: the lighter riders for fu
 - `scripts/groomers.gd`: parked by day, at work from `EVENING` on. What they have done is kept in `fresh` until about noon and drawn
   into the blue of the trail's picture (`Trail.groom`, `Pen._groom`), which the snow's shader reads as ribs. Their light on the snow is a mesh only
   the figures' camera sees (`Figure.LAYER` alone): red without alpha there is light, alpha is shadow.
+
+## Lifts to unlock
+
+Guillaume, 2027-01-02: "build a progression into the game, unlocking lifts one after the other to unlock parts of the moutain".
+
+- `scripts/progress.gd`: `STEPS` = stars wanted, the lifts that open, the runs that count as opened with them. Stars come from
+  challenges only: 1 for a finish, 2 for silver, 3 for gold, counted once per challenge. The step reached is saved ("lifts") and
+  never goes back; medals of an older save are counted quietly when it loads.
+- Nobody may be stranded: from the foot of any run that can be reached there is an open lift near. `tests/roam_test.gd` `_steps()`
+  walks through every step and checks it. Change `STEPS`, runs or lifts only with that test passing.
+- A closed lift stands still, empty, its lamps red, with a rope and a sign 15 m before its foot (nearer, the station's roof hides it).
+- The day starts on L'Epaule (`Roam.HOME_LOW`) until Le Sommet opens, then at the top.
+- Tools and tests that need the whole mountain call `Progress.open_all()` or start with the save {"lifts": 99}.

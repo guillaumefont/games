@@ -8,9 +8,11 @@ const PANEL := 2.7                    # m, the map's sides
 const LIST := 2.3                     # and the width of the list
 const OPEN := Color("46c96b")
 const BUSY := Color("ffb02e")
+const SHUT := Color("d8342c")
 
 var lamps := {}                       # run -> [its lamps]
 var places := {}                      # lift -> Transform3D of its board
+var _step := -1
 var _was := {}
 
 
@@ -132,6 +134,7 @@ func _board(t: Transform3D, l: Resort.Lift, runs: Array, sheet: Mesh, map: Mater
 		var y := LOW + PANEL - 0.74 - row * i
 		_text(t, runs[i][0], Vector3(on - LIST * 0.5 + 0.42, y, 0.045), 0.17, LIST - 0.85, Color("1d2733"), true)
 		var lamp := _text(t, "●", Vector3(on + LIST * 0.5 - 0.25, y, 0.05), 0.26, 1.0, OPEN)
+		lamp.set_meta("lift", l)
 		lamps.get_or_add(runs[i][0], []).append(lamp)
 	for q: Array in [["open", -0.78], ["grooming", 0.04]]:
 		_text(t, q[0], Vector3(on + q[1], LOW + 0.13, 0.045), 0.13, 1.0, Color("4a5866"), true)
@@ -163,11 +166,12 @@ func _text(t: Transform3D, what: String, at: Vector3, high: float, wide: float, 
 	return l
 
 
-## `busy`: the runs a groomer is on now.
-func tick(busy: Dictionary) -> void:
-	if busy == _was:
+## `busy`: the runs a groomer is on now. `step`: how many lifts run; the lamps on a closed one's board are red.
+func tick(busy: Dictionary, step := 0) -> void:
+	if busy == _was and step == _step:
 		return
+	_step = step
 	_was = busy.duplicate()
 	for run: String in lamps:
 		for l: Label3D in lamps[run]:
-			l.modulate = BUSY if busy.has(run) else OPEN
+			l.modulate = SHUT if l.get_meta("lift").shut else (BUSY if busy.has(run) else OPEN)

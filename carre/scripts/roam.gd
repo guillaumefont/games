@@ -3,12 +3,13 @@ extends Node3D
 ## Loose on the mountain: the rider, the camera high behind them, lifts, challenges and the
 ## few other people out today.
 
-enum { RIDE, LIFT, MAP }
+enum { RIDE, LIFT, MAP, SHOW}          # SHOW: a lift that has just opened
 enum { GLIDE, UP, RISE, OFF }          # on a lift: in under the roof, up on the chair, in under the roof at the top, out to the view
 
 const DAY_LASTS := 1100.0              # s of riding from dawn to dusk
 const AHEAD := 14.0                    # m past the end of a lift where they are left standing
 const HOME := Vector2(-380, 1214)     # where a day starts: at the back of the summit, well away from every edge, so that
+const HOME_LOW := Vector2(-632, 193)     # until the lift to it runs: on L'Épaule, above the first two runs
 const HOME_WAY := 0.0                 # the runs are ahead and to each side, to choose from (Guillaume, 2026-12-29)
 const MAP_AT := Vector3(448, -260, -330)
 const MAP_FROM := MAP_AT + Vector3(-140, 6400, -3300)
@@ -19,6 +20,7 @@ const FRIENDS := 3
 const BACK := 25.0                    # m from the rider back to the camera
 const JACKETS := [Color("2f6fe0"), Color("2f9e57"), Color("d8459b")]
 const BOARDS := [Color("f7f2e4"), Color("e0523a"), Color("3a4dbb")]
+const SHOW_FOR := 3.2                   # s each of the two pictures of a newly opened lift lasts
 const THERE := 16.0                   # m from the marker that is there
 const SIT_PACE := 2.4
 const UP_FOR := 5.5                   # s going up before the way is cut short, to the last few metres
@@ -109,6 +111,9 @@ var _low := 0.0                       # how far down the camera has come to foll
 var cornices := Cornices.new()
 var furniture := Furniture.new()
 var tops := Tops.new()
+var progress := Progress.new()
+var _show_t := 0.0                     # since a new lift began to be shown
+var _shown: Resort.Lift
 var flakes := Flakes.new()
 var birds := Birds.new()
 var _here := ""                       # the place last named
@@ -170,6 +175,8 @@ func setup(g: Game) -> void:
 	add_child(tops)
 	tops.setup(mountain, resort, tasks.all)
 	tasks.fence(Fences.new(mountain, tasks, tops).nets)
+	add_child(progress)
+	progress.setup(resort, tasks)
 	_beam = _light_beam()
 	add_child(_beam)
 	add_child(flakes)
@@ -194,9 +201,13 @@ func setup(g: Game) -> void:
 	game.snow.horizon.watch([resort, huts, tops, tasks])
 
 
-## The day starts on the summit, nothing in the way.
+func home() -> Vector2:
+	return HOME if progress.is_open("Le Sommet") else HOME_LOW
+
+
+## The day starts on the summit, nothing in the way; before they can get there, half way up.
 func start() -> void:
-	drop(HOME, HOME_WAY)
+	drop(home(), HOME_WAY)
 	resting = true
 	traffic.scatter(rider.pos)
 	for i in FRIENDS:
@@ -246,6 +257,8 @@ func frame(dt: float) -> void:
 			_over_the_map(dt)
 		LIFT:
 			_ride_lift(dt)
+		SHOW:
+			_show(dt)
 		RIDE:
 			_acc = minf(_acc + dt, 0.1)
 			while _acc >= Game.STEP and state == RIDE:
@@ -284,7 +297,7 @@ func step() -> void:
 	rider.tumble = turn.y
 	rider.scoot = held or game.keyed()
 	rider.float_ = (autoplay.hold if autoplay else held) or game.keyed() or Input.is_physical_key_pressed(KEY_SPACE)
-	rider.crawl = Rider.CRAWL if tasks.near(rider.pos, 45.0) or Vector2(rider.pos.x, rider.pos.z).distance_to(HOME) < 60.0 else 2.0 * Rider.CRAWL
+	rider.crawl = Rider.CRAWL if tasks.near(rider.pos, 45.0) or Vector2(rider.pos.x, rider.pos.z).distance_to(home()) < 60.0 else 2.0 * Rider.CRAWL
 	game._settle_thumb(DT)
 	rider.trod = 0.0 if rider.air else clampf(-game.snow.dent_at(rider.pos.x + sin(rider.dir) * 0.8, rider.pos.z - cos(rider.dir) * 0.8) / maxf(rider.depth() * 0.5, 0.03), 0.0, 1.0)
 	_to_flags(DT)
@@ -314,6 +327,8 @@ func step() -> void:
 		hut.been = true
 		hud.shout(hut.name, "%s on the terrace.  %d of %d places visited" % [hut.warm, huts.seen(), huts.all.size()])
 		game._save()
+	if progress.news >= 0 and tasks.on == null and rider.speed < 3.0 and not rider.air and rider.down <= 0.0 and not hud._card.visible:
+		show_lift(progress.news)
 	_offer()
 	if wanted and not rider.air and _fade == 0.0 and resort.off_foot(wanted, rider.pos) < Resort.BOARD:
 		board(wanted)
@@ -536,9 +551,12 @@ func _tasks(dt: float) -> void:
 
 func _finished(result: float) -> void:
 	var c := tasks.on
+	var had := Progress.worth(c)
 	var r := tasks.settle(c, result)
 	tasks.stop()
+	progress.count()
 	hud.result(c, result, r[0], r[1])
+	hud.earned(Progress.worth(c) - had)
 	game.sfx.beep(true)
 	game._save()
 	if tasks.fresh:
@@ -615,7 +633,9 @@ func _offer() -> void:
 
 ## A tap on the offer: yes, and a second one: no, after all.
 func hop_on() -> void:
-	if offered:
+	if offered and offered.shut:
+		game._vibrate(30, 0.3)
+	elif offered:
 		wanted = null if wanted == offered else offered
 		game._vibrate(18, 0.6)
 
@@ -624,6 +644,9 @@ func hop_on() -> void:
 ## in there nobody sees: they come out on the chair (Guillaume, 2026-12-28: no neat animation of sitting down).
 func board(l: Resort.Lift) -> void:
 	state = LIFT
+	_start(l, 1.0)
+	if progress.news >= 0 and progress.lift(progress.news) == l:      # they have found it by themselves
+		progress.news = -1
 	offered = null
 	wanted = null
 	_lift = l
@@ -818,13 +841,83 @@ func _to_lift() -> void:
 	var at: Resort.Lift
 	for l in resort.lifts:
 		var d := l.bottom.distance_to(rider.pos)
-		if d < best:
+		if d < best and not l.shut:
 			best = d
 			at = l
 	tasks.stop()
 	state = RIDE
 	var foot := resort.foot(at) + at.way() * 28.0 + at.across * 6.0
 	drop(Vector2(foot.x, foot.z), 0.0, 1.0)
+
+
+# --- a lift opens
+
+func _start(l: Resort.Lift, run: float) -> void:
+	l.still = false
+	l.empty = false
+	l.run = run
+
+
+## It is shown to them: its chairs begin to move, and where it goes.
+func show_lift(n: int) -> void:
+	progress.news = -1
+	cut(func() -> void:
+		if state != RIDE:
+			return
+		state = SHOW
+		_show_t = 0.0
+		_shown = progress.lift(n)
+		for l in resort.lifts:
+			if not l.shut and l.still:
+				l.still = false
+				l.run = 0.0
+		hud.no_card()
+		hud.shout(_shown.title(), "is open", SHOW_FOR))
+
+
+func _show(dt: float) -> void:
+	var was := _show_t
+	_show_t += dt
+	game.sfx.hush(dt)
+	game.powder.tick(dt)
+	game.take_lift()
+	var tapped := game.take_drop() and _show_t > 0.8
+	if was < SHOW_FOR and _show_t >= SHOW_FOR:
+		hud.shout(Tops.PLACES.get(_shown.name, _shown.name), "  ·  ".join(Progress.STEPS[Progress.step_of(_shown.name)][2].slice(0, 5)), SHOW_FOR)
+	if _show_t > 2.0 * SHOW_FOR or tapped:
+		cut(func() -> void:
+			if state != SHOW:
+				return
+			for l in resort.lifts:
+				if not l.shut:
+					_start(l, 1.0)
+			state = RIDE
+			_acc = 0.0
+			_cam_at = Vector3.ZERO
+			hud.hush()
+			game._touches.clear()
+			game._order.clear())
+
+
+## First the station at its foot, then its top from the air.
+func _show_camera() -> void:
+	var l := _shown
+	var way := l.way()
+	var spot: Vector3
+	var look: Vector3
+	var t := _show_t / SHOW_FOR
+	if t < 1.0:
+		spot = l.bottom - way * lerpf(40.0, 32.0, t) + l.across * lerpf(20.0, 14.0, t) + Vector3(0, lerpf(13.0, 10.0, t), 0)
+		look = l.bottom + way * 10.0 + Vector3(0, 6.0, 0)
+	else:
+		t -= 1.0
+		spot = l.top - way * lerpf(95.0, 70.0, t) + l.across * lerpf(46.0, 34.0, t) + Vector3(0, lerpf(44.0, 36.0, t), 0)
+		look = l.top + way * 8.0
+	spot.y = maxf(spot.y, mountain.height(spot.x, spot.z) + 5.0)
+	game.cam.position = spot
+	game.cam.look_at(look)
+	game.cam.fov = 62.0
+	_cam_mix = 0.0
 
 
 # --- the others
@@ -1036,7 +1129,7 @@ func _learn(steer: float) -> void:
 func draw_frame(dt: float) -> void:
 	var k := clampf(_acc / Game.STEP, 0.0, 1.0)
 	var at := _from.lerp(rider.pos, k)
-	if state == RIDE or state == MAP:
+	if state != LIFT:
 		var sink := 0.0 if rider.air else maxf(rider.sunk - (0.0 if rider.kit == Rider.BOARD else 0.05), 0.0)
 		body.goofy = game.goofy != rider.switched
 		body.visible = true
@@ -1084,6 +1177,8 @@ func draw_frame(dt: float) -> void:
 				_camera(at, dt, false)
 			else:
 				_lift_camera(at, dt)
+		SHOW:
+			_show_camera()
 	if _cam_mix > 0.0:
 		_cam_mix = maxf(_cam_mix - dt / 1.6, 0.0)
 		game.cam.global_transform = game.cam.global_transform.interpolate_with(_cam_from, smoothstep(0.0, 1.0, _cam_mix))
@@ -1115,7 +1210,7 @@ func draw_frame(dt: float) -> void:
 		mountain.level = rider.pos.y
 		queues.tick(dt, game.cam)
 		groomers.tick(dt, game.scenery.hour, at, game.cam, traffic)
-		boards.tick(groomers.busy)
+		boards.tick(groomers.busy, progress.step)
 	spans.tick(rider.pos, Scenery.SUN)
 	_pass_time(dt)
 	hud.refresh(dt)

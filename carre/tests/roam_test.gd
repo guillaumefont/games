@@ -874,12 +874,94 @@ func _falls() -> void:
 		b.queue_free()
 
 
+## Lifts open one after the other (Guillaume, 2027-01-02: "unlocking lifts one after the other to unlock parts of the moutain").
+func _steps() -> void:
+	print("lifts that open")
+	var ro := g.roam
+	var p := ro.progress
+	var names := ro.tasks.all.map(func(c: Challenges.One) -> String: return c.name)
+	var said := []
+	var lifts := []
+	var within := 0
+	for i in Progress.STEPS.size():
+		check(int(Progress.STEPS[i][0]) <= within, "step %d asks for %d stars, and there are %d challenges to finish by then" % [i, Progress.STEPS[i][0], within])
+		lifts.append_array(Progress.STEPS[i][1])
+		said.append_array(Progress.STEPS[i][2])
+		within += Progress.STEPS[i][2].filter(func(n: String) -> bool: return n in names).size()
+	var all_lifts := ro.resort.lifts.map(func(l: Resort.Lift) -> String: return l.name)
+	check(all_lifts.all(func(n: String) -> bool: return lifts.count(n) == 1) and lifts.size() == all_lifts.size(), "each lift opens once")
+	check(names.all(func(n: String) -> bool: return said.count(n) == 1) and within == names.size(), "and each of the %d challenges with one of them" % within)
+	# wherever the open lifts and their runs lead, another open one is at hand
+	var runs := {}
+	for r: Dictionary in ro.mountain.info.pistes:
+		runs[r.name] = Array(r.line).map(func(q: Array) -> Vector2: return Vector2(q[0], q[1]))
+	var near := func(q: Vector2, line: Array, far: float) -> bool: return line.any(func(o: Vector2) -> bool: return o.distance_to(q) < far)
+	for i in Progress.STEPS.size():
+		var open := ro.resort.lifts.filter(func(l: Resort.Lift) -> bool: return Progress.step_of(l.name) <= i)
+		var got := {}
+		for turn in 8:
+			for n: String in runs:
+				if not got.has(n) and (open.any(func(l: Resort.Lift) -> bool: return Vector2(l.top.x, l.top.z).distance_to(runs[n][0]) < 80.0) \
+						or got.keys().any(func(o: String) -> bool: return near.call(runs[n][0], runs[o], 40.0) or (runs[o][-1] as Vector2).distance_to(runs[n][0]) < 80.0)):
+					got[n] = true
+		var home := {}                              # from where they get back to an open lift
+		for turn in 8:
+			for n: String in runs:                  # (they may ride on down one that began higher up)
+				var end: Vector2 = runs[n][-1]
+				if open.any(func(l: Resort.Lift) -> bool: return Vector2(l.bottom.x, l.bottom.z).distance_to(end) < 180.0) \
+						or home.keys().any(func(o: String) -> bool: return o != n and near.call(end, runs[o], 110.0)):
+					home[n] = true
+		var lost := got.keys().filter(func(n: String) -> bool: return not home.has(n))
+		var away: Array = Progress.STEPS[i][2].filter(func(n: String) -> bool: return runs.has(n) and not got.has(n) and n != "Le Cross")
+		check(lost.is_empty() and away.is_empty(), "with %s open %d runs are in reach and all lead back to a lift %s%s" % [Progress.STEPS[i][1][0], got.size(), lost, away])
+	# a first day
+	for c in ro.tasks.all:
+		c.medal = -1
+		c.best = 0.0
+	p.step = 0
+	p.news = -1
+	p.tell()
+	ro.start()
+	check(ro.rider.pos.distance_to(ro.resort.lifts[0].top) < 60.0 and ro.rider.normal().y > 0.995 and ro.resting, "the first day starts above the first lift, on the flat")
+	var l := p.lift(1)
+	var f := ro.resort.foot(l)
+	ro.drop(Vector2(f.x, f.z) - Vector2(l.way().x, l.way().z) * 20.0, atan2(l.way().x, -l.way().z), 3.0)
+	ro._offer()
+	ro.hop_on()
+	var gone := l.gone
+	for i in 120:
+		ro.frame(DT)
+	check(l.shut and ro.offered == l and ro.wanted == null and ro.state == Roam.RIDE and l.gone == gone and ro.hud._hop.text.begins_with("Closed"), "a closed lift stands still and takes nobody: " + ro.hud._hop.text)
+	var c: Challenges.One = ro.tasks.all.filter(func(o: Challenges.One) -> bool: return o.name == "La Passerelle")[0]
+	ro.tasks.begin(c)
+	ro._finished(300.0)
+	check(c.medal < 0 and p.stars() == 1 and p.step == 0, "down without a medal is a star")
+	ro.tasks.begin(c)
+	ro._finished(10.0)
+	check(p.stars() == 3 and p.step == 1 and not l.shut and l.still and ro.hud._card_next.text.contains("is open"), "a gold is three, and Le Plan opens: " + ro.hud._card_next.text)
+	ro.hud._ways[0].pressed.emit()
+	ro.rider.speed = 0.0
+	var seen := false
+	var t := 0.0
+	while t < 12.0 and not (seen and ro.state == Roam.RIDE):
+		ro.frame(DT)
+		seen = seen or ro.state == Roam.SHOW
+		t += DT
+	check(seen and ro.state == Roam.RIDE and t > 5.0 and t < 9.0 and l.run == 1.0 and not l.empty, "it is shown, and then they ride on (%.1f s)" % t)
+	ro._offer()
+	ro.hop_on()
+	check(ro.wanted == l, "and it takes them")
+	p.open_all()
+	ro.wanted = null
+
+
 func _game() -> void:
 	print("the day out")
 	var save := "user://roam_test_was.json"
 	if FileAccess.file_exists(Game.SAVE):
 		DirAccess.copy_absolute(Game.SAVE, save)
 		DirAccess.remove_absolute(Game.SAVE)
+	FileAccess.open(Game.SAVE, FileAccess.WRITE).store_string(JSON.stringify({"lifts": 99}))      # all lifts run, but in `_steps`
 	g = load("res://scenes/main.tscn").instantiate()
 	root.add_child(g)
 	await process_frame
@@ -1439,6 +1521,7 @@ func _game() -> void:
 	_best_line(g)
 	_on_the_road(g)
 	_music(g)
+	_steps()
 	if FileAccess.file_exists(save):
 		DirAccess.copy_absolute(save, Game.SAVE)
 		DirAccess.remove_absolute(save)

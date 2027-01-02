@@ -31,6 +31,7 @@ class Line:
 	var all: Array[One] = []
 	var next := 0                      # which of the four kinds of chair the front row is waiting for
 	var near := false
+	var hidden := false
 	var seen := 0                      # the last chair whose people have set off
 
 var mountain: Mountain
@@ -152,6 +153,17 @@ func tick(dt: float, cam: Camera3D) -> void:
 	for n in lines.size():
 		var q := lines[n]
 		var l := q.lift
+		if l.empty:                             # closed: nobody waits
+			if q.near or q.all.any(func(o: One) -> bool: return o.node.visible):
+				for o in q.all:
+					o.node.visible = false
+			q.near = true
+			q.hidden = true
+			continue
+		if q.hidden:                            # and then they are all there
+			q.hidden = false
+			q.seen = _soon(l)
+			_fill(q)
 		if eye.distance_squared_to(l.bottom) > (FAR + 40.0) * (FAR + 40.0):
 			if q.near:                          # out of everybody's sight: all are back in their places
 				q.near = false

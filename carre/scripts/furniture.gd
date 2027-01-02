@@ -248,6 +248,36 @@ func _slow(places: Array) -> void:
 		_show(mi, 0.0, 320.0, false)
 
 
+## From post to post, hanging a little, flags on it.
+static func rope(st: SurfaceTool, tops: Array) -> void:
+	for i in tops.size():
+		_post(st, tops[i] - Vector3(0, 1.6, 0), tops[i] + Vector3(0, 0.15, 0), 0.04, 0.04, Color("e8641b"), 5)
+		if i == tops.size() - 1:
+			break
+		for k in 8:
+			var a: Vector3 = tops[i].lerp(tops[i + 1], k / 8.0) - Vector3(0, 0.28 * sin(PI * k / 8.0), 0)
+			var b: Vector3 = tops[i].lerp(tops[i + 1], (k + 1) / 8.0) - Vector3(0, 0.28 * sin(PI * (k + 1) / 8.0), 0)
+			_post(st, a, b, 0.018, 0.018, Color("f07a1c"), 3)
+			var tip := (a + b) / 2.0 - Vector3(0, 0.36, 0)
+			var ink := Color("f07a1c") if k % 2 == 0 else Color("1a1b1f")
+			for t: Array in [[a.lerp(b, 0.15), a.lerp(b, 0.85)], [a.lerp(b, 0.85), a.lerp(b, 0.15)]]:
+				Resort.quad(st, t[0], t[1], tip, tip, ink)
+
+
+## On a pole at `t`, to be read from its +z.
+static func closed_sign(st: SurfaceTool, t: Transform3D) -> void:
+	_post(st, t.origin - Vector3(0, 0.5, 0), t.origin + Vector3(0, 1.7, 0), 0.05, 0.05, Color("8a949e"), 5)
+	var o := Vector3(0, 2.1, 0.04)
+	for d: Array in [[0.55, Color("d3222a"), 0.0], [0.41, Color.WHITE, 0.015]]:      # white in a red ring
+		for i in 12:
+			var u := TAU * i / 12.0
+			var v := TAU * (i + 1) / 12.0
+			var z := o + Vector3(0, 0, d[2])
+			Resort.quad(st, t * z, t * (z + Vector3(cos(v), sin(v), 0) * d[0]), t * (z + Vector3(cos(u), sin(u), 0) * d[0]), t * z, d[1])
+			if d[2] == 0.0:
+				Resort.quad(st, t * (z - Vector3(0, 0, 0.05)), t * (z + Vector3(cos(u) * d[0], sin(u) * d[0], -0.05)), t * (z + Vector3(cos(v) * d[0], sin(v) * d[0], -0.05)), t * (z - Vector3(0, 0, 0.05)), Color("8a949e"))
+
+
 ## A rope with flags across good snow that ends at a cliff, and a round sign: closed. Whoever wants to can still go under it.
 func _closed(places: Array) -> void:
 	for c: Dictionary in places:
@@ -255,29 +285,8 @@ func _closed(places: Array) -> void:
 		var st := SurfaceTool.new()
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
 		var tops: Array = c.rope.map(func(q: Array) -> Vector3: return mountain.on(q[0], q[1]) - mid + Vector3(0, 1.15, 0))
-		for i in tops.size():
-			_post(st, tops[i] - Vector3(0, 1.6, 0), tops[i] + Vector3(0, 0.15, 0), 0.04, 0.04, Color("e8641b"), 5)
-			if i == tops.size() - 1:
-				break
-			for k in 8:
-				var a: Vector3 = tops[i].lerp(tops[i + 1], k / 8.0) - Vector3(0, 0.28 * sin(PI * k / 8.0), 0)
-				var b: Vector3 = tops[i].lerp(tops[i + 1], (k + 1) / 8.0) - Vector3(0, 0.28 * sin(PI * (k + 1) / 8.0), 0)
-				_post(st, a, b, 0.018, 0.018, Color("f07a1c"), 3)
-				var tip := (a + b) / 2.0 - Vector3(0, 0.36, 0)
-				var ink := Color("f07a1c") if k % 2 == 0 else Color("1a1b1f")
-				for t: Array in [[a.lerp(b, 0.15), a.lerp(b, 0.85)], [a.lerp(b, 0.85), a.lerp(b, 0.15)]]:
-					Resort.quad(st, t[0], t[1], tip, tip, ink)
-		var t := Transform3D(Basis(Vector3.UP, c.turn + PI), tops[0] - Vector3(0, 1.15, 0))
-		_post(st, t.origin - Vector3(0, 0.5, 0), t.origin + Vector3(0, 1.7, 0), 0.05, 0.05, Color("8a949e"), 5)
-		var o := Vector3(0, 2.1, 0.04)
-		for d: Array in [[0.55, Color("d3222a"), 0.0], [0.41, Color.WHITE, 0.015]]:      # white in a red ring
-			for i in 12:
-				var u := TAU * i / 12.0
-				var v := TAU * (i + 1) / 12.0
-				var z := o + Vector3(0, 0, d[2])
-				Resort.quad(st, t * z, t * (z + Vector3(cos(v), sin(v), 0) * d[0]), t * (z + Vector3(cos(u), sin(u), 0) * d[0]), t * z, d[1])
-				if d[2] == 0.0:
-					Resort.quad(st, t * (z - Vector3(0, 0, 0.05)), t * (z + Vector3(cos(u) * d[0], sin(u) * d[0], -0.05)), t * (z + Vector3(cos(v) * d[0], sin(v) * d[0], -0.05)), t * (z - Vector3(0, 0, 0.05)), Color("8a949e"))
+		rope(st, tops)
+		closed_sign(st, Transform3D(Basis(Vector3.UP, c.turn + PI), tops[0] - Vector3(0, 1.15, 0)))
 		var mi := MeshInstance3D.new()
 		mi.mesh = st.commit()
 		mi.position = mid

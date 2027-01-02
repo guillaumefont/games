@@ -39,6 +39,7 @@ func _challenges() -> void:
 	root.add_child(g)
 	await process_frame
 	g.set_process(false)
+	g.roam.progress.open_all()
 	var ro := g.roam
 	var only := OS.get_cmdline_user_args()          # names, to do just those: -- "Le Goulet"
 	for c in ro.tasks.all:

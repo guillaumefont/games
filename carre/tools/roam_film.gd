@@ -19,6 +19,7 @@ func _initialize() -> void:
 	root.add_child(g)
 	await process_frame
 	g.set_process(false)
+	g.roam.progress.open_all()
 	g.get_node("Veil").visible = false
 	var ro := g.roam
 	ro.learnt = 9
